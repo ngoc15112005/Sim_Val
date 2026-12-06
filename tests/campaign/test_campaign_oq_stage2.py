@@ -9,11 +9,11 @@ from services.campaign_service import (
     create_campaign,
     run_open_qualifier_stage,
     run_kickoff_stage,
-    run_major_stage,
+    run_master_stage,
     sim_oq_stage1_all,
     sim_stage1_all_interactive,
     sim_ewc_qualifier_all_interactive,
-    sim_master_tournament_interactive,
+    sim_gauntlet_tournament_interactive,
     sim_ewc_tournament_interactive,
     get_oq_stage2_data,
     resolve_oq_stage2_match,
@@ -48,11 +48,11 @@ class TestCampaignOQStage2Integration(unittest.TestCase):
 
         run_open_qualifier_stage(cid)
         run_kickoff_stage(cid)
-        run_major_stage(cid)
+        run_master_stage(cid)
         sim_oq_stage1_all(cid)
         sim_stage1_all_interactive(cid)
         sim_ewc_qualifier_all_interactive(cid)
-        sim_master_tournament_interactive(cid)
+        sim_gauntlet_tournament_interactive(cid)
         sim_ewc_tournament_interactive(cid)
 
         # 2. Campaign current stage must now be 'oq_stage2'

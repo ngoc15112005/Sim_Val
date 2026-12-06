@@ -11,8 +11,25 @@ import unittest
 from engine.match import calc_pure_international_win_rate, _gen_map_score
 from engine.format.major_sim import _calc_international_win_rate as major_win_rate
 from engine.format.master_sim import _calc_international_win_rate as master_win_rate
-from engine.format.ewc_sim import _calc_ewc_win_rate as ewc_win_rate
-from engine.format.champion_sim import _calc_champion_win_rate as champion_win_rate
+
+
+def _calc_v2_win_rate(tour_type, team_a, team_b, **kwargs):
+    return calc_pure_international_win_rate(
+        region_a=team_a.get('region_slug') or team_a.get('region'),
+        region_b=team_b.get('region_slug') or team_b.get('region'),
+        tour_type=tour_type,
+        seed_a=team_a.get('seed') or team_a.get('regional_seed') or 2,
+        seed_b=team_b.get('seed') or team_b.get('regional_seed') or 2,
+        **kwargs,
+    )
+
+
+def ewc_win_rate(team_a, team_b, **kwargs):
+    return _calc_v2_win_rate('ewc', team_a, team_b, **kwargs)
+
+
+def champion_win_rate(team_a, team_b, **kwargs):
+    return _calc_v2_win_rate('champion', team_a, team_b, **kwargs)
 
 
 class TestInternationalParity(unittest.TestCase):

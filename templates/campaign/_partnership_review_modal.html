@@ -506,7 +506,7 @@ function renderPartnershipModal() {
                   ? `<span style="font-size: 0.68rem; background: rgba(234,179,8,0.15); color: #fbbf24; padding: 1px 6px; border-radius: 3px; font-weight: 700;">★ PARTNER CŨ</span>`
                   : `<span style="font-size: 0.68rem; background: rgba(148,163,184,0.12); color: #94a3b8; padding: 1px 6px; border-radius: 3px;">CHALLENGER</span>`
                 }
-                <span style="font-size: 0.7rem; color: #64748b;">GPR: ${c.power_score} • ${c.stats_24m.total_cp} CP</span>
+                <span style="font-size: 0.7rem; color: #64748b;">Global Elo: ${Number(c.global_elo || c.power_score || 1500).toFixed(1)} • W-L: ${c.stats_24m.matches_won || 0}-${c.stats_24m.matches_lost || 0}</span>
               </div>
             </div>
           </div>

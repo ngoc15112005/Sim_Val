@@ -137,7 +137,7 @@ def import_tournament_dict(tour_dict):
     clubs_by_name = {c.name.lower(): c for c in Club.query.all()}
     default_region = Region.query.first()
 
-    tour_type = tour_dict.get('type', 'major')
+    tour_type = tour_dict.get('type', 'master')
     name = tour_dict.get('name', 'Imported Tournament')
     status = tour_dict.get('status', 'setup')
 

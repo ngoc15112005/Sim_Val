@@ -1,0 +1,415 @@
+{% extends "base.html" %}
+{% set host = (gauntlet_data.host_city if gauntlet_data and gauntlet_data.host_city else None) or (season_hosts.gauntlet if season_hosts else None) %}
+{% set city_name = host.city_name if host else 'Madrid' %}
+{% set res = gauntlet_data.result if gauntlet_data else None %}
+{% set is_confirmed = res and res.is_confirmed %}
+{% set matches_completed = res and (res.matches_completed or res.status == 'completed') %}
+
+{% block title %}VCT Gauntlet {{ city_name }} - {{ campaign.name }}{% endblock %}
+{% block content %}
+
+<div class="campaign-header card" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 20px;">
+  <div>
+    <div style="font-size: 0.85em; color: #c084fc; text-transform: uppercase; font-weight: bold;">
+      {{ campaign.name }} • VCT Gauntlet {{ city_name }}
+    </div>
+    <h1 style="font-size: 1.8em; margin: 4px 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <span>⚔️ VCT Gauntlet {{ city_name }}</span>
+      {% if host %}
+      <span class="host-city-pill" style="font-size: 0.55em; padding: 4px 10px; border-radius: 6px; background: rgba(168, 85, 247, 0.15); border: 1px solid rgba(168, 85, 247, 0.4); color: #d8b4fe; font-weight: 700;">
+        {{ host.flag }} {{ host.city_name }}, {{ host.country }} • 🏟️ {{ host.venue }}
+      </span>
+      {% endif %}
+    </h1>
+    <div style="font-size: 0.9em; color: var(--dim);">
+      <strong>16 đội (Top 4 × 4 khu vực Stage 1)</strong> • 3 tầng Swiss 8 đội (Bo3, 3W/3L, tối đa 5 vòng, 0-0 độc lập) ➔ Playoffs 4 đội Double Elimination (Grand Final Bo5).
+    </div>
+  </div>
+  <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+    <button type="button" class="btn-sm" onclick="openTournamentHistoryModal('gauntlet')" style="padding: 8px 14px; background: rgba(234, 179, 8, 0.2); color: #fbbf24; border: 1px solid rgba(234, 179, 8, 0.4); border-radius: 6px; cursor: pointer; font-weight: bold;">
+      <span>📜</span> Lịch sử giải đấu
+    </button>
+    <a href="/campaign/{{ campaign.id }}/stage/ewc_qualifier" class="btn-sm btn-manual" style="text-decoration: none; padding: 8px 14px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px;">
+      ⬅️ Về EWC Qualifier
+    </a>
+    <a href="/campaign/{{ campaign.id }}" class="btn-sm btn-manual" style="text-decoration: none; padding: 8px 14px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px;">
+      🏠 Về Mùa giải
+    </a>
+  </div>
+</div>
+
+<!-- Shared Stage Review & Confirmation Banner -->
+{% set stage_key = 'gauntlet' %}
+{% set is_regional = False %}
+{% set review_target_name = 'VCT Gauntlet ' ~ city_name %}
+{% set all_completed_advance_url = '/campaign/' ~ campaign.id ~ '/stage/ewc' %}
+{% include 'campaign/_stage_confirmation_bar.html' %}
+
+{% if res %}
+<!-- Action Bar -->
+<div class="card" style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+  <div style="font-size: 0.9em; color: var(--text);">
+    Tiến trình hiện tại:
+    {% if res.status == 'completed' %}
+      <span class="badge" style="background: rgba(34, 197, 94, 0.2); color: #4ade80; font-weight: 700;">🏆 Đã hoàn thành</span>
+    {% elif res.status == 'playoffs' %}
+      <span class="badge" style="background: rgba(168, 85, 247, 0.2); color: #d8b4fe; font-weight: 700;">👑 Playoffs (4 đội Double Elim)</span>
+    {% else %}
+      <span class="badge" style="background: rgba(59, 130, 246, 0.2); color: #60a5fa; font-weight: 700;">⚔️ {{ res.status.replace('_', ' ')|upper }}</span>
+    {% endif %}
+  </div>
+  {% if not is_confirmed and res.status != 'completed' %}
+  <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+    <button type="button" id="btn-sim-gauntlet-round" class="btn-start" onclick="simGauntletRound()" style="padding: 10px 18px; font-weight: bold; background: #10b981; color: #000; border: none; border-radius: 6px; cursor: pointer;">
+      ⚡ Sim vòng hiện tại
+    </button>
+    <button type="button" id="btn-sim-gauntlet-all" class="btn-start" onclick="simGauntletTournament()" style="padding: 10px 22px; font-weight: bold; background: var(--accent); color: #fff; border: none; border-radius: 6px; cursor: pointer;">
+      🔥 Sim toàn bộ VCT Gauntlet {{ city_name }}
+    </button>
+  </div>
+  {% endif %}
+</div>
+
+{% if res.champion %}
+<div class="card" style="margin-bottom: 24px; background: linear-gradient(135deg, rgba(168, 85, 247, 0.22) 0%, rgba(15, 23, 42, 0.9) 100%); border: 2px solid #a855f7; text-align: center; padding: 24px;">
+  <div style="font-size: 0.9em; color: #d8b4fe; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;">
+    🏆 NHÀ VÔ ĐỊCH VCT GAUNTLET {{ city_name|upper }}
+  </div>
+  <h2 style="font-size: 2.1em; color: #fff; margin: 8px 0;">
+    {% if res.champion.logo_url %}<img src="{{ res.champion.logo_url }}" alt="" style="width: 36px; height: 36px; object-fit: contain; vertical-align: middle; margin-right: 8px;">{% endif %}
+    {{ res.champion.name }} ({{ res.champion.short_code }})
+  </h2>
+  <div style="color: var(--dim); font-size: 0.95em;">
+    Á quân: <strong style="color: #fff;">{{ res.runner_up.name if res.runner_up else '—' }}</strong> •
+    Hạng 3: <strong style="color: #fff;">{{ res.third_place.name if res.third_place else '—' }}</strong> •
+    Hạng 4: <strong style="color: #fff;">{{ res.fourth_place.name if res.fourth_place else '—' }}</strong>
+  </div>
+</div>
+{% endif %}
+
+<!-- Seeding Overview Pools -->
+{% set pools = res.tier_pools or {} %}
+<div class="card" style="margin-bottom: 24px;">
+  <h2 style="margin: 0 0 12px 0; font-size: 1.15em;">🎟️ Phân Nhóm Hạt Giống Stage 1 (16 Đội)</h2>
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
+    {% for tier_key, tier_title, badge_col in [
+      ('seed1', 'Seed #1 · Vào thẳng Swiss Stage 3', '#fbbf24'),
+      ('seed2', 'Seed #2 · Vào thẳng Swiss Stage 2', '#38bdf8'),
+      ('seed3', 'Seed #3 · Khởi đầu Swiss Stage 1', '#4ade80'),
+      ('seed4', 'Seed #4 · Khởi đầu Swiss Stage 1', '#94a3b8'),
+    ] %}
+    <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px;">
+      <div style="font-size: 0.8em; font-weight: 800; color: {{ badge_col }}; margin-bottom: 8px;">{{ tier_title }}</div>
+      <div style="display: flex; flex-direction: column; gap: 6px;">
+        {% for t in pools.get(tier_key, []) %}
+        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.86em;">
+          <span>
+            {% if t.logo_url %}<img src="{{ t.logo_url }}" alt="" style="width: 16px; height: 16px; object-fit: contain; vertical-align: middle; margin-right: 4px;">{% endif %}
+            <strong>{{ t.short_code }}</strong> <span style="color: var(--dim);">{{ t.name }}</span>
+          </span>
+          <span style="font-size: 0.78em; color: var(--dim);">{{ (t.region or '')|upper }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- 3 Sequential 8-Team Bo3 Swiss Stages -->
+{% for s_key, s_heading, s_desc in [
+  ('swiss_1', '1️⃣ Swiss Stage 1 (Seed #3 & Seed #4)', '8 đội khởi đầu 0-0 • Top 4 tiến vào Swiss Stage 2, 4 đội bị loại (Hạng 13–16).'),
+  ('swiss_2', '2️⃣ Swiss Stage 2 (+4 Regional Seed #2)', '4 đội vượt qua Stage 1 + 4 Seed #2 bắt đầu lại từ 0-0 • Top 4 tiến vào Swiss Stage 3, 4 đội bị loại (Hạng 9–12).'),
+  ('swiss_3', '3️⃣ Swiss Stage 3 (+4 Regional Seed #1)', '4 đội vượt qua Stage 2 + 4 Seed #1 bắt đầu lại từ 0-0 • Top 4 tiến vào Playoffs, 4 đội bị loại (Hạng 5–8).'),
+] %}
+{% set sw = (res.swiss_stages or {}).get(s_key) %}
+<div class="card" style="margin-bottom: 24px; border-left: 4px solid {% if sw and sw.status == 'completed' %}#22c55e{% elif sw %}#3b82f6{% else %}var(--border){% endif %};">
+  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+    <div>
+      <h2 style="margin: 0; font-size: 1.2em;">{{ s_heading }}</h2>
+      <div style="font-size: 0.85em; color: var(--dim); margin-top: 2px;">{{ s_desc }}</div>
+    </div>
+    {% if sw and sw.status == 'completed' %}
+      <span class="badge" style="background: rgba(34, 197, 94, 0.2); color: #4ade80;">✓ Hoàn thành</span>
+    {% elif sw %}
+      <span class="badge" style="background: rgba(59, 130, 246, 0.2); color: #60a5fa;">Đang đấu (Vòng {{ sw.current_round }})</span>
+    {% else %}
+      <span class="badge" style="background: rgba(148, 163, 184, 0.15); color: var(--dim);">Chưa mở khóa</span>
+    {% endif %}
+  </div>
+
+  {% if sw %}
+  <div style="display: grid; grid-template-columns: minmax(280px, 1fr) minmax(360px, 1.5fr); gap: 16px; margin-top: 12px;">
+    <!-- Standings -->
+    <div>
+      <table style="width: 100%; border-collapse: collapse; font-size: 0.84em;">
+        <thead>
+          <tr style="border-bottom: 1px solid var(--border); color: var(--dim);">
+            <th style="text-align: left; padding: 6px;">#</th>
+            <th style="text-align: left; padding: 6px;">Đội</th>
+            <th style="text-align: center; padding: 6px;">W-L</th>
+            <th style="text-align: center; padding: 6px;" title="Buchholz">BH</th>
+            <th style="text-align: center; padding: 6px;">Map±</th>
+            <th style="text-align: right; padding: 6px;">TT</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in sw.standings %}
+          <tr style="border-bottom: 1px solid rgba(255,255,255,0.05); {% if row.advanced %}background: rgba(34, 197, 94, 0.08);{% elif row.eliminated %}background: rgba(239, 68, 68, 0.06); opacity: 0.8;{% endif %}">
+            <td style="padding: 6px;">{{ loop.index }}</td>
+            <td style="padding: 6px;">
+              <strong>{{ row.team.short_code }}</strong>
+              <span style="font-size: 0.78em; color: var(--dim);">{{ (row.team.region or '')|upper }}</span>
+            </td>
+            <td style="text-align: center; padding: 6px; font-weight: 700;">{{ row.wins }}-{{ row.losses }}</td>
+            <td style="text-align: center; padding: 6px; color: var(--dim);">{{ row.buchholz }}</td>
+            <td style="text-align: center; padding: 6px; color: var(--dim);">{{ '+' ~ row.map_diff if row.map_diff > 0 else row.map_diff }}</td>
+            <td style="text-align: right; padding: 6px;">
+              {% if row.advanced %}
+                <span style="color: #4ade80; font-weight: 700;">{{ 'Playoffs' if s_key == 'swiss_3' else 'Đi tiếp' }}</span>
+              {% elif row.eliminated %}
+                <span style="color: #f87171;">Loại</span>
+              {% else %}
+                <span style="color: var(--dim);">Đang đấu</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Rounds & Matches -->
+    <div style="display: flex; flex-direction: column; gap: 10px;">
+      {% for r_num in range(1, (sw.current_round or 1) + 1) %}
+      {% set r_matches = sw.matches | selectattr('round', 'equalto', r_num) | list %}
+      {% if r_matches %}
+      <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px;">
+        <div style="font-size: 0.78em; font-weight: 800; color: #94a3b8; text-transform: uppercase; margin-bottom: 6px;">Vòng {{ r_num }}</div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px;">
+          {% for m in r_matches %}
+          {% set can_edit = not is_confirmed %}
+          <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-size: 0.84em;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; color: var(--dim); font-size: 0.78em;">
+              <span>{{ m.record_bracket or '' }} • BO{{ m.bo or 3 }}</span>
+              {% if can_edit %}
+              <span style="display: flex; gap: 4px;">
+                <button type="button" onclick="rollGauntletMatch('{{ m.id }}')" title="Roll kết quả" style="background: none; border: 1px solid var(--border); color: var(--text); border-radius: 4px; padding: 1px 5px; cursor: pointer;">🎲</button>
+                <button type="button" onclick="openGauntletManualModal('{{ m.id }}', '{{ m.label|replace('\'', '\\\'') }}', {{ m.team_a.id }}, '{{ m.team_a.short_code }}', '{{ m.team_a.name|replace('\'', '\\\'') }}', {{ m.team_b.id }}, '{{ m.team_b.short_code }}', '{{ m.team_b.name|replace('\'', '\\\'') }}', {{ m.bo or 3 }})" title="Nhập tay" style="background: none; border: 1px solid var(--border); color: var(--text); border-radius: 4px; padding: 1px 5px; cursor: pointer;">✏️</button>
+              </span>
+              {% endif %}
+            </div>
+            <div style="display: flex; justify-content: space-between; {% if m.winner_id == m.team_a.id %}color: #4ade80; font-weight: 800;{% endif %}">
+              <span>{{ m.team_a.short_code }}</span>
+              <span>{{ m.team_a_score if m.status == 'completed' else '-' }}</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; {% if m.winner_id == m.team_b.id %}color: #4ade80; font-weight: 800;{% endif %}">
+              <span>{{ m.team_b.short_code }}</span>
+              <span>{{ m.team_b_score if m.status == 'completed' else '-' }}</span>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endfor %}
+
+<!-- 4-Team Double Elimination Playoffs -->
+{% set po = res.playoffs or {} %}
+{% set po_m = po.matches or {} %}
+<div class="card" style="margin-bottom: 24px;">
+  <h2 style="margin: 0 0 6px 0; font-size: 1.25em;">👑 Playoffs 4 Đội (Double Elimination)</h2>
+  <div style="font-size: 0.85em; color: var(--dim); margin-bottom: 14px;">
+    Top 4 Swiss Stage 3 thi đấu nhánh thắng/thua • Upper SF1 (#1 vs #4 Bo3), Upper SF2 (#2 vs #3 Bo3), Upper Final (Bo3), Lower SF (Bo3), Lower Final (Bo5), Grand Final (Bo5 duy nhất).
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px;">
+    {% for m_id, m_title in [
+      ('upper_sf_1', 'Upper Semifinal 1 (Bo3)'),
+      ('upper_sf_2', 'Upper Semifinal 2 (Bo3)'),
+      ('upper_final', 'Upper Bracket Final (Bo3)'),
+      ('lower_semifinal', 'Lower Semifinal (Bo3)'),
+      ('lower_final', 'Lower Bracket Final (Bo5)'),
+      ('grand_final', '🏆 Grand Final (Bo5)'),
+    ] %}
+    {% set pm = po_m.get(m_id) %}
+    {% if pm %}
+    {% set ready = pm.team_a and pm.team_b and not is_confirmed %}
+    <div style="background: var(--bg); border: 1px solid {% if m_id == 'grand_final' %}#eab308{% else %}var(--border){% endif %}; border-radius: 8px; padding: 10px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.78em; color: var(--dim); margin-bottom: 6px;">
+        <strong>{{ m_title }}</strong>
+        {% if ready %}
+        <span style="display: flex; gap: 4px;">
+          <button type="button" onclick="rollGauntletMatch('{{ pm.id }}')" style="background: none; border: 1px solid var(--border); color: var(--text); border-radius: 4px; padding: 1px 5px; cursor: pointer;">🎲</button>
+          <button type="button" onclick="openGauntletManualModal('{{ pm.id }}', '{{ m_title|replace('\'', '\\\'') }}', {{ pm.team_a.id }}, '{{ pm.team_a.short_code }}', '{{ pm.team_a.name|replace('\'', '\\\'') }}', {{ pm.team_b.id }}, '{{ pm.team_b.short_code }}', '{{ pm.team_b.name|replace('\'', '\\\'') }}', {{ pm.bo or 3 }})" style="background: none; border: 1px solid var(--border); color: var(--text); border-radius: 4px; padding: 1px 5px; cursor: pointer;">✏️</button>
+        </span>
+        {% endif %}
+      </div>
+      <div style="display: flex; justify-content: space-between; font-size: 0.9em; {% if pm.winner_id and pm.team_a and pm.winner_id == pm.team_a.id %}color: #4ade80; font-weight: 800;{% endif %}">
+        <span>{{ pm.team_a.short_code ~ ' (' ~ pm.team_a.name ~ ')' if pm.team_a else 'TBD' }}</span>
+        <span>{{ pm.team_a_score if pm.status == 'completed' else '-' }}</span>
+      </div>
+      <div style="display: flex; justify-content: space-between; font-size: 0.9em; margin-top: 2px; {% if pm.winner_id and pm.team_b and pm.winner_id == pm.team_b.id %}color: #4ade80; font-weight: 800;{% endif %}">
+        <span>{{ pm.team_b.short_code ~ ' (' ~ pm.team_b.name ~ ')' if pm.team_b else 'TBD' }}</span>
+        <span>{{ pm.team_b_score if pm.status == 'completed' else '-' }}</span>
+      </div>
+    </div>
+    {% endif %}
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Final Standings (1..16) -->
+{% if res.final_standings %}
+<div class="card">
+  <h2 style="margin: 0 0 12px 0; font-size: 1.2em;">📋 Bảng Xếp Hạng VCT Gauntlet (Hạng 1–16)</h2>
+  <table style="width: 100%; border-collapse: collapse; font-size: 0.9em;">
+    <thead>
+      <tr style="border-bottom: 1px solid var(--border); color: var(--dim);">
+        <th style="text-align: left; padding: 8px;">Hạng</th>
+        <th style="text-align: left; padding: 8px;">Đội tuyển</th>
+        <th style="text-align: left; padding: 8px;">Khu vực</th>
+        <th style="text-align: left; padding: 8px;">Giai đoạn</th>
+        <th style="text-align: right; padding: 8px;">Tiền thưởng</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for s in res.final_standings %}
+      <tr style="border-bottom: 1px solid rgba(255,255,255,0.06);">
+        <td style="padding: 8px; font-weight: 800;">#{{ s.rank }}</td>
+        <td style="padding: 8px;">
+          {% if s.team.logo_url %}<img src="{{ s.team.logo_url }}" alt="" style="width: 18px; height: 18px; object-fit: contain; vertical-align: middle; margin-right: 6px;">{% endif %}
+          <strong>{{ s.team.name }}</strong> ({{ s.team.short_code }})
+        </td>
+        <td style="padding: 8px; color: var(--dim);">{{ (s.team.region or '')|upper }}</td>
+        <td style="padding: 8px; color: var(--dim);">{{ s.stage_label }}</td>
+        <td style="padding: 8px; text-align: right; color: #34d399; font-weight: 700;">{{ format_usd(get_stage_prize_money('gauntlet', s.rank)) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endif %}
+
+<!-- Manual Modal -->
+<div id="gauntlet-manual-modal" class="modal-backdrop" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.8); z-index: 9999; justify-content: center; align-items: center;">
+  <div class="card" style="width: 480px; max-width: 95vw; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 14px;">
+      <h3 style="margin: 0; font-size: 1.1em; color: #fff;">✏️ Nhập kết quả VCT Gauntlet</h3>
+      <button type="button" onclick="closeGauntletManualModal()" style="background: none; border: none; color: var(--dim); font-size: 1.3em; cursor: pointer;">&times;</button>
+    </div>
+    <div style="font-size: 0.85em; color: var(--dim); margin-bottom: 6px;" id="gauntlet-modal-match-label">Trận đấu</div>
+    <div style="display: flex; justify-content: space-between; font-weight: bold; color: #fff; font-size: 1.05em; margin-bottom: 14px;">
+      <span id="gauntlet-modal-team-a">Đội A</span>
+      <span style="color: var(--accent);">VS</span>
+      <span id="gauntlet-modal-team-b">Đội B</span>
+    </div>
+    <div style="margin-bottom: 12px;">
+      <button type="button" onclick="rollGauntletMatch(gModalMatchId)" style="width: 100%; padding: 10px; background: linear-gradient(135deg, #ff4655 0%, #d83a47 100%); border: none; border-radius: 6px; color: #fff; font-weight: bold; cursor: pointer;">
+        🎲 Roll Ngẫu Nhiên
+      </button>
+    </div>
+    <div id="gauntlet-modal-quick-buttons" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px;"></div>
+    <div id="gauntlet-modal-maps-container" style="display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto; margin-bottom: 12px;"></div>
+    <div style="display: flex; justify-content: flex-end; gap: 8px;">
+      <button type="button" onclick="closeGauntletManualModal()" style="padding: 8px 14px; border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 6px; cursor: pointer;">Hủy</button>
+      <button type="button" id="btn-save-gauntlet-manual" onclick="submitGauntletCustomScore()" style="padding: 8px 16px; font-weight: bold; background: var(--accent); color: #fff; border: none; border-radius: 6px; cursor: pointer;">Lưu</button>
+    </div>
+  </div>
+</div>
+
+{% set h2h_campaign_id = campaign.id %}
+{% include 'campaign/_match_h2h_panel.html' %}
+{% include 'campaign/_tournament_history_modal.html' %}
+
+<script>
+let gModalMatchId = null, gModalTeamAId = null, gModalTeamBId = null, gModalBo = 3;
+
+async function rollGauntletMatch(matchId) {
+  const res = await API.post('/api/campaign/{{ campaign.id }}/gauntlet/match/sim', { match_id: matchId });
+  if (res.error) { alert(res.error); return; }
+  window.location.reload();
+}
+
+async function simGauntletRound() {
+  const btn = document.getElementById('btn-sim-gauntlet-round');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang mô phỏng...'; }
+  const res = await API.post('/api/campaign/{{ campaign.id }}/gauntlet/sim-round', { auto_confirm: true });
+  if (res.error) { alert(res.error); if (btn) { btn.disabled = false; btn.textContent = '⚡ Sim vòng hiện tại'; } return; }
+  window.location.reload();
+}
+
+async function simGauntletTournament() {
+  if (!confirm('Mô phỏng toàn bộ các trận còn lại của VCT Gauntlet?')) return;
+  const btn = document.getElementById('btn-sim-gauntlet-all');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang mô phỏng...'; }
+  const res = await API.post('/api/campaign/{{ campaign.id }}/gauntlet/sim-all', { auto_confirm: true });
+  if (res.error) { alert(res.error); if (btn) { btn.disabled = false; } return; }
+  window.location.reload();
+}
+
+function openGauntletManualModal(matchId, label, taId, taCode, taName, tbId, tbCode, tbName, bo) {
+  gModalMatchId = matchId; gModalTeamAId = taId; gModalTeamBId = tbId; gModalBo = bo || 3;
+  document.getElementById('gauntlet-modal-match-label').textContent = `${label} (BO${gModalBo})`;
+  document.getElementById('gauntlet-modal-team-a').textContent = `${taName} (${taCode})`;
+  document.getElementById('gauntlet-modal-team-b').textContent = `${tbName} (${tbCode})`;
+
+  const qEl = document.getElementById('gauntlet-modal-quick-buttons');
+  qEl.innerHTML = gModalBo === 5 ? `
+    <button type="button" onclick="sendGauntletManual(${taId}, [{'map_number':1,'winner_id':${taId},'team_a_score':13,'team_b_score':8},{'map_number':2,'winner_id':${taId},'team_a_score':13,'team_b_score':9},{'map_number':3,'winner_id':${taId},'team_a_score':13,'team_b_score':7}])" style="padding:7px;background:rgba(59,130,246,0.2);border:1px solid #3b82f6;color:#fff;border-radius:6px;cursor:pointer;">${taCode} 3-0</button>
+    <button type="button" onclick="sendGauntletManual(${tbId}, [{'map_number':1,'winner_id':${tbId},'team_a_score':8,'team_b_score':13},{'map_number':2,'winner_id':${tbId},'team_a_score':9,'team_b_score':13},{'map_number':3,'winner_id':${tbId},'team_a_score':7,'team_b_score':13}])" style="padding:7px;background:rgba(239,68,68,0.2);border:1px solid #ef4444;color:#fff;border-radius:6px;cursor:pointer;">${tbCode} 3-0</button>
+    <button type="button" onclick="sendGauntletManual(${taId}, [])" style="padding:7px;background:rgba(59,130,246,0.2);border:1px solid #3b82f6;color:#fff;border-radius:6px;cursor:pointer;">${taCode} Thắng (Auto Maps)</button>
+    <button type="button" onclick="sendGauntletManual(${tbId}, [])" style="padding:7px;background:rgba(239,68,68,0.2);border:1px solid #ef4444;color:#fff;border-radius:6px;cursor:pointer;">${tbCode} Thắng (Auto Maps)</button>
+  ` : `
+    <button type="button" onclick="sendGauntletManual(${taId}, [{'map_number':1,'winner_id':${taId},'team_a_score':13,'team_b_score':8},{'map_number':2,'winner_id':${taId},'team_a_score':13,'team_b_score':9}])" style="padding:7px;background:rgba(59,130,246,0.2);border:1px solid #3b82f6;color:#fff;border-radius:6px;cursor:pointer;">${taCode} 2-0</button>
+    <button type="button" onclick="sendGauntletManual(${tbId}, [{'map_number':1,'winner_id':${tbId},'team_a_score':8,'team_b_score':13},{'map_number':2,'winner_id':${tbId},'team_a_score':9,'team_b_score':13}])" style="padding:7px;background:rgba(239,68,68,0.2);border:1px solid #ef4444;color:#fff;border-radius:6px;cursor:pointer;">${tbCode} 2-0</button>
+    <button type="button" onclick="sendGauntletManual(${taId}, [])" style="padding:7px;background:rgba(59,130,246,0.2);border:1px solid #3b82f6;color:#fff;border-radius:6px;cursor:pointer;">${taCode} Thắng (Auto Maps)</button>
+    <button type="button" onclick="sendGauntletManual(${tbId}, [])" style="padding:7px;background:rgba(239,68,68,0.2);border:1px solid #ef4444;color:#fff;border-radius:6px;cursor:pointer;">${tbCode} Thắng (Auto Maps)</button>
+  `;
+
+  const mc = document.getElementById('gauntlet-modal-maps-container');
+  mc.innerHTML = '';
+  for (let i = 1; i <= gModalBo; i++) {
+    mc.innerHTML += `<div style="display:flex;align-items:center;justify-content:space-between;padding:4px 8px;background:var(--bg);border-radius:4px;">
+      <span>Map ${i}</span>
+      <input type="number" id="g-map-${i}-a" min="0" max="99" placeholder="13" style="width:52px;text-align:center;">
+      <span>-</span>
+      <input type="number" id="g-map-${i}-b" min="0" max="99" placeholder="9" style="width:52px;text-align:center;">
+    </div>`;
+  }
+  document.getElementById('gauntlet-manual-modal').style.display = 'flex';
+}
+
+function closeGauntletManualModal() { document.getElementById('gauntlet-manual-modal').style.display = 'none'; }
+
+async function submitGauntletCustomScore() {
+  const maps = [];
+  let wa = 0, wb = 0;
+  for (let i = 1; i <= gModalBo; i++) {
+    const aVal = document.getElementById(`g-map-${i}-a`).value.trim();
+    const bVal = document.getElementById(`g-map-${i}-b`).value.trim();
+    if (!aVal && !bVal) continue;
+    const sa = parseInt(aVal || '0', 10), sb = parseInt(bVal || '0', 10);
+    if (sa === sb) { alert(`Map ${i} không thể hòa.`); return; }
+    if (sa > sb) wa++; else wb++;
+    maps.push({ map_number: i, team_a_score: sa, team_b_score: sb, winner_id: sa > sb ? gModalTeamAId : gModalTeamBId });
+  }
+  if (!maps.length) { alert('Nhập ít nhất 1 map hoặc dùng nút chọn nhanh.'); return; }
+  await sendGauntletManual(wa > wb ? gModalTeamAId : gModalTeamBId, maps);
+}
+
+async function sendGauntletManual(winnerId, maps) {
+  const res = await API.post('/api/campaign/{{ campaign.id }}/gauntlet/match/manual', {
+    match_id: gModalMatchId, winner_id: winnerId, maps: maps,
+  });
+  if (res.error) { alert(res.error); return; }
+  window.location.reload();
+}
+</script>
+{% endblock %}

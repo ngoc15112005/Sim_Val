@@ -14,17 +14,21 @@ from config import Config
 from models import (
     db, Club, Campaign, CampaignClubState, CampaignStage,
     CampaignSeason, CampaignStagePlacement, CampaignPartnershipReview,
-    CampaignPlayer,
+    CampaignPlayer, CampaignPlayerTeamStint, CampaignPlayerPlacement,
+    CampaignPlayerEvent, CampaignTransferLog,
 )
 
 
 def export_campaign_save(campaign_id: int) -> Dict[str, Any]:
-    """Export an entire campaign (v2.0 with Player System) into a JSON-serializable dictionary."""
+    """Export an entire campaign (v3.0 VCT 2026 format) into a JSON-serializable dictionary."""
     campaign = db.session.get(Campaign, campaign_id)
     if not campaign:
         raise ValueError(f"Không tìm thấy chiến dịch với ID {campaign_id}")
     if (campaign.schema_version or 1) < Config.CURRENT_CAMPAIGN_SCHEMA_VERSION:
-        raise ValueError("Save chiến dịch phiên bản cũ (v1.x) không tương thích với bản Đại Cập Nhật Tuyển Thủ (v2.0).")
+        ver = campaign.schema_version or 1
+        raise ValueError(
+            f"Save chiến dịch phiên bản cũ (v{ver}.x) không tương thích với bản Cập Nhật Thể Thức VCT 2026 (v{Config.CURRENT_SAVE_FORMAT_VERSION})."
+        )
 
     # 1. Campaign metadata
     camp_meta = {
@@ -72,6 +76,7 @@ def export_campaign_save(campaign_id: int) -> Dict[str, Any]:
             'stage_name': st.stage_name,
             'status': st.status,
             'stage_data': st.stage_data or '{}',
+            'player_merits_applied': bool(st.player_merits_applied),
             'created_at': st.created_at.isoformat() if st.created_at else None,
             'completed_at': st.completed_at.isoformat() if st.completed_at else None,
         })
@@ -104,8 +109,9 @@ def export_campaign_save(campaign_id: int) -> Dict[str, Any]:
     for s in campaign.seasons:
         seasons_data.append({
             'year': s.year,
+            'master_winner_code': s.major_winner.short_code if s.major_winner else None,
+            'gauntlet_winner_code': s.master_winner.short_code if s.master_winner else None,
             'major_winner_code': s.major_winner.short_code if s.major_winner else None,
-            'master_winner_code': s.master_winner.short_code if s.master_winner else None,
             'ewc_winner_code': s.ewc_winner.short_code if s.ewc_winner else None,
             'champion_winner_code': s.champion_winner.short_code if s.champion_winner else None,
             'mvp_club_code': s.mvp_club.short_code if s.mvp_club else None,
@@ -129,6 +135,7 @@ def export_campaign_save(campaign_id: int) -> Dict[str, Any]:
     players_data = []
     for pl in getattr(campaign, 'players', []):
         players_data.append({
+            'source_player_id': pl.id,
             'club_short_code': pl.club.short_code if pl.club else None,
             'ign': pl.ign,
             'real_name': pl.real_name,
@@ -139,6 +146,8 @@ def export_campaign_save(campaign_id: int) -> Dict[str, Any]:
             'secondary_role': pl.secondary_role,
             'is_flex': bool(pl.is_flex),
             'bonus_rating': pl.bonus_rating,
+            'growth_points': int(pl.growth_points or 0),
+            'warning_points': int(pl.warning_points or 0),
             'salary': pl.salary,
             'roster_slot': pl.roster_slot,
             'status': pl.status,
@@ -149,6 +158,81 @@ def export_campaign_save(campaign_id: int) -> Dict[str, Any]:
             'is_custom': bool(pl.is_custom),
             'is_real_life': bool(pl.is_real_life),
             'career_note': pl.career_note,
+        })
+
+    # 8. Player Career History (Stints, Tournament Placements, Career Events)
+    player_stints_data = []
+    for st in CampaignPlayerTeamStint.query.filter_by(campaign_id=campaign.id).all():
+        player_stints_data.append({
+            'source_player_id': st.player_id,
+            'player_ign': st.player.ign if st.player else None,
+            'club_short_code': st.club.short_code if st.club else st.club_code_snapshot,
+            'club_code_snapshot': st.club_code_snapshot,
+            'club_name_snapshot': st.club_name_snapshot,
+            'roster_slot': st.roster_slot,
+            'salary_at_signing': st.salary_at_signing,
+            'joined_year': st.joined_year,
+            'joined_stage': st.joined_stage,
+            'left_year': st.left_year,
+            'left_stage': st.left_stage,
+            'leave_reason': st.leave_reason,
+            'is_current': bool(st.is_current),
+        })
+
+    player_placements_data = []
+    for pp in CampaignPlayerPlacement.query.filter_by(campaign_id=campaign.id).all():
+        player_placements_data.append({
+            'source_player_id': pp.player_id,
+            'player_ign': pp.player.ign if pp.player else None,
+            'club_short_code': pp.club.short_code if pp.club else pp.club_code_snapshot,
+            'club_code_snapshot': pp.club_code_snapshot,
+            'club_name_snapshot': pp.club_name_snapshot,
+            'year': pp.year,
+            'stage_key': pp.stage_key,
+            'tournament_name': pp.tournament_name,
+            'region_slug': pp.region_slug,
+            'roster_slot': pp.roster_slot,
+            'rank': pp.rank,
+            'rank_display': pp.rank_display,
+            'matches_won': pp.matches_won,
+            'matches_lost': pp.matches_lost,
+            'team_prize_money': pp.team_prize_money,
+            'player_prize_share': pp.player_prize_share,
+            'bonus_snapshot': pp.bonus_snapshot,
+        })
+
+    player_events_data = []
+    for pe in CampaignPlayerEvent.query.filter_by(campaign_id=campaign.id).all():
+        player_events_data.append({
+            'source_player_id': pe.player_id,
+            'player_ign': pe.player.ign if pe.player else None,
+            'club_short_code': pe.club.short_code if pe.club else pe.club_code_snapshot,
+            'club_code_snapshot': pe.club_code_snapshot,
+            'year': pe.year,
+            'stage_key': pe.stage_key,
+            'event_type': pe.event_type,
+            'title': pe.title,
+            'description': pe.description,
+        })
+
+    transfer_logs_data = []
+    for tl in CampaignTransferLog.query.filter_by(campaign_id=campaign.id).all():
+        transfer_logs_data.append({
+            'source_player_id': tl.player_id,
+            'player_ign': tl.player_ign,
+            'club_short_code': tl.club_code,
+            'club_name': tl.club_name,
+            'region_slug': tl.region_slug,
+            'year': tl.year,
+            'window': tl.window,
+            'posture': tl.posture,
+            'action_type': tl.action_type,
+            'player_bonus': tl.player_bonus,
+            'from_club_code': tl.from_club_code,
+            'to_club_code': tl.to_club_code,
+            'headline': tl.headline,
+            'reason': tl.reason,
+            'is_featured': bool(tl.is_featured),
         })
 
     return {
@@ -163,12 +247,16 @@ def export_campaign_save(campaign_id: int) -> Dict[str, Any]:
         'seasons': seasons_data,
         'partnership_reviews': partnership_reviews_data,
         'players': players_data,
+        'player_stints': player_stints_data,
+        'player_placements': player_placements_data,
+        'player_events': player_events_data,
+        'transfer_logs': transfer_logs_data,
     }
 
 
 def import_campaign_save(payload: Dict[str, Any], custom_name: Optional[str] = None) -> Campaign:
-    """Import a v2.0 campaign JSON payload and reconstruct all records in database.
-    Explicitly rejects incompatible v1.0 legacy saves without Player System support.
+    """Import a v3.0 campaign JSON payload and reconstruct all records in database.
+    Explicitly rejects incompatible v1.x/v2.x legacy saves prior to VCT 2026 format overhaul.
     """
     if not isinstance(payload, dict):
         raise ValueError("Dữ liệu save file không hợp lệ (phải là đối tượng JSON)")
@@ -181,7 +269,7 @@ def import_campaign_save(payload: Dict[str, Any], custom_name: Optional[str] = N
     schema_ver = int(payload.get('schema_version') or (camp_meta.get('schema_version') if isinstance(camp_meta, dict) else 1) or 1)
     if fmt_ver != Config.CURRENT_SAVE_FORMAT_VERSION or schema_ver < Config.CURRENT_CAMPAIGN_SCHEMA_VERSION or 'players' not in payload:
         raise ValueError(
-            f"Save phiên bản cũ (v{fmt_ver}) không còn tương thích với bản Đại Cập Nhật Tuyển Thủ (v{Config.CURRENT_SAVE_FORMAT_VERSION}). "
+            f"Save phiên bản cũ (v{fmt_ver}) không còn tương thích với bản Cập Nhật Giải Đấu v{Config.CURRENT_SAVE_FORMAT_VERSION} (VCT Masters & Gauntlet). "
             f"Vui lòng tạo mùa giải mới!"
         )
 
@@ -264,6 +352,7 @@ def import_campaign_save(payload: Dict[str, Any], custom_name: Optional[str] = N
             ))
 
     # 3. Reconstruct Stages
+    imported_stages: List[CampaignStage] = []
     for st_data in payload.get('stages', []):
         c_at = None
         if st_data.get('completed_at'):
@@ -279,9 +368,11 @@ def import_campaign_save(payload: Dict[str, Any], custom_name: Optional[str] = N
             stage_name=st_data.get('stage_name', 'Stage'),
             status=st_data.get('status', 'pending'),
             stage_data=st_data.get('stage_data', '{}'),
+            player_merits_applied=bool(st_data.get('player_merits_applied', False)),
             completed_at=c_at,
         )
         db.session.add(new_st)
+        imported_stages.append(new_st)
 
     # 4. Reconstruct Placements
     for p_data in payload.get('placements', []):
@@ -291,7 +382,7 @@ def import_campaign_save(payload: Dict[str, Any], custom_name: Optional[str] = N
             continue
 
         from config import get_stage_prize_money
-        st_k = p_data.get('stage_key', 'major')
+        st_k = p_data.get('stage_key', 'master')
         rk_v = p_data.get('rank', 1)
         pm_val = p_data.get('prize_money')
         if pm_val is None or pm_val == 0:
@@ -324,8 +415,12 @@ def import_campaign_save(payload: Dict[str, Any], custom_name: Optional[str] = N
             except Exception:
                 c_at = None
 
-        major_win = clubs_by_code.get(s_data.get('major_winner_code'))
-        master_win = clubs_by_code.get(s_data.get('master_winner_code'))
+        master_win = clubs_by_code.get(s_data.get('master_winner_code') or s_data.get('major_winner_code'))
+        gauntlet_win = clubs_by_code.get(s_data.get('gauntlet_winner_code'))
+        if gauntlet_win is None and not s_data.get('gauntlet_winner_code') and s_data.get('major_winner_code'):
+            # Legacy v3 payload fallback where major=M1, master=M2
+            master_win = clubs_by_code.get(s_data.get('major_winner_code'))
+            gauntlet_win = clubs_by_code.get(s_data.get('master_winner_code'))
         ewc_win = clubs_by_code.get(s_data.get('ewc_winner_code'))
         champ_win = clubs_by_code.get(s_data.get('champion_winner_code'))
         mvp_c = clubs_by_code.get(s_data.get('mvp_club_code'))
@@ -333,8 +428,8 @@ def import_campaign_save(payload: Dict[str, Any], custom_name: Optional[str] = N
         new_s = CampaignSeason(
             campaign_id=new_campaign.id,
             year=s_data.get('year', new_campaign.current_year),
-            major_winner_id=major_win.id if major_win else None,
-            master_winner_id=master_win.id if master_win else None,
+            major_winner_id=master_win.id if master_win else None,
+            master_winner_id=gauntlet_win.id if gauntlet_win else None,
             ewc_winner_id=ewc_win.id if ewc_win else None,
             champion_winner_id=champ_win.id if champ_win else None,
             mvp_club_id=mvp_c.id if mvp_c else None,
@@ -362,6 +457,8 @@ def import_campaign_save(payload: Dict[str, Any], custom_name: Optional[str] = N
         db.session.add(new_pr)
 
     # 7. Reconstruct Players
+    players_by_source_id: Dict[int, CampaignPlayer] = {}
+    players_by_ign: Dict[str, CampaignPlayer] = {}
     for pl_data in payload.get('players', []):
         c_code = pl_data.get('club_short_code')
         club_obj = clubs_by_code.get(c_code) if c_code else None
@@ -377,6 +474,8 @@ def import_campaign_save(payload: Dict[str, Any], custom_name: Optional[str] = N
             secondary_role=pl_data.get('secondary_role'),
             is_flex=bool(pl_data.get('is_flex', False)),
             bonus_rating=max(0, min(5, int(pl_data.get('bonus_rating', 0)))),
+            growth_points=max(0, int(pl_data.get('growth_points', 0))),
+            warning_points=max(0, int(pl_data.get('warning_points', 0))),
             salary=pl_data.get('salary', 60),
             roster_slot=pl_data.get('roster_slot', 'starter' if club_obj else 'free_agent'),
             status=pl_data.get('status', 'active' if club_obj else 'free_agent'),
@@ -389,8 +488,159 @@ def import_campaign_save(payload: Dict[str, Any], custom_name: Optional[str] = N
             career_note=pl_data.get('career_note'),
         )
         db.session.add(new_pl)
+        players_by_ign[new_pl.ign.lower()] = new_pl
+        if pl_data.get('source_player_id') is not None:
+            players_by_source_id[int(pl_data['source_player_id'])] = new_pl
+
+    db.session.flush()
+
+    def _remap_player_id(old_pid: Any, snap_ign: Any) -> Optional[int]:
+        if old_pid is not None:
+            try:
+                pl_obj = players_by_source_id.get(int(old_pid))
+                if pl_obj:
+                    return pl_obj.id
+            except (TypeError, ValueError):
+                pass
+        if snap_ign:
+            pl_obj = players_by_ign.get(str(snap_ign).strip().lower())
+            if pl_obj:
+                return pl_obj.id
+        return None
+
+    # Remap match MVP/SVP player IDs embedded in stage_data JSON to newly created player rows
+    if imported_stages and (players_by_source_id or players_by_ign):
+        from services.campaign_service import _iter_matches_from_stage_json
+        for st_obj in imported_stages:
+            if not st_obj.stage_data:
+                continue
+            try:
+                st_parsed = json.loads(st_obj.stage_data)
+            except Exception:
+                continue
+            if not isinstance(st_parsed, dict):
+                continue
+            remapped_any = False
+            for _, _, m_dict in _iter_matches_from_stage_json(st_parsed):
+                if m_dict.get('mvp_player_id') is not None or m_dict.get('mvp_ign'):
+                    new_mid = _remap_player_id(m_dict.get('mvp_player_id'), m_dict.get('mvp_ign'))
+                    if new_mid is not None and m_dict.get('mvp_player_id') != new_mid:
+                        m_dict['mvp_player_id'] = new_mid
+                        remapped_any = True
+                if m_dict.get('svp_player_id') is not None or m_dict.get('svp_ign'):
+                    new_sid = _remap_player_id(m_dict.get('svp_player_id'), m_dict.get('svp_ign'))
+                    if new_sid is not None and m_dict.get('svp_player_id') != new_sid:
+                        m_dict['svp_player_id'] = new_sid
+                        remapped_any = True
+            if remapped_any:
+                st_obj.stage_data = json.dumps(st_parsed)
+
+    def _resolve_imported_player(entry: Dict[str, Any]) -> Optional[CampaignPlayer]:
+        src_pid = entry.get('source_player_id')
+        if src_pid is not None and int(src_pid) in players_by_source_id:
+            return players_by_source_id[int(src_pid)]
+        ign_val = str(entry.get('player_ign') or '').lower()
+        return players_by_ign.get(ign_val)
+
+    # 8. Reconstruct Player Career History
+    for st_data in payload.get('player_stints', []):
+        pl_obj = _resolve_imported_player(st_data)
+        if not pl_obj:
+            continue
+        c_code = st_data.get('club_short_code') or st_data.get('club_code_snapshot')
+        club_obj = clubs_by_code.get(c_code) if c_code else None
+        db.session.add(CampaignPlayerTeamStint(
+            campaign_id=new_campaign.id,
+            player_id=pl_obj.id,
+            club_id=club_obj.id if club_obj else None,
+            club_code_snapshot=st_data.get('club_code_snapshot') or (club_obj.short_code if club_obj else 'CLB'),
+            club_name_snapshot=st_data.get('club_name_snapshot') or (club_obj.name if club_obj else 'Unknown'),
+            roster_slot=st_data.get('roster_slot', 'starter'),
+            salary_at_signing=st_data.get('salary_at_signing', 60),
+            joined_year=st_data.get('joined_year', new_campaign.current_year),
+            joined_stage=st_data.get('joined_stage'),
+            left_year=st_data.get('left_year'),
+            left_stage=st_data.get('left_stage'),
+            leave_reason=st_data.get('leave_reason'),
+            is_current=bool(st_data.get('is_current', True)),
+        ))
+
+    for pp_data in payload.get('player_placements', []):
+        pl_obj = _resolve_imported_player(pp_data)
+        if not pl_obj:
+            continue
+        c_code = pp_data.get('club_short_code') or pp_data.get('club_code_snapshot')
+        club_obj = clubs_by_code.get(c_code) if c_code else None
+        db.session.add(CampaignPlayerPlacement(
+            campaign_id=new_campaign.id,
+            player_id=pl_obj.id,
+            club_id=club_obj.id if club_obj else None,
+            club_code_snapshot=pp_data.get('club_code_snapshot') or (club_obj.short_code if club_obj else 'CLB'),
+            club_name_snapshot=pp_data.get('club_name_snapshot') or (club_obj.name if club_obj else 'Unknown'),
+            year=pp_data.get('year', new_campaign.current_year),
+            stage_key=pp_data.get('stage_key', 'kickoff'),
+            tournament_name=pp_data.get('tournament_name', ''),
+            region_slug=pp_data.get('region_slug'),
+            roster_slot=pp_data.get('roster_slot', 'starter'),
+            rank=pp_data.get('rank', 1),
+            rank_display=pp_data.get('rank_display', ''),
+            matches_won=pp_data.get('matches_won', 0),
+            matches_lost=pp_data.get('matches_lost', 0),
+            team_prize_money=pp_data.get('team_prize_money', 0),
+            player_prize_share=pp_data.get('player_prize_share', 0),
+            bonus_snapshot=pp_data.get('bonus_snapshot', 0),
+        ))
+
+    for pe_data in payload.get('player_events', []):
+        pl_obj = _resolve_imported_player(pe_data)
+        if not pl_obj:
+            continue
+        c_code = pe_data.get('club_short_code') or pe_data.get('club_code_snapshot')
+        club_obj = clubs_by_code.get(c_code) if c_code else None
+        db.session.add(CampaignPlayerEvent(
+            campaign_id=new_campaign.id,
+            player_id=pl_obj.id,
+            club_id=club_obj.id if club_obj else None,
+            club_code_snapshot=pe_data.get('club_code_snapshot') or (club_obj.short_code if club_obj else None),
+            year=pe_data.get('year', new_campaign.current_year),
+            stage_key=pe_data.get('stage_key'),
+            event_type=pe_data.get('event_type', 'debut'),
+            title=pe_data.get('title', ''),
+            description=pe_data.get('description'),
+        ))
+
+    for tl_data in payload.get('transfer_logs', []):
+        club_obj = clubs_by_code.get(tl_data.get('club_short_code'))
+        if not club_obj:
+            continue
+        pl_obj = _resolve_imported_player(tl_data)
+        from_c = clubs_by_code.get(tl_data.get('from_club_code')) if tl_data.get('from_club_code') else None
+        to_c = clubs_by_code.get(tl_data.get('to_club_code')) if tl_data.get('to_club_code') else None
+        db.session.add(CampaignTransferLog(
+            campaign_id=new_campaign.id,
+            year=tl_data.get('year', new_campaign.current_year),
+            window=tl_data.get('window', 'preseason'),
+            club_id=club_obj.id,
+            club_code=club_obj.short_code,
+            club_name=tl_data.get('club_name') or club_obj.name,
+            region_slug=tl_data.get('region_slug', 'pacific'),
+            posture=tl_data.get('posture', 'retool'),
+            action_type=tl_data.get('action_type', 'signed_fa'),
+            player_id=pl_obj.id if pl_obj else None,
+            player_ign=tl_data.get('player_ign') or (pl_obj.ign if pl_obj else None),
+            player_bonus=tl_data.get('player_bonus', 0),
+            from_club_id=from_c.id if from_c else None,
+            from_club_code=tl_data.get('from_club_code'),
+            to_club_id=to_c.id if to_c else None,
+            to_club_code=tl_data.get('to_club_code'),
+            headline=tl_data.get('headline', ''),
+            reason=tl_data.get('reason'),
+            is_featured=bool(tl_data.get('is_featured', False)),
+        ))
 
     db.session.commit()
     from services.campaign_service import backfill_stage_match_records_if_needed
+    from services.player_service import backfill_player_history_if_needed
     backfill_stage_match_records_if_needed(new_campaign.id)
+    backfill_player_history_if_needed(new_campaign.id)
     return new_campaign

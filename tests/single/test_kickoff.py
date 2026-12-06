@@ -29,15 +29,17 @@ class TestKickoff(unittest.TestCase):
 
     def test_config(self):
         cfg = kickoff_config()
+        self.assertEqual(cfg['format'], 'Triple Elimination')
         self.assertEqual(cfg['team_count'], 12)
         self.assertEqual(cfg['partner_count'], 8)
         self.assertEqual(cfg['open_qualifier_count'], 4)
         self.assertEqual(cfg['byes_count'], 4)
         self.assertEqual(cfg['upper_matches'], 11)
-        self.assertEqual(cfg['lower_matches'], 10)
-        self.assertEqual(cfg['grand_final_matches'], 1)
-        self.assertEqual(cfg['total_matches'], 22)
-        self.assertEqual(cfg['major_qualifiers'], 2)
+        self.assertEqual(cfg['mid_matches'], 10)
+        self.assertEqual(cfg['lower_matches'], 9)
+        self.assertEqual(cfg['grand_final_matches'], 0)
+        self.assertEqual(cfg['total_matches'], 30)
+        self.assertEqual(cfg['major_qualifiers'], 3)
 
     def test_seeding_and_byes(self):
         seeding = seed_kickoff_participants(self.participants)
@@ -66,14 +68,14 @@ class TestKickoff(unittest.TestCase):
 
     def test_bracket_template_rules(self):
         templates = get_kickoff_bracket_templates()
-        self.assertEqual(len(templates), 22)
+        self.assertEqual(len(templates), 30)
 
-        # Check BO formats
+        # Check BO formats (only the 3 bracket deciders are BO5)
         bo5_matches = [t['round_name'] for t in templates if t['bo'] == 5]
-        self.assertEqual(set(bo5_matches), {'lower_final', 'grand_final'})
+        self.assertEqual(set(bo5_matches), {'upper_final', 'mid_final', 'lower_final'})
 
         bo3_matches = [t['round_name'] for t in templates if t['bo'] == 3]
-        self.assertEqual(len(bo3_matches), 20)
+        self.assertEqual(len(bo3_matches), 27)
 
         # Verify Upper R1 pairings (Partner vs Open Qualifier)
         r1_matches = [t for t in templates if t['round_type'] == 'upper' and 'r1' in t['round_name']]
@@ -86,31 +88,32 @@ class TestKickoff(unittest.TestCase):
 
     def test_full_simulation_run(self):
         res = simulate_kickoff_tournament('pacific', self.participants)
-        self.assertEqual(res['total_matches_count'], 22)
-        self.assertEqual(len(res['matches']), 22)
+        self.assertEqual(res['total_matches_count'], 30)
+        self.assertEqual(len(res['matches']), 30)
 
         # Check Standings
         standings = res['standings']
         self.assertEqual(len(standings), 12)
 
-        # Champion (Rank 1)
+        # Seed #1: Upper Bracket Winner (4 CP)
         self.assertEqual(standings[0]['rank'], 1)
-        self.assertEqual(standings[0]['championship_points'], 3)
+        self.assertEqual(standings[0]['championship_points'], 4)
         self.assertTrue(standings[0]['major_qualified'])
         self.assertEqual(standings[0]['major_seed'], 1)
 
-        # Runner-up (Rank 2)
+        # Seed #2: Mid Bracket Winner (3 CP)
         self.assertEqual(standings[1]['rank'], 2)
-        self.assertEqual(standings[1]['championship_points'], 2)
+        self.assertEqual(standings[1]['championship_points'], 3)
         self.assertTrue(standings[1]['major_qualified'])
         self.assertEqual(standings[1]['major_seed'], 2)
 
-        # 3rd Place
+        # Seed #3: Lower Bracket Winner (2 CP)
         self.assertEqual(standings[2]['rank'], 3)
-        self.assertEqual(standings[2]['championship_points'], 1)
-        self.assertFalse(standings[2]['major_qualified'])
+        self.assertEqual(standings[2]['championship_points'], 2)
+        self.assertTrue(standings[2]['major_qualified'])
+        self.assertEqual(standings[2]['major_seed'], 3)
 
-        # 4th Place
+        # 4th Place: LB Final Loser (1 CP)
         self.assertEqual(standings[3]['rank'], 4)
         self.assertEqual(standings[3]['championship_points'], 1)
         self.assertFalse(standings[3]['major_qualified'])
@@ -120,10 +123,11 @@ class TestKickoff(unittest.TestCase):
             self.assertEqual(s['championship_points'], 0)
             self.assertFalse(s['major_qualified'])
 
-        # Major Qualifiers
-        self.assertEqual(len(res['major_qualifiers']), 2)
+        # Masters 1 Qualifiers (Top 3)
+        self.assertEqual(len(res['major_qualifiers']), 3)
         self.assertEqual(res['major_qualifiers'][0]['id'], standings[0]['club_id'])
         self.assertEqual(res['major_qualifiers'][1]['id'], standings[1]['club_id'])
+        self.assertEqual(res['major_qualifiers'][2]['id'], standings[2]['club_id'])
 
     def test_manual_override(self):
         """Test forcing an underdog open qualifier to win a match."""
@@ -150,8 +154,8 @@ class TestKickoff(unittest.TestCase):
         """Run 50 complete simulations to ensure zero deadlocks and 100% stability."""
         for _ in range(50):
             res = simulate_kickoff_tournament('pacific', self.participants)
-            self.assertEqual(res['total_matches_count'], 22)
-            self.assertEqual(len(res['major_qualifiers']), 2)
+            self.assertEqual(res['total_matches_count'], 30)
+            self.assertEqual(len(res['major_qualifiers']), 3)
 
     def test_seeding_with_champions_partners(self):
         """Year 2+: 4 Partner teams that qualified for Champions receive Byes (Seeds 1..4)."""
@@ -205,9 +209,9 @@ class TestKickoff(unittest.TestCase):
 
         # Verify full tournament simulation succeeds without error
         res = simulate_kickoff_tournament('pacific', participants)
-        self.assertEqual(res['total_matches_count'], 22)
+        self.assertEqual(res['total_matches_count'], 30)
         self.assertEqual(len(res['standings']), 12)
-        self.assertEqual(len(res['major_qualifiers']), 2)
+        self.assertEqual(len(res['major_qualifiers']), 3)
 
     def test_seeding_fallback_when_non_partner_champions_fails_oq(self):
         """Year 2+: A Non-Partner team was at Champions but failed OQ.
@@ -231,8 +235,8 @@ class TestKickoff(unittest.TestCase):
         self.assertEqual(bye_codes, ['P01', 'P02', 'P03', 'P04'])
 
         res = simulate_kickoff_tournament('pacific', participants)
-        self.assertEqual(res['total_matches_count'], 22)
-        self.assertEqual(len(res['major_qualifiers']), 2)
+        self.assertEqual(res['total_matches_count'], 30)
+        self.assertEqual(len(res['major_qualifiers']), 3)
 
 
 if __name__ == '__main__':

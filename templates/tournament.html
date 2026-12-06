@@ -29,23 +29,23 @@
     </div>
   </div>
   <div class="tour-info">
-    {% if tour.type == 'major' %}
-    <span class="info-chip"><strong>8</strong> đội</span>
-    <span class="info-chip"><strong>2/2</strong> Swiss (2 thắng đi tiếp)</span>
-    <span class="info-chip"><strong>4</strong> Playoffs (Double Elim)</span>
-    {% elif tour.type == 'master' %}
+    {% if tour.type in ['major', 'master'] %}
     <span class="info-chip"><strong>12</strong> đội</span>
     <span class="info-chip"><strong>4</strong> Direct qualifiers</span>
     <span class="info-chip"><strong>8</strong> Swiss</span>
     <span class="info-chip"><strong>8</strong> Playoffs (Double Elim)</span>
+    {% elif tour.type == 'gauntlet' %}
+    <span class="info-chip"><strong>16</strong> đội</span>
+    <span class="info-chip"><strong>3</strong> Swiss Stages (8 đội · 3W/3L Bo3)</span>
+    <span class="info-chip"><strong>4</strong> Playoffs (Double Elim)</span>
     {% elif tour.type == 'champion' %}
-    <span class="info-chip"><strong>16</strong> đội</span>
-    <span class="info-chip"><strong>4</strong> Groups GSL</span>
-    <span class="info-chip"><strong>8</strong> Playoffs (Double Elim)</span>
+    <span class="info-chip"><strong>32</strong> đội</span>
+    <span class="info-chip"><strong>3</strong> Swiss Stages (16 đội · 3W/3L Bo3)</span>
+    <span class="info-chip"><strong>8</strong> Playoffs (Single Elim · Không tranh hạng 3)</span>
     {% elif tour.type == 'ewc' %}
-    <span class="info-chip"><strong>16</strong> đội</span>
-    <span class="info-chip"><strong>4</strong> Groups GSL</span>
-    <span class="info-chip"><strong>8</strong> Playoffs (Single Elim)</span>
+    <span class="info-chip"><strong>24</strong> đội</span>
+    <span class="info-chip"><strong>2</strong> Swiss Stages (16 đội · 3W/3L Bo3)</span>
+    <span class="info-chip"><strong>8</strong> Playoffs (Single Elim · Không tranh hạng 3)</span>
     {% endif %}
   </div>
 </div>
@@ -53,6 +53,123 @@
 <div id="tour-data" data-id="{{ tour.id }}"></div>
 
 {% if swiss_data %}
+{% if swiss_data.is_multi_swiss or swiss_data.is_gauntlet %}
+{% if swiss_data.waiting_pools %}
+<section class="card direct-qualifiers-card">
+  {% for wp in swiss_data.waiting_pools %}
+  <div class="dq-header">
+    <span class="dq-label">{{ wp.title }}</span>
+    <span class="dq-sublabel">{{ wp.subtitle }}</span>
+  </div>
+  <div class="dq-grid" style="{% if not loop.last %}margin-bottom: 12px;{% endif %}">
+    {% for dq in wp.teams %}
+    <div class="dq-team">
+      {% if dq.club.logo_url %}<img class="team-logo-sm" src="{{ dq.club.logo_url }}" alt="" onerror="this.style.display='none'">{% endif %}
+      <div class="dq-team-info">
+        <span class="club-code">{{ dq.club.short_code }}</span>
+        <span class="dq-team-name">{{ dq.club.name }}</span>
+      </div>
+      <span class="dq-seed-badge">T{{ dq.regional_seed }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% for stg in swiss_data.swiss_stages %}
+<section class="card">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom: 10px;">
+    <h2 style="margin:0;">{{ stg.title }}</h2>
+    {% if stg.completed %}
+    <span class="group-done-badge">✓ Đã hoàn thành</span>
+    {% elif stg.unlocked %}
+    <span class="dq-seed-badge">Đang diễn ra</span>
+    {% else %}
+    <span class="swiss-badge swiss-tbd">Chưa mở khóa</span>
+    {% endif %}
+  </div>
+  {% if stg.unlocked %}
+  <div class="swiss-standings-section">
+    <h3 class="swiss-subhead">Bảng xếp hạng ({{ stg.key.replace('_', ' ')|upper }} · 0-0 độc lập)</h3>
+    <div class="table-scroll">
+      <table class="swiss-standings-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th class="team-col">Đội</th>
+            <th class="wl-col">W-L</th>
+            <th title="Buchholz">BH</th>
+            <th title="Hiệu số Map">Map±</th>
+            {% for round_name, round_data in stg.rounds.items() %}
+            <th class="r-col">{{ round_data.label }}</th>
+            {% endfor %}
+            <th>Rating</th>
+            <th>TT</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in stg.standings %}
+          <tr class="status-{% if s.advanced %}qualified{% elif s.eliminated %}eliminated{% else %}pending{% endif %}">
+            <td class="rank-cell">{{ loop.index }}</td>
+            <td>
+              <div class="swiss-team">
+                {% if s.club.logo_url %}<img class="team-logo-sm" src="{{ s.club.logo_url }}" alt="" onerror="this.style.display='none'">{% endif %}
+                <span class="club-code">{{ s.club.short_code }}</span>
+              </div>
+            </td>
+            <td class="wl-cell">{{ s.wins }}-{{ s.losses }}</td>
+            <td class="r-col">{{ s.buchholz }}</td>
+            <td class="r-col">{{ '+' ~ s.map_diff if s.map_diff > 0 else s.map_diff }}</td>
+            {% for result in s.results %}
+            <td class="r-col"><span class="swiss-badge {{ 'swiss-win' if result == 'W' else 'swiss-lose' }}">{{ result }}</span></td>
+            {% endfor %}
+            {% for _ in range(s.results|length, stg.rounds|length) %}
+            <td class="r-col"><span class="swiss-badge swiss-tbd">--</span></td>
+            {% endfor %}
+            <td class="rating-cell">{{ s.rating }}</td>
+            <td class="status-cell">
+              {% if s.advanced %}
+              <span class="status-text qualified">{{ 'Playoffs' if (stg.is_final_swiss or stg.key == 'swiss_3') else 'Đi tiếp' }}</span>
+              {% elif s.eliminated %}
+              <span class="status-text eliminated">Loại</span>
+              {% else %}
+              <span class="status-text">—</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="swiss-matches-section">
+    <h3 class="swiss-subhead">Các trận đấu</h3>
+    {% for round_name, round_data in stg.rounds.items() %}
+    <div class="swiss-round-block">
+      <div class="swiss-round-header">
+        <span>{{ round_data.label }}</span>
+        {% set pending_count = round_data.matches | selectattr('status', 'equalto', 'pending') | list | length %}
+        {% if pending_count > 0 %}
+        <button type="button" class="btn-sim-section" onclick="simSwissRound('{{ round_name }}', this)" title="Mô phỏng các trận chưa đấu vòng này">
+          <span class="btn-icon">⚡</span>Sim vòng này ({{ pending_count }})
+        </button>
+        {% endif %}
+      </div>
+      <div class="swiss-round-matches">
+        {% for m in round_data.matches %}
+        {% include 'tournament/_match_bar.html' %}
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-row">Hoàn thành tầng Swiss trước để mở khóa tầng này (mọi đội bắt đầu từ 0-0).</div>
+  {% endif %}
+</section>
+{% endfor %}
+{% else %}
 {% if swiss_data.direct_qualifiers %}
 <section class="card direct-qualifiers-card">
   <div class="dq-header">
@@ -156,6 +273,7 @@
     {% endfor %}
   </div>
 </section>
+{% endif %}
 {% endif %}
 
 {% if groups_data %}
@@ -466,10 +584,10 @@
       <div class="podium-bar bar-first">CHAMPION</div>
     </div>
     {% endif %}
-    {% if ns.third %}
+      {% if ns.third %}
     <div class="podium-col third">
       <div class="podium-card status-{{ ns.third.status_class }}">
-        <div class="podium-rank">3</div>
+        <div class="podium-rank">{{ '3-4' if tour.type in ['ewc', 'champion'] else '3' }}</div>
         <div class="podium-team">
           {% if ns.third.club.logo_url %}<img class="team-logo-md" src="{{ ns.third.club.logo_url }}" alt="" onerror="this.style.display='none'">{% endif %}
           <div class="podium-info">
@@ -481,7 +599,7 @@
           <span class="podium-wl">{{ ns.third.wins }}-{{ ns.third.losses }}</span>
         </div>
       </div>
-      <div class="podium-bar bar-third">3rd</div>
+      <div class="podium-bar bar-third">{{ '3rd-4th' if tour.type in ['ewc', 'champion'] else '3rd' }}</div>
     </div>
     {% endif %}
   </div>
@@ -501,7 +619,7 @@
       <tbody>
         {% for s in final_standings %}
         <tr class="rank-{{ s.rank }} status-{{ s.status_class }}">
-          <td class="rank-cell">{% if s.rank == 1 %}<span class="rank-medal gold">1</span>{% elif s.rank == 2 %}<span class="rank-medal silver">2</span>{% elif s.rank == 3 %}<span class="rank-medal bronze">3</span>{% else %}#{{ s.rank }}{% endif %}</td>
+          <td class="rank-cell">{% if s.rank == 1 %}<span class="rank-medal gold">1</span>{% elif s.rank == 2 %}<span class="rank-medal silver">2</span>{% elif s.rank in [3, 4] and tour.type in ['ewc', 'champion'] %}<span class="rank-medal bronze">3-4</span>{% elif s.rank == 3 %}<span class="rank-medal bronze">3</span>{% else %}#{{ s.rank }}{% endif %}</td>
           <td>
             <div class="standings-team">
               {% if s.club.logo_url %}<img class="team-logo-sm" src="{{ s.club.logo_url }}" alt="" onerror="this.style.display='none'">{% endif %}

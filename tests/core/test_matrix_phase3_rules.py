@@ -149,14 +149,14 @@ class TestMatrixPhase3Rules(unittest.TestCase):
         self.assertEqual(oq_stage.status, 'completed')
 
     def test_tc_j04_championship_points_monotonically_increase(self):
-        """TC-J04: Championship points monotonically increase across campaign stages."""
+        """TC-J04: Championship points stay paused by default (0) and monotonically increase when enabled."""
         camp = create_campaign("CP Monotonic Test", 2027)
         run_open_qualifier_stage(camp.id)
         run_kickoff_stage(camp.id)
 
         states = CampaignClubState.query.filter_by(campaign_id=camp.id).all()
         total_cp = sum(s.championship_points for s in states)
-        self.assertGreater(total_cp, 0, "Kickoff xong phải có điểm Championship Points được trao")
+        self.assertEqual(total_cp, 0, "CP đang tạm ngưng nên không cộng điểm mặc định")
         for s in states:
             self.assertGreaterEqual(s.championship_points, 0)
 
@@ -165,20 +165,22 @@ class TestMatrixPhase3Rules(unittest.TestCase):
     # ─────────────────────────────────────────────────────────────────────────
 
     def test_tc_p01_kickoff_and_major_points_table(self):
-        """TC-P01: get_stage_points returns correct points for Kickoff and Major."""
+        """TC-P01: get_stage_points returns correct points for Kickoff (Triple Elim) and VCT Masters 1."""
         # Kickoff points
-        self.assertEqual(get_stage_points('kickoff', rank=1), 3)
-        self.assertEqual(get_stage_points('kickoff', rank=2), 2)
-        self.assertEqual(get_stage_points('kickoff', rank=3), 1)
+        self.assertEqual(get_stage_points('kickoff', rank=1), 4)
+        self.assertEqual(get_stage_points('kickoff', rank=2), 3)
+        self.assertEqual(get_stage_points('kickoff', rank=3), 2)
         self.assertEqual(get_stage_points('kickoff', rank=4), 1)
         self.assertEqual(get_stage_points('kickoff', rank=5), 0)
 
-        # Major Bangkok points
-        self.assertEqual(get_stage_points('major', rank=1), 5)
-        self.assertEqual(get_stage_points('major', rank=2), 3)
-        self.assertEqual(get_stage_points('major', rank=3), 2)
-        self.assertEqual(get_stage_points('major', rank=4), 1)
-        self.assertEqual(get_stage_points('major', rank=5), 0)
+        # VCT Masters 1 points (equal to Masters 2: 7/5/4/3/2/2)
+        self.assertEqual(get_stage_points('major', rank=1), 7)
+        self.assertEqual(get_stage_points('major', rank=2), 5)
+        self.assertEqual(get_stage_points('major', rank=3), 4)
+        self.assertEqual(get_stage_points('major', rank=4), 3)
+        self.assertEqual(get_stage_points('major', rank=5), 2)
+        self.assertEqual(get_stage_points('major', rank=6), 2)
+        self.assertEqual(get_stage_points('major', rank=7), 0)
 
     def test_tc_p02_regular_season_match_win_points(self):
         """TC-P02: Regular season awards 1 CP per win in Stage 1 and Stage 2."""
@@ -212,19 +214,21 @@ class TestMatrixPhase3Rules(unittest.TestCase):
     # ─────────────────────────────────────────────────────────────────────────
 
     def test_tc_q01_kickoff_qualifiers_inherit_major_seeds(self):
-        """TC-Q01: Kickoff champion and runner-up inherit Major seeds 1 and 2."""
+        """TC-Q01: Kickoff Triple Elimination top 3 bracket winners inherit Masters 1 seeds 1, 2, 3."""
         from engine.format.kickoff import simulate_kickoff_tournament
         clubs = Club.query.join(Region).filter(Region.slug == 'pacific').limit(12).all()
         participants = [{'id': c.id, 'name': c.name, 'short_code': c.short_code, 'story_rating': c.current_rating, 'form_modifier': 0, 'effective_rating': c.current_rating, 'seed': idx + 1, 'is_partner': idx < 8, 'logo_url': c.logo_url} for idx, c in enumerate(clubs)]
 
         res = simulate_kickoff_tournament('pacific', participants)
         qualifiers = res['major_qualifiers']
-        self.assertEqual(len(qualifiers), 2)
+        self.assertEqual(len(qualifiers), 3)
         # Check seeds in standings
         champ_standing = next(s for s in res['standings'] if s['rank'] == 1)
         runner_standing = next(s for s in res['standings'] if s['rank'] == 2)
+        third_standing = next(s for s in res['standings'] if s['rank'] == 3)
         self.assertEqual(champ_standing['major_seed'], 1)
         self.assertEqual(runner_standing['major_seed'], 2)
+        self.assertEqual(third_standing['major_seed'], 3)
 
     def test_tc_q02_swiss_r1_seed_pairing_avoids_same_region(self):
         """TC-Q02: Major Swiss Round 1 pairings avoid matching teams from the same region."""

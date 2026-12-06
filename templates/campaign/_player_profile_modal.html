@@ -1,0 +1,633 @@
+<!-- Liquipedia-Style Player Career Dossier Modal -->
+<style>
+  #player-profile-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.88);
+    backdrop-filter: blur(6px);
+    z-index: 2000000;
+    justify-content: center;
+    align-items: center;
+    padding: 16px;
+  }
+  .ppm-card {
+    width: 960px;
+    max-width: 97vw;
+    max-height: 92vh;
+    background: #0f172a;
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    border-radius: 14px;
+    box-shadow: 0 25px 65px rgba(0, 0, 0, 0.88);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    color: #e2e8f0;
+    text-align: left;
+  }
+  .ppm-header {
+    padding: 16px 22px;
+    background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .ppm-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 10px;
+    padding: 14px 22px;
+    background: rgba(15, 23, 42, 0.96);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+  .ppm-kpi-tile {
+    background: rgba(30, 41, 59, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .ppm-kpi-label {
+    font-size: 0.72em;
+    color: #94a3b8;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .ppm-kpi-val {
+    font-size: 1.28em;
+    font-weight: 900;
+    color: #fff;
+    margin-top: 3px;
+  }
+  .ppm-kpi-sub {
+    font-size: 0.74em;
+    color: #94a3b8;
+    margin-top: 2px;
+  }
+  .ppm-tabs {
+    padding: 10px 22px;
+    background: #131d35;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .ppm-tab-btn {
+    padding: 7px 14px;
+    border-radius: 7px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(15, 23, 42, 0.8);
+    color: #cbd5e1;
+    font-weight: 700;
+    font-size: 0.84em;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .ppm-tab-btn.active {
+    background: rgba(56, 189, 248, 0.18);
+    border-color: #38bdf8;
+    color: #7dd3fc;
+  }
+  .ppm-body {
+    padding: 16px 22px 22px;
+    overflow-y: auto;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .ppm-section-title {
+    font-size: 0.86em;
+    font-weight: 800;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin: 0 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .ppm-stint-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: rgba(30, 41, 59, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    padding: 11px 14px;
+  }
+  .ppm-stint-card.current {
+    border-color: rgba(16, 185, 129, 0.45);
+    background: rgba(16, 185, 129, 0.06);
+  }
+  .ppm-timeline-item {
+    position: relative;
+    padding: 9px 12px 9px 14px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-left: 3px solid #38bdf8;
+    border-radius: 7px;
+  }
+  .ppm-ach-filter-btn {
+    padding: 4px 10px;
+    border-radius: 99px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: transparent;
+    color: #94a3b8;
+    font-size: 0.78em;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .ppm-ach-filter-btn.active {
+    background: rgba(251, 191, 36, 0.16);
+    border-color: rgba(251, 191, 36, 0.5);
+    color: #fbbf24;
+  }
+  .ppm-club-link {
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    text-align: left;
+  }
+  .ppm-club-link:hover {
+    text-decoration: underline;
+    color: #38bdf8 !important;
+  }
+  .player-clickable-name {
+    cursor: pointer;
+    transition: color 0.14s ease, text-shadow 0.14s ease;
+  }
+  .player-clickable-name:hover {
+    color: #38bdf8 !important;
+    text-decoration: underline;
+  }
+</style>
+
+<div id="player-profile-modal" role="dialog" aria-modal="true">
+  <div class="ppm-card">
+    <div id="ppm-header-area" class="ppm-header">
+      <div>
+        <h3 style="margin:0; color:#fff;">⏳ Đang tải hồ sơ tuyển thủ...</h3>
+      </div>
+      <button type="button" onclick="closePlayerProfileModal()" style="background:transparent; border:1px solid rgba(148,163,184,0.3); color:#94a3b8; width:34px; height:34px; border-radius:8px; font-size:1.2em; cursor:pointer;">&times;</button>
+    </div>
+
+    <div id="ppm-bio-area" style="display:none; padding: 10px 22px; background: rgba(56, 189, 248, 0.08); border-bottom: 1px solid rgba(56, 189, 248, 0.18); font-size: 0.85em; color: #cbd5e1; line-height: 1.45;"></div>
+    <div id="ppm-kpis-area" class="ppm-kpis" style="display:none;"></div>
+
+    <div id="ppm-tabs-area" class="ppm-tabs" style="display:none;">
+      <button type="button" class="ppm-tab-btn active" onclick="ppmSwitchTab('teams_timeline', this)">
+        👕 Lịch Sử Đội &amp; Sự Nghiệp (<span id="ppm-cnt-teams">0</span>)
+      </button>
+      <button type="button" class="ppm-tab-btn" onclick="ppmSwitchTab('achievements', this)">
+        🏆 Thành Tích Giải Đấu (<span id="ppm-cnt-ach">0</span>)
+      </button>
+      <button type="button" class="ppm-tab-btn" onclick="ppmSwitchTab('overview', this)">
+        🧬 Thông Tin Chi Tiết
+      </button>
+    </div>
+
+    <div id="ppm-body-area" class="ppm-body">
+      <div style="padding:36px; text-align:center; color:#94a3b8;">⏳ Đang tra cứu dữ liệu lịch sử tuyển thủ...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const PPM_STATE = {
+    campaignId: {{ campaign.id if campaign else 'null' }},
+    playerId: null,
+    profile: null,
+    tab: 'teams_timeline',
+    achFilter: 'all',
+  };
+
+  function esc(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function eventMeta(evType) {
+    const map = {
+      debut: { icon: '🌟', color: '#38bdf8', label: 'DEBUT' },
+      signed: { icon: '✍️', color: '#4ade80', label: 'GIA NHẬP' },
+      slot_change: { icon: '🔄', color: '#a78bfa', label: 'VỊ TRÍ' },
+      released: { icon: '🚪', color: '#94a3b8', label: 'TỰ DO' },
+      role_evolution: { icon: '🧬', color: '#fbbf24', label: 'TIẾN HÓA' },
+      rating_change: { icon: '📈', color: '#34d399', label: 'PHONG ĐỘ' },
+      merit_star: { icon: '⭐', color: '#fbbf24', label: 'THƯỞNG ẢO' },
+      warning_strike: { icon: '⚠️', color: '#f97316', label: 'CẢNH CÁO' },
+      retired: { icon: '🕊️', color: '#fb7185', label: 'GIẢI NGHỆ' },
+      comeback: { icon: '🔥', color: '#f59e0b', label: 'COMEBACK' },
+    };
+    return map[evType] || { icon: '📌', color: '#38bdf8', label: 'SỰ KIỆN' };
+  }
+
+  window.closePlayerProfileModal = function () {
+    const el = document.getElementById('player-profile-modal');
+    if (el) el.style.display = 'none';
+  };
+
+  window.ppmJumpToClub = function (clubId) {
+    if (!clubId) return;
+    const cid = PPM_STATE.campaignId;
+    window.closePlayerProfileModal();
+    if (typeof window.openTeamProfileModal === 'function') {
+      window.openTeamProfileModal(clubId, cid);
+    } else if (cid) {
+      window.location.href = `/campaign/${cid}/team/${clubId}`;
+    }
+  };
+
+  window.ppmOpenStageReplay = function (stageKey, year, regionSlug) {
+    if (typeof window.openTournamentReplayModal === 'function' && PPM_STATE.campaignId) {
+      window.openTournamentReplayModal(PPM_STATE.campaignId, stageKey, year, regionSlug || null);
+    }
+  };
+
+  window.ppmSwitchTab = function (tabKey, btnEl) {
+    PPM_STATE.tab = tabKey;
+    document.querySelectorAll('.ppm-tab-btn').forEach(b => b.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+    renderPpmBody();
+  };
+
+  window.ppmSetAchFilter = function (filterKey, btnEl) {
+    PPM_STATE.achFilter = filterKey;
+    document.querySelectorAll('.ppm-ach-filter-btn').forEach(b => b.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+    renderPpmBody();
+  };
+
+  window.openPlayerProfileModal = async function (playerId, optCampaignId) {
+    if (!playerId) return;
+    const cid = optCampaignId || PPM_STATE.campaignId || {{ campaign.id if campaign else 'null' }};
+    if (!cid) return;
+    PPM_STATE.campaignId = cid;
+    PPM_STATE.playerId = playerId;
+    PPM_STATE.tab = 'teams_timeline';
+    PPM_STATE.achFilter = 'all';
+
+    const modal = document.getElementById('player-profile-modal');
+    const bodyEl = document.getElementById('ppm-body-area');
+    const bioEl = document.getElementById('ppm-bio-area');
+    const kpiEl = document.getElementById('ppm-kpis-area');
+    const tabsEl = document.getElementById('ppm-tabs-area');
+    if (!modal || !bodyEl) return;
+
+    modal.style.display = 'flex';
+    if (bioEl) bioEl.style.display = 'none';
+    if (kpiEl) kpiEl.style.display = 'none';
+    if (tabsEl) tabsEl.style.display = 'none';
+    document.getElementById('ppm-header-area').innerHTML = `
+      <div><h3 style="margin:0; color:#fff;">⏳ Đang tải hồ sơ tuyển thủ...</h3></div>
+      <button type="button" onclick="closePlayerProfileModal()" style="background:transparent; border:1px solid rgba(148,163,184,0.3); color:#94a3b8; width:34px; height:34px; border-radius:8px; font-size:1.2em; cursor:pointer;">&times;</button>
+    `;
+    bodyEl.innerHTML = `<div style="padding:36px; text-align:center; color:#94a3b8;">⏳ Đang tổng hợp lịch sử CLB, cúp vô địch &amp; dòng thời gian...</div>`;
+
+    try {
+      const resp = await fetch(`/api/campaign/${cid}/players/${playerId}/profile`);
+      const res = await resp.json();
+      if (!resp.ok || !res.success || !res.profile) {
+        throw new Error(res.error || 'Không tìm thấy hồ sơ tuyển thủ');
+      }
+      PPM_STATE.profile = res.profile;
+      renderFullPlayerProfile();
+    } catch (err) {
+      bodyEl.innerHTML = `<div style="padding:28px; text-align:center; color:#fb7185;">⚠️ ${esc(err.message || 'Lỗi tải dữ liệu tuyển thủ')}</div>`;
+    }
+  };
+
+  function renderFullPlayerProfile() {
+    const prof = PPM_STATE.profile;
+    if (!prof) return;
+    const p = prof.player || {};
+    const sum = prof.career_summary || {};
+    const teams = prof.team_history || [];
+    const ach = prof.achievements || [];
+
+    const b = Number(p.bonus_rating || 0);
+    const gp = Number(p.growth_points || 0);
+    const gth = Number(p.growth_threshold || 2);
+    const wp = Number(p.warning_points || 0);
+    const wth = Number(p.warning_threshold || 3);
+    const bonusColor = b >= 4 ? '#fbbf24' : (b >= 2 ? '#4ade80' : '#94a3b8');
+    const flex = Boolean(p.is_flex || p.primary_role === 'Flex');
+    const roleLabel = flex ? '✨ Flex' : p.primary_role;
+    const headerProgressChips = [
+      (b < 5 && gp > 0) ? `<span title="Tích lũy Thưởng Ảo: đủ ${gth} sao sẽ +1 Bonus" style="padding:2px 7px; border-radius:5px; font-size:0.78em; font-weight:800; background:rgba(251,191,36,0.14); border:1px solid rgba(251,191,36,0.35); color:#fbbf24;">⭐ ${gp}/${gth}</span>` : '',
+      (b > 0 && wp > 0) ? `<span title="Cảnh báo phong độ: đủ ${wth} cảnh cáo sẽ -1 Bonus" style="padding:2px 7px; border-radius:5px; font-size:0.78em; font-weight:800; background:rgba(249,115,22,0.14); border:1px solid rgba(249,115,22,0.35); color:#fb923c;">⚠️ ${wp}/${wth}</span>` : '',
+    ].filter(Boolean).join('');
+
+    let statusPill = '';
+    if (p.status === 'active' && p.club) {
+      const logo = p.club.logo_url
+        ? `<img src="${esc(p.club.logo_url)}" style="width:18px;height:18px;object-fit:contain;border-radius:3px;">`
+        : '';
+      statusPill = `
+        <button type="button" class="ppm-club-link" onclick="ppmJumpToClub(${Number(p.club.id)})" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:7px;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.35);color:#7dd3fc;font-weight:800;font-size:0.86em;">
+          ${logo} ${esc(p.club.name)} (${p.roster_slot === 'starter' ? 'Chính thức' : 'Dự bị'}) ➔
+        </button>
+      `;
+    } else if (p.status === 'retired') {
+      statusPill = `<span style="padding:4px 10px;border-radius:7px;background:rgba(244,63,94,0.15);border:1px solid rgba(244,63,94,0.35);color:#fda4af;font-weight:700;font-size:0.86em;">🕊️ Đã giải nghệ (${p.retired_year || ''})</span>`;
+    } else {
+      statusPill = `<span style="padding:4px 10px;border-radius:7px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.35);color:#4ade80;font-weight:700;font-size:0.86em;">🛒 Tuyển thủ Tự do</span>`;
+    }
+
+    document.getElementById('ppm-header-area').innerHTML = `
+      <div style="flex:1; min-width:0;">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <span style="font-size:1.5em;">${esc(p.nationality_flag || '🏳️')}</span>
+          <h2 style="margin:0; font-size:1.45em; color:#fff; font-weight:900;">${esc(p.ign)}</h2>
+          <span style="padding:3px 9px; border-radius:6px; background:rgba(255,255,255,0.08); color:${bonusColor}; font-weight:900; font-size:1em;">+${b}</span>
+          ${headerProgressChips}
+          <span style="padding:3px 9px; border-radius:6px; font-size:0.8em; font-weight:800; background:${flex ? 'rgba(251,191,36,0.16)' : 'rgba(56,189,248,0.14)'}; color:${flex ? '#fbbf24' : '#38bdf8'};">
+            ${esc(roleLabel)}${p.secondary_role ? ' / ' + esc(p.secondary_role) : ''}
+          </span>
+          ${p.is_custom
+            ? '<span style="padding:2px 7px;border-radius:5px;font-size:0.72em;font-weight:800;background:rgba(244,114,182,0.18);color:#f472b6;">CUSTOM</span>'
+            : (p.is_real_life ? '<span style="padding:2px 7px;border-radius:5px;font-size:0.72em;font-weight:800;background:rgba(16,185,129,0.16);color:#34d399;">PRO VCT</span>' : '<span style="padding:2px 7px;border-radius:5px;font-size:0.72em;font-weight:800;background:rgba(148,163,184,0.16);color:#cbd5e1;">REGEN</span>')}
+        </div>
+        <div style="margin-top:8px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          ${statusPill}
+          <span style="font-size:0.82em; color:#94a3b8;">
+            ${esc(p.nationality_name)} · ${Number(p.age)} tuổi · Debut ${Number(p.debut_year || 2027)} · Lương hiện tại <strong style="color:#34d399;">$${Number(p.salary || 60)}K/mùa</strong>
+          </span>
+        </div>
+      </div>
+      <button type="button" onclick="closePlayerProfileModal()" style="background:transparent; border:1px solid rgba(148,163,184,0.3); color:#94a3b8; width:34px; height:34px; border-radius:8px; font-size:1.2em; cursor:pointer; flex-shrink:0;">&times;</button>
+    `;
+
+    const bioEl = document.getElementById('ppm-bio-area');
+    bioEl.textContent = prof.auto_bio || '';
+    bioEl.style.display = 'block';
+
+    const kpiEl = document.getElementById('ppm-kpis-area');
+    const best = sum.best_placement;
+    kpiEl.innerHTML = `
+      <div class="ppm-kpi-tile">
+        <div class="ppm-kpi-label">🏆 Danh Hiệu Chính Thức</div>
+        <div class="ppm-kpi-val" style="color:#fbbf24;">${sum.total_titles || 0} Cúp <span style="font-size:0.65em;color:#94a3b8;">(${sum.intl_titles || 0} Quốc tế)</span></div>
+        <div class="ppm-kpi-sub">${sum.champions_titles || 0} Ch · ${(sum.masters_titles || 0) + (sum.major_titles || 0)} Mas · ${sum.gauntlet_titles || 0} Gnt · ${sum.ewc_titles || 0} EWC · ${sum.regional_titles || 0} VCT</div>
+      </div>
+      <div class="ppm-kpi-tile">
+        <div class="ppm-kpi-label">💰 Tiền Thưởng Cá Nhân</div>
+        <div class="ppm-kpi-val" style="color:#34d399;">${esc(sum.approx_winnings_display || '$0')}</div>
+        <div class="ppm-kpi-sub">Ước tính phần Starter (${sum.runners_up || 0} lần Á quân)</div>
+      </div>
+      <div class="ppm-kpi-tile">
+        <div class="ppm-kpi-label">⚔️ Thành Tích Thi Đấu</div>
+        <div class="ppm-kpi-val">${sum.matches_won || 0}W - ${sum.matches_lost || 0}L <span style="font-size:0.65em;color:#38bdf8;">(${Number(sum.win_rate || 0).toFixed(1)}%)</span></div>
+        <div class="ppm-kpi-sub">${sum.total_tournaments || 0} giải · 🏆 ${sum.match_mvp_count || 0} Match MVP · 🛡️ ${sum.match_svp_count || 0} MVP Bại</div>
+      </div>
+      <div class="ppm-kpi-tile">
+        <div class="ppm-kpi-label">👕 Đã Khoác Áo</div>
+        <div class="ppm-kpi-val">${sum.teams_count || 0} CLB <span style="font-size:0.65em;color:#cbd5e1;">(${Number(p.seasons_played || 0)} mùa)</span></div>
+        <div class="ppm-kpi-sub">${best ? ('Đỉnh: ' + esc(best.rank_display) + ' · ' + esc(best.tournament_name)) : ('Peak Bonus: +' + Number(sum.peak_bonus || b))}</div>
+      </div>
+    `;
+    kpiEl.style.display = 'grid';
+
+    document.getElementById('ppm-cnt-teams').textContent = teams.length;
+    document.getElementById('ppm-cnt-ach').textContent = ach.length;
+    const tabsEl = document.getElementById('ppm-tabs-area');
+    tabsEl.style.display = 'flex';
+    document.querySelectorAll('.ppm-tab-btn').forEach((btn, idx) => {
+      btn.classList.toggle('active', idx === 0);
+    });
+
+    renderPpmBody();
+  }
+
+  function renderPpmBody() {
+    const prof = PPM_STATE.profile;
+    const bodyEl = document.getElementById('ppm-body-area');
+    if (!prof || !bodyEl) return;
+
+    const tab = PPM_STATE.tab;
+    const teams = prof.team_history || [];
+    const ach = prof.achievements || [];
+    const timeline = prof.timeline || [];
+    const p = prof.player || {};
+    const sum = prof.career_summary || {};
+
+    if (tab === 'teams_timeline') {
+      let teamsHtml = '<h4 class="ppm-section-title">👕 Lịch Sử Các Đội Tuyển Đã Khoác Áo</h4>';
+      if (teams.length === 0) {
+        teamsHtml += `<div style="padding:18px;border:1px dashed rgba(148,163,184,0.25);border-radius:10px;color:#94a3b8;font-size:0.86em;">Chưa từng ký hợp đồng thi đấu cho CLB VCT nào trong chiến dịch này.</div>`;
+      } else {
+        teamsHtml += `<div style="display:flex;flex-direction:column;gap:9px;">` + teams.map(st => {
+          const logo = st.club_logo_url
+            ? `<img src="${esc(st.club_logo_url)}" style="width:28px;height:28px;object-fit:contain;border-radius:5px;flex-shrink:0;">`
+            : '';
+          const slotBadge = st.roster_slot === 'starter'
+            ? `<span style="padding:2px 7px;border-radius:4px;font-size:0.74em;font-weight:800;background:rgba(56,189,248,0.16);color:#38bdf8;">CHÍNH THỨC</span>`
+            : `<span style="padding:2px 7px;border-radius:4px;font-size:0.74em;font-weight:800;background:rgba(168,85,247,0.18);color:#c084fc;">DỰ BỊ</span>`;
+          return `
+            <div class="ppm-stint-card ${st.is_current ? 'current' : ''}">
+              <div style="display:flex;align-items:center;gap:11px;min-width:0;">
+                ${logo}
+                <div>
+                  <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+                    <button type="button" class="ppm-club-link" onclick="ppmJumpToClub(${Number(st.club_id)})" style="font-weight:900;color:#fff;font-size:1em;">
+                      ${esc(st.club_name)} (${esc(st.club_code)})
+                    </button>
+                    ${slotBadge}
+                    ${st.is_current ? '<span style="padding:2px 7px;border-radius:99px;font-size:0.72em;font-weight:800;background:rgba(16,185,129,0.2);color:#34d399;">HIỆN TẠI</span>' : ''}
+                  </div>
+                  <div style="font-size:0.78em;color:#94a3b8;margin-top:3px;">
+                    ⏱️ ${esc(st.duration_label)} · Lương ký: $${Number(st.salary_at_signing || 60)}K/mùa${st.leave_reason ? (' · ' + esc(st.leave_reason)) : ''}
+                  </div>
+                </div>
+              </div>
+              <div style="text-align:right;font-size:0.82em;flex-shrink:0;">
+                <div><strong style="color:#fbbf24;">${st.titles_count || 0} 🏆</strong> · <span style="color:#cbd5e1;">${st.tournaments_count || 0} giải</span></div>
+              </div>
+            </div>
+          `;
+        }).join('') + `</div>`;
+      }
+
+      let tlHtml = `<h4 class="ppm-section-title" style="margin-top:18px;">📜 Dòng Thời Gian Sự Nghiệp (${timeline.length})</h4>`;
+      if (timeline.length === 0) {
+        tlHtml += `<div style="padding:18px;border:1px dashed rgba(148,163,184,0.25);border-radius:10px;color:#94a3b8;font-size:0.86em;">Chưa ghi nhận cột mốc sự kiện nào.</div>`;
+      } else {
+        tlHtml += `<div style="display:flex;flex-direction:column;gap:8px;">` + timeline.map(ev => {
+          const meta = eventMeta(ev.event_type);
+          return `
+            <div class="ppm-timeline-item" style="border-left-color:${meta.color};">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div style="font-weight:800;color:#f8fafc;font-size:0.9em;">
+                  <span>${meta.icon}</span> ${esc(ev.title)}
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  ${ev.club_code ? `<span style="padding:1px 6px;border-radius:4px;background:rgba(255,255,255,0.07);color:#cbd5e1;font-size:0.74em;font-weight:700;">${esc(ev.club_code)}</span>` : ''}
+                  <span style="padding:1px 7px;border-radius:4px;background:rgba(56,189,248,0.12);color:#7dd3fc;font-size:0.75em;font-weight:800;">Năm ${Number(ev.year)}</span>
+                </div>
+              </div>
+              ${ev.description ? `<div style="font-size:0.8em;color:#94a3b8;margin-top:3px;">${esc(ev.description)}</div>` : ''}
+            </div>
+          `;
+        }).join('') + `</div>`;
+      }
+
+      bodyEl.innerHTML = teamsHtml + tlHtml;
+      return;
+    }
+
+    if (tab === 'achievements') {
+      const f = PPM_STATE.achFilter;
+      const filtered = ach.filter(a => {
+        if (f === 'titles') return a.rank === 1 && a.roster_slot === 'starter';
+        if (f === 'top3') return a.rank <= 3;
+        if (f === 'intl') return a.is_international;
+        if (f === 'reg') return !a.is_international;
+        return true;
+      });
+
+      const filtersBar = `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="ppm-ach-filter-btn ${f === 'all' ? 'active' : ''}" onclick="ppmSetAchFilter('all', this)">Tất cả (${ach.length})</button>
+            <button type="button" class="ppm-ach-filter-btn ${f === 'titles' ? 'active' : ''}" onclick="ppmSetAchFilter('titles', this)">🥇 Vô địch</button>
+            <button type="button" class="ppm-ach-filter-btn ${f === 'top3' ? 'active' : ''}" onclick="ppmSetAchFilter('top3', this)">🏅 Top 3</button>
+            <button type="button" class="ppm-ach-filter-btn ${f === 'intl' ? 'active' : ''}" onclick="ppmSetAchFilter('intl', this)">🌐 Quốc tế</button>
+            <button type="button" class="ppm-ach-filter-btn ${f === 'reg' ? 'active' : ''}" onclick="ppmSetAchFilter('reg', this)">🏠 Quốc nội</button>
+          </div>
+          <span style="font-size:0.78em;color:#94a3b8;">Hiển thị ${filtered.length} giải đấu</span>
+        </div>
+      `;
+
+      if (filtered.length === 0) {
+        bodyEl.innerHTML = filtersBar + `<div style="padding:28px;text-align:center;color:#94a3b8;border:1px dashed rgba(148,163,184,0.25);border-radius:10px;">Không có giải đấu nào phù hợp bộ lọc.</div>`;
+        return;
+      }
+
+      const rowsHtml = filtered.map(a => {
+        const rankColor = a.medal === 'gold' ? '#fbbf24' : (a.medal === 'silver' ? '#e2e8f0' : (a.medal === 'bronze' ? '#fb923c' : '#94a3b8'));
+        const icon = a.medal === 'gold' ? '🏆 ' : (a.medal === 'silver' ? '🥈 ' : (a.medal === 'bronze' ? '🥉 ' : ''));
+        const regArg = a.region_slug ? `'${esc(a.region_slug)}'` : 'null';
+        return `
+          <tr style="border-bottom:1px solid rgba(255,255,255,0.06);">
+            <td style="padding:9px 8px;color:#94a3b8;font-weight:700;">${Number(a.year)}</td>
+            <td style="padding:9px 8px;">
+              <button type="button" onclick="ppmOpenStageReplay('${esc(a.stage_key)}', ${Number(a.year)}, ${regArg})" style="background:transparent;border:none;padding:0;color:#7dd3fc;font-weight:800;cursor:pointer;text-align:left;" title="Xem lại diễn biến giải đấu">
+                📜 ${esc(a.tournament_name)}
+              </button>
+              <span style="margin-left:6px;font-size:0.72em;padding:1px 6px;border-radius:99px;background:${a.is_international ? 'rgba(251,191,36,0.14)' : 'rgba(148,163,184,0.14)'};color:${a.is_international ? '#fbbf24' : '#94a3b8'};">${a.is_international ? 'Quốc tế' : 'Quốc nội'}</span>
+            </td>
+            <td style="padding:9px 8px;">
+              <button type="button" class="ppm-club-link" onclick="ppmJumpToClub(${Number(a.club_id)})" style="font-weight:800;color:#fff;">
+                ${esc(a.club_code)}
+              </button>
+              ${a.roster_slot === 'bench' ? '<span style="font-size:0.72em;color:#c084fc;margin-left:4px;">(Dự bị)</span>' : ''}
+            </td>
+            <td style="padding:9px 8px;font-weight:800;color:${rankColor};">${icon}${esc(a.rank_display)}</td>
+            <td style="padding:9px 8px;text-align:center;color:#cbd5e1;">${Number(a.matches_won)}W - ${Number(a.matches_lost)}L</td>
+            <td style="padding:9px 8px;text-align:right;font-weight:800;color:${a.player_prize_share > 0 ? '#34d399' : '#64748b'};">
+              ${a.player_prize_share > 0 ? esc(a.prize_share_display) : '-'}
+              ${a.team_prize_money > 0 ? `<div style="font-size:0.72em;color:#64748b;font-weight:400;">Đội: ${esc(a.team_prize_display)}</div>` : ''}
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      bodyEl.innerHTML = filtersBar + `
+        <div style="overflow-x:auto;">
+          <table style="width:100%;border-collapse:collapse;font-size:0.86em;">
+            <thead>
+              <tr style="border-bottom:1px solid rgba(255,255,255,0.12);color:#94a3b8;font-size:0.82em;">
+                <th style="padding:8px;text-align:left;">Năm</th>
+                <th style="padding:8px;text-align:left;">Giải Đấu</th>
+                <th style="padding:8px;text-align:left;">Màu Áo</th>
+                <th style="padding:8px;text-align:left;">Thứ Hạng</th>
+                <th style="padding:8px;text-align:center;">W - L</th>
+                <th style="padding:8px;text-align:right;">Phần Thưởng</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      `;
+      return;
+    }
+
+    // Overview tab
+    const ovB = Number(p.bonus_rating || 0);
+    const ovGp = Number(p.growth_points || 0);
+    const ovGth = Number(p.growth_threshold || 2);
+    const ovWp = Number(p.warning_points || 0);
+    const ovWth = Number(p.warning_threshold || 3);
+    const gpPct = ovB >= 5 ? 100 : Math.min(100, Math.round((ovGp / Math.max(1, ovGth)) * 100));
+    const wpPct = ovB <= 0 ? 0 : Math.min(100, Math.round((ovWp / Math.max(1, ovWth)) * 100));
+    bodyEl.innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
+        <div class="ppm-kpi-tile">
+          <div class="ppm-kpi-label">Hồ Sơ Cá Nhân</div>
+          <div style="margin-top:8px;font-size:0.88em;line-height:1.7;color:#cbd5e1;">
+            <div><strong>IGN:</strong> ${esc(p.ign)}</div>
+            <div><strong>Quốc tịch:</strong> ${esc(p.nationality_flag)} ${esc(p.nationality_name)} (${esc((p.region_slug || '').toUpperCase())})</div>
+            <div><strong>Tuổi hiện tại:</strong> ${Number(p.age)} tuổi</div>
+            <div><strong>Năm ra mắt:</strong> ${Number(p.debut_year || 2027)}</div>
+            <div><strong>Số mùa đã chơi:</strong> ${Number(p.seasons_played || 0)} mùa</div>
+          </div>
+        </div>
+        <div class="ppm-kpi-tile">
+          <div class="ppm-kpi-label">Thông Số Chuyên Môn</div>
+          <div style="margin-top:8px;font-size:0.88em;line-height:1.7;color:#cbd5e1;">
+            <div><strong>Vai trò chính:</strong> ${esc(p.is_flex ? '✨ Flex' : p.primary_role)}</div>
+            <div><strong>Vai trò phụ:</strong> ${esc(p.secondary_role || 'Không')}</div>
+            <div><strong>Chỉ số hiện tại:</strong> <strong style="color:#4ade80;">+${ovB}</strong> / +5 (Đỉnh: <strong style="color:#fbbf24;">+${Number(sum.peak_bonus || 0)}</strong>)</div>
+            <div style="margin:6px 0;">
+              <div style="display:flex;justify-content:space-between;font-size:0.82em;margin-bottom:3px;">
+                <span style="color:#fbbf24;font-weight:700;">⭐ Thưởng Ảo (Thăng hạng)</span>
+                <span style="color:#fde68a;font-weight:800;">${ovB >= 5 ? 'MAX ĐẲNG CẤP (+5)' : `${ovGp} / ${ovGth} ⭐`}</span>
+              </div>
+              <div style="height:6px;background:rgba(255,255,255,0.08);border-radius:99px;overflow:hidden;">
+                <div style="height:100%;width:${gpPct}%;background:linear-gradient(90deg,#f59e0b,#fbbf24);"></div>
+              </div>
+            </div>
+            <div style="margin:6px 0;">
+              <div style="display:flex;justify-content:space-between;font-size:0.82em;margin-bottom:3px;">
+                <span style="color:#fb923c;font-weight:700;">⚠️ Cảnh Báo Phong Độ</span>
+                <span style="color:#fdba74;font-weight:800;">${ovB <= 0 ? 'Sàn +0 (Không trừ thêm)' : `${ovWp} / ${ovWth} ⚠️`}</span>
+              </div>
+              <div style="height:6px;background:rgba(255,255,255,0.08);border-radius:99px;overflow:hidden;">
+                <div style="height:100%;width:${wpPct}%;background:linear-gradient(90deg,#ea580c,#f97316);"></div>
+              </div>
+            </div>
+            <div><strong>Lương hiện tại:</strong> <strong style="color:#34d399;">$${Number(p.salary || 60)}K/mùa</strong></div>
+            <div><strong>MVP Trận đấu:</strong> <strong style="color:#fbbf24;">🏆 ${sum.match_mvp_count || 0} Match MVP</strong> · <strong style="color:#c4b5fd;">🛡️ ${sum.match_svp_count || 0} MVP Bại</strong></div>
+            <div><strong>Ghi chú:</strong> ${esc(p.career_note || 'Thi đấu ổn định')}</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // Close when clicking backdrop
+  const modalEl = document.getElementById('player-profile-modal');
+  if (modalEl) {
+    modalEl.addEventListener('click', function (ev) {
+      if (ev.target === modalEl) {
+        window.closePlayerProfileModal();
+      }
+    });
+  }
+})();
+</script>

@@ -6,7 +6,7 @@ and returns results that routes can pass to Jinja2.
 """
 
 from collections import OrderedDict
-from engine.format import major, master, champion, ewc
+from engine.format import major, master, champion, ewc, swiss_v2
 from models import db, Match, TournamentParticipant
 
 
@@ -38,17 +38,142 @@ def _match_to_dict(m):
     }
 
 
-def generate_swiss_matches(tournament, current_round):
+def _get_sequential_swiss_team_dicts(tournament, stage_key):
+    """Build ordered team list with fresh 1..N stage_seeds for sequential Swiss stages."""
+    participants = TournamentParticipant.query.filter_by(
+        tournament_id=tournament.id,
+    ).order_by(TournamentParticipant.seed, TournamentParticipant.id).all()
+
+    def _stage_team(p, stage_seed):
+        d = _team_to_dict(p)
+        d['stage_seed'] = stage_seed
+        d['initial_seed'] = stage_seed
+        return d
+
+    def _advancers_from(prev_key, take_count):
+        prev_teams = _get_sequential_swiss_team_dicts(tournament, prev_key)
+        prev_completed = [
+            _match_to_dict(m)
+            for m in Match.query.filter_by(tournament_id=tournament.id, round_type=prev_key, status='completed').all()
+        ]
+        std = swiss_v2.compute_swiss_standings(prev_teams, prev_completed)
+        adv = [row['team'] for row in std if row.get('advanced')][:take_count]
+        if len(adv) < take_count:
+            adv = [row['team'] for row in std[:take_count]]
+        return adv
+
+    ttype = tournament.type
+    if ttype == 'ewc':
+        directs = [p for p in participants if p.regional_seed == 1]
+        quals = [p for p in participants if p.regional_seed != 1]
+        if len(directs) != 8 or len(quals) != 16:
+            directs = participants[:8]
+            quals = participants[8:24]
+        if stage_key == 'swiss_qualifier':
+            raw = [_stage_team(p, idx) for idx, p in enumerate(quals, start=1)]
+            return swiss_v2.normalize_swiss_teams(raw) if len(raw) == 16 else raw
+        adv_q = _advancers_from('swiss_qualifier', 8)
+        raw = (
+            [_stage_team(p, idx) for idx, p in enumerate(directs, start=1)]
+            + [dict(t, stage_seed=idx, initial_seed=idx) for idx, t in enumerate(adv_q, start=9)]
+        )
+        return swiss_v2.normalize_swiss_teams(raw) if len(raw) == 16 else raw
+
+    if ttype == 'champion':
+        s3_dir = [p for p in participants if p.regional_seed == 1]
+        s2_dir = [p for p in participants if p.regional_seed == 2]
+        s1_ent = [p for p in participants if (p.regional_seed or 3) >= 3]
+        if len(s3_dir) != 8 or len(s2_dir) != 8 or len(s1_ent) != 16:
+            s3_dir, s2_dir, s1_ent = participants[:8], participants[8:16], participants[16:32]
+        if stage_key == 'swiss_1':
+            raw = [_stage_team(p, idx) for idx, p in enumerate(s1_ent, start=1)]
+            return swiss_v2.normalize_swiss_teams(raw) if len(raw) == 16 else raw
+        adv1 = _advancers_from('swiss_1', 8)
+        s2_raw = (
+            [_stage_team(p, idx) for idx, p in enumerate(s2_dir, start=1)]
+            + [dict(t, stage_seed=idx, initial_seed=idx) for idx, t in enumerate(adv1, start=9)]
+        )
+        if stage_key == 'swiss_2':
+            return swiss_v2.normalize_swiss_teams(s2_raw) if len(s2_raw) == 16 else s2_raw
+        adv2 = _advancers_from('swiss_2', 8)
+        s3_raw = (
+            [_stage_team(p, idx) for idx, p in enumerate(s3_dir, start=1)]
+            + [dict(t, stage_seed=idx, initial_seed=idx) for idx, t in enumerate(adv2, start=9)]
+        )
+        return swiss_v2.normalize_swiss_teams(s3_raw) if len(s3_raw) == 16 else s3_raw
+
+    # Gauntlet (16 teams -> 3x 8-team Swiss)
+    by_tier = {1: [], 2: [], 3: [], 4: []}
+    for idx, p in enumerate(participants):
+        r_seed = p.regional_seed if p.regional_seed in (1, 2, 3, 4) else ((idx // 4) + 1)
+        by_tier[int(r_seed)].append(p)
+
+    s1_raw = [_stage_team(p, idx) for idx, p in enumerate(by_tier[3] + by_tier[4], start=1)]
+    s1_teams = swiss_v2.normalize_swiss_teams(s1_raw) if len(s1_raw) == 8 else s1_raw
+    if stage_key == 'swiss_1':
+        return s1_teams
+
+    s1_adv = _advancers_from('swiss_1', 4)
+    s2_raw = (
+        [_stage_team(p, idx) for idx, p in enumerate(by_tier[2], start=1)]
+        + [dict(t, stage_seed=idx, initial_seed=idx) for idx, t in enumerate(s1_adv, start=5)]
+    )
+    if stage_key == 'swiss_2':
+        return swiss_v2.normalize_swiss_teams(s2_raw) if len(s2_raw) == 8 else s2_raw
+
+    s2_adv = _advancers_from('swiss_2', 4)
+    s3_raw = (
+        [_stage_team(p, idx) for idx, p in enumerate(by_tier[1], start=1)]
+        + [dict(t, stage_seed=idx, initial_seed=idx) for idx, t in enumerate(s2_adv, start=5)]
+    )
+    return swiss_v2.normalize_swiss_teams(s3_raw) if len(s3_raw) == 8 else s3_raw
+
+
+def _get_gauntlet_stage_team_dicts(tournament, stage_key):
+    return _get_sequential_swiss_team_dicts(tournament, stage_key)
+
+
+def get_sequential_swiss_standings_raw(tournament, stage_key):
+    """Compute independent 0-0 Swiss standings for Gauntlet/EWC/Champions sequential Swiss stages."""
+    team_dicts = _get_sequential_swiss_team_dicts(tournament, stage_key)
+    completed = [
+        _match_to_dict(m)
+        for m in Match.query.filter_by(tournament_id=tournament.id, round_type=stage_key, status='completed').all()
+    ]
+    return swiss_v2.compute_swiss_standings(team_dicts, completed)
+
+
+def get_gauntlet_stage_standings_raw(tournament, stage_key):
+    return get_sequential_swiss_standings_raw(tournament, stage_key)
+
+
+def generate_swiss_matches(tournament, current_round, stage_key=None):
     """Generate next Swiss round matches for a tournament.
 
     Returns list of (team_a_id, team_b_id) pairs.
     """
     ttype = tournament.type
+    if ttype in ('gauntlet', 'ewc', 'champion'):
+        default_stage = 'swiss_qualifier' if ttype == 'ewc' else 'swiss_1'
+        s_key = stage_key or (
+            tournament.status
+            if tournament.status in ('swiss_1', 'swiss_2', 'swiss_3', 'swiss_qualifier', 'main_swiss')
+            else default_stage
+        )
+        team_dicts = _get_sequential_swiss_team_dicts(tournament, s_key)
+        completed = [
+            _match_to_dict(m)
+            for m in Match.query.filter_by(tournament_id=tournament.id, round_type=s_key).all()
+            if m.status == 'completed'
+        ]
+        pairs = swiss_v2.generate_swiss_round_pairings(team_dicts, current_round, completed)
+        return [(a['id'], b['id']) for a, b in pairs]
+
     participants = TournamentParticipant.query.filter_by(
         tournament_id=tournament.id,
     ).order_by(TournamentParticipant.seed).all()
 
-    if ttype == 'master':
+    if ttype in ('major', 'master'):
         swiss_teams = [p for p in participants if p.regional_seed and p.regional_seed >= 2]
     else:
         swiss_teams = list(participants)
@@ -61,7 +186,7 @@ def generate_swiss_matches(tournament, current_round):
     ).all()
     completed = [_match_to_dict(m) for m in matches if m.status == 'completed']
 
-    if ttype == 'master':
+    if ttype in ('major', 'master'):
         pairs = master.generate_swiss_pairings(team_dicts, current_round, completed)
     else:
         pairs = major.generate_swiss_pairings(team_dicts, current_round, completed)
@@ -76,29 +201,22 @@ def generate_playoff_matches(tournament, advancing_participants):
 
     if n == 4:
         templates = major.generate_playoffs_4_teams(
-            [_team_to_dict(p) for p in advancing_participants]
+            [dict(_team_to_dict(p), bracket_seed=p.seed or idx) for idx, p in enumerate(advancing_participants, 1)]
         )
     elif n == 8:
-        if ttype == 'master':
+        if ttype in ('major', 'master'):
             pool_high = [p for p in advancing_participants if p.regional_seed == 1]
             pool_low = [p for p in advancing_participants if p.regional_seed and p.regional_seed >= 2]
             templates = master.generate_master_playoffs(
                 [_team_to_dict(p) for p in pool_high],
                 [_team_to_dict(p) for p in pool_low],
             )
-        elif ttype == 'champion':
-            winners = [p for p in advancing_participants if p.seed <= 4]
-            runners = [p for p in advancing_participants if p.seed >= 5]
-            templates = champion.generate_champion_playoffs_draw(
-                [_team_to_dict(p) for p in winners],
-                [_team_to_dict(p) for p in runners],
-            )
-        elif ttype == 'ewc':
-            winners = [p for p in advancing_participants if p.seed <= 4]
-            runners = [p for p in advancing_participants if p.seed >= 5]
-            templates = ewc.generate_ewc_playoffs_draw(
-                [_team_to_dict(p) for p in winners],
-                [_team_to_dict(p) for p in runners],
+        elif ttype in ('champion', 'ewc'):
+            seeded = sorted(advancing_participants, key=lambda p: (p.seed or 999, p.id))
+            templates = (champion if ttype == 'champion' else ewc).generate_champion_playoffs_draw(
+                [dict(_team_to_dict(p), bracket_seed=p.seed or idx) for idx, p in enumerate(seeded, 1)]
+            ) if ttype == 'champion' else ewc.generate_ewc_playoffs_draw(
+                [dict(_team_to_dict(p), bracket_seed=p.seed or idx) for idx, p in enumerate(seeded, 1)]
             )
         else:
             # Generic 8-team
@@ -120,10 +238,10 @@ def resolve_playoff_slot(match_template, tournament):
     ).filter(Match.round_type.in_(['upper', 'lower', 'grand', 'third_place'])).all()
     completed = [_match_to_dict(m) for m in matches if m.status == 'completed']
 
-    if ttype == 'major':
-        return major.resolve_slot(match_template, completed)
-    elif ttype == 'master':
+    if ttype in ('major', 'master'):
         return master.resolve_slot(match_template, completed)
+    elif ttype == 'gauntlet':
+        return major.resolve_slot(match_template, completed)
     elif ttype == 'champion':
         return champion.resolve_slot(match_template, completed)
     elif ttype == 'ewc':
@@ -142,7 +260,7 @@ def get_swiss_standings(tournament):
         tournament_id=tournament.id,
     ).order_by(TournamentParticipant.seed).all()
 
-    if ttype == 'master':
+    if ttype in ('major', 'master'):
         swiss_teams = [p for p in participants if p.regional_seed and p.regional_seed >= 2]
     else:
         swiss_teams = list(participants)
@@ -153,7 +271,7 @@ def get_swiss_standings(tournament):
     ).all()
     completed = [_match_to_dict(m) for m in matches if m.status == 'completed']
 
-    if ttype == 'master':
+    if ttype in ('major', 'master'):
         base = master.get_swiss_standings(team_dicts, completed)
     else:
         base = major.get_swiss_standings(team_dicts, completed)
@@ -174,11 +292,11 @@ def get_swiss_standings(tournament):
     return result
 
 
-def _get_per_round_results(tournament, club_id):
+def _get_per_round_results(tournament, club_id, round_type='swiss'):
     """Get per-round W/L results for a club_id, in chronological order."""
     results = []
     swiss_matches = Match.query.filter_by(
-        tournament_id=tournament.id, round_type='swiss',
+        tournament_id=tournament.id, round_type=round_type,
     ).order_by(Match.match_order).all()
     for m in swiss_matches:
         if m.status != 'completed':
@@ -188,29 +306,168 @@ def _get_per_round_results(tournament, club_id):
     return results
 
 
-def get_swiss_data(tournament):
-    """Build Swiss Stage data for Major/Master.
-
-    Returns dict:
-      {
-        'standings': [...],   # full-width standings table data
-        'rounds': {            # matches grouped by round, ordered
-          'swiss_round1': {'label': 'Round 1', 'matches': [match_display, ...]},
-          ...
-        },
-        'direct_qualifiers': [...],  # Master only: 4 teams that skip Swiss
-      }
-    """
+def _build_sequential_swiss_data(tournament):
+    """Build sequential Swiss Stage views and waiting direct-entry pools for Gauntlet, EWC 24, and Champions 32."""
+    all_participants = TournamentParticipant.query.filter_by(
+        tournament_id=tournament.id,
+    ).order_by(TournamentParticipant.seed, TournamentParticipant.id).all()
+    p_by_id = {p.club_id: p for p in all_participants}
     ttype = tournament.type
-    if ttype not in ('major', 'master'):
+
+    if ttype == 'ewc':
+        stage_defs = [
+            ('swiss_qualifier', 'Swiss Qualifier (16 Đội · Regional + At-large)', 8),
+            ('main_swiss', 'Main Swiss (+8 Direct Main Swiss · 0-0 Độc lập)', 8),
+        ]
+        stage_status_order = {'swiss_qualifier': 1, 'main_swiss': 2, 'playoffs': 3, 'finished': 4}
+    elif ttype == 'champion':
+        stage_defs = [
+            ('swiss_1', 'Stage 1 Swiss (16 Đội · Elo Next-Best & At-large)', 8),
+            ('swiss_2', 'Stage 2 Swiss (+8 Stage 2 Direct · 0-0 Độc lập)', 8),
+            ('swiss_3', 'Stage 3 Swiss (+8 Global Elo Top 2 · 0-0 Độc lập)', 8),
+        ]
+        stage_status_order = {'swiss_1': 1, 'swiss_2': 2, 'swiss_3': 3, 'playoffs': 4, 'finished': 5}
+    else:
+        stage_defs = [
+            ('swiss_1', 'Swiss Stage 1 (Seed #3 & #4)', 4),
+            ('swiss_2', 'Swiss Stage 2 (+4 Seed #2)', 4),
+            ('swiss_3', 'Swiss Stage 3 (+4 Seed #1)', 4),
+        ]
+        stage_status_order = {'swiss_1': 1, 'swiss_2': 2, 'swiss_3': 3, 'playoffs': 4, 'finished': 5}
+
+    cur_idx = stage_status_order.get(tournament.status, 1)
+    stages_out = []
+    active_standings = []
+    active_rounds = OrderedDict()
+
+    for s_idx, (s_key, s_title, adv_target) in enumerate(stage_defs, start=1):
+        matches = Match.query.filter_by(
+            tournament_id=tournament.id, round_type=s_key,
+        ).order_by(Match.match_order).all()
+        unlocked = cur_idx >= s_idx or bool(matches)
+        std_rows = []
+        rounds_map = OrderedDict()
+
+        if unlocked:
+            raw_std = get_sequential_swiss_standings_raw(tournament, s_key)
+            for s in raw_std:
+                p = p_by_id.get(s['team']['id'])
+                per_round = _get_per_round_results(tournament, s['team']['id'], round_type=s_key)
+                std_rows.append({
+                    'club': p.club if p else s['team'],
+                    'wins': s['wins'],
+                    'losses': s['losses'],
+                    'buchholz': s.get('buchholz', 0),
+                    'map_diff': s.get('map_diff', 0),
+                    'results': per_round,
+                    'advanced': s['advanced'],
+                    'eliminated': s.get('eliminated', False),
+                    'rating': s['team'].get('rating', 0),
+                })
+
+            for m in matches:
+                rn = m.round_name
+                if rn not in rounds_map:
+                    num = rn.split('_round')[-1] if '_round' in rn else ''.join(c for c in rn if c.isdigit())
+                    rounds_map[rn] = {
+                        'round_name': rn,
+                        'label': f'Vòng {num}' if num else rn,
+                        'matches': [],
+                    }
+                rounds_map[rn]['matches'].append(resolve_match_display(m))
+
+        completed = unlocked and (
+            cur_idx > s_idx
+            or (sum(1 for r in std_rows if r.get('advanced')) >= adv_target)
+        )
+        stage_info = {
+            'key': s_key,
+            'title': s_title,
+            'unlocked': unlocked,
+            'completed': completed,
+            'is_final_swiss': (s_idx == len(stage_defs)),
+            'standings': std_rows,
+            'rounds': rounds_map,
+        }
+        stages_out.append(stage_info)
+        if unlocked:
+            active_standings = std_rows
+            active_rounds = rounds_map
+
+    waiting_pools = []
+    waiting_seed2 = []
+    waiting_seed1 = []
+    if ttype == 'ewc':
+        dir_teams = [
+            {'club': p.club, 'regional_seed': p.regional_seed or 1, 'rating': p.club.current_rating}
+            for idx, p in enumerate(all_participants, start=1)
+            if p.regional_seed == 1 or (p.regional_seed is None and idx <= 8)
+        ]
+        if cur_idx < 2 and dir_teams:
+            waiting_pools.append({'title': 'Chờ tại Main Swiss (8 Direct Entry)', 'subtitle': 'Bắt đầu 0-0 khi Swiss Qualifier kết thúc', 'teams': dir_teams})
+    elif ttype == 'champion':
+        s3_dir = [
+            {'club': p.club, 'regional_seed': p.regional_seed or 1, 'rating': p.club.current_rating}
+            for idx, p in enumerate(all_participants, start=1)
+            if p.regional_seed == 1 or (p.regional_seed is None and idx <= 8)
+        ]
+        s2_dir = [
+            {'club': p.club, 'regional_seed': p.regional_seed or 2, 'rating': p.club.current_rating}
+            for idx, p in enumerate(all_participants, start=1)
+            if p.regional_seed == 2 or (p.regional_seed is None and 9 <= idx <= 16)
+        ]
+        if cur_idx < 3 and s3_dir:
+            waiting_pools.append({'title': 'Chờ tại Stage 3 Swiss (8 Global Elo Top 2)', 'subtitle': 'Bắt đầu 0-0 khi Stage 2 Swiss kết thúc', 'teams': s3_dir})
+        if cur_idx < 2 and s2_dir:
+            waiting_pools.append({'title': 'Chờ tại Stage 2 Swiss (8 Regional Stage 2 Direct)', 'subtitle': 'Bắt đầu 0-0 khi Stage 1 Swiss kết thúc', 'teams': s2_dir})
+    else:
+        waiting_seed2 = [
+            {'club': p.club, 'regional_seed': p.regional_seed or 2, 'rating': p.club.current_rating}
+            for p in all_participants if (p.regional_seed == 2 or (p.regional_seed is None and 5 <= (p.seed or 0) <= 8))
+        ] if cur_idx < 2 else []
+        waiting_seed1 = [
+            {'club': p.club, 'regional_seed': p.regional_seed or 1, 'rating': p.club.current_rating}
+            for p in all_participants if (p.regional_seed == 1 or (p.regional_seed is None and 1 <= (p.seed or 0) <= 4))
+        ] if cur_idx < 3 else []
+        if waiting_seed1:
+            waiting_pools.append({'title': 'Chờ tại Swiss Stage 3 (4 Seed #1)', 'subtitle': 'Bắt đầu 0-0 khi Swiss Stage 2 kết thúc', 'teams': waiting_seed1})
+        if waiting_seed2:
+            waiting_pools.append({'title': 'Chờ tại Swiss Stage 2 (4 Seed #2)', 'subtitle': 'Bắt đầu 0-0 khi Swiss Stage 1 kết thúc', 'teams': waiting_seed2})
+
+    return {
+        'is_multi_swiss': True,
+        'is_gauntlet': (ttype == 'gauntlet'),
+        'is_ewc': (ttype == 'ewc'),
+        'is_champion': (ttype == 'champion'),
+        'current_stage': tournament.status,
+        'swiss_stages': stages_out,
+        'waiting_pools': waiting_pools,
+        'waiting_seed2': waiting_seed2,
+        'waiting_seed1': waiting_seed1,
+        'standings': active_standings,
+        'rounds': active_rounds,
+        'direct_qualifiers': [],
+    }
+
+
+def _build_gauntlet_swiss_data(tournament):
+    return _build_sequential_swiss_data(tournament)
+
+
+def get_swiss_data(tournament):
+    """Build Swiss Stage data for Master/Gauntlet/EWC/Champions."""
+    ttype = tournament.type
+    if ttype not in ('major', 'master', 'gauntlet', 'ewc', 'champion'):
         return None
+    if ttype in ('gauntlet', 'ewc', 'champion'):
+        return _build_sequential_swiss_data(tournament)
 
     # Identify Swiss participants
     all_participants = TournamentParticipant.query.filter_by(
         tournament_id=tournament.id,
     ).order_by(TournamentParticipant.seed).all()
 
-    if ttype == 'master':
+    if ttype in ('major', 'master'):
         swiss_participants = [p for p in all_participants
                               if p.regional_seed and p.regional_seed >= 2]
         direct_participants = [p for p in all_participants
@@ -240,9 +497,9 @@ def get_swiss_data(tournament):
             }
         rounds[rn]['matches'].append(resolve_match_display(m))
 
-    # Direct qualifiers display (Master only)
+    # Direct qualifiers display (Masters 1 / Masters 2)
     direct_qualifiers = []
-    if ttype == 'master':
+    if ttype in ('major', 'master'):
         for p in direct_participants:
             direct_qualifiers.append({
                 'club': p.club,
@@ -313,23 +570,30 @@ def get_final_standings(tournament):
         elif rank == 2:
             status_label = 'Á quân'
             status_class = 'runner-up'
-        elif rank == 3:
-            status_label = 'Hạng ba'
-            status_class = 'third'
-        elif rank == 4:
-            status_label = 'Hạng tư'
-            status_class = 'fourth'
-        elif rank in (5, 6):
-            status_label = 'Top 5-8' if ttype in ('major', 'ewc') else 'Top 5-6'
+        elif rank in (3, 4):
+            if ttype in ('ewc', 'champion'):
+                status_label = 'Đồng hạng 3-4'
+                status_class = 'third'
+            else:
+                status_label = 'Hạng ba' if rank == 3 else 'Hạng tư'
+                status_class = 'third' if rank == 3 else 'fourth'
+        elif rank in (5, 6, 7, 8):
+            if ttype in ('ewc', 'gauntlet', 'champion'):
+                status_label = 'Top 5-8'
+            else:
+                status_label = 'Top 5-6' if rank in (5, 6) else 'Top 7-8'
             status_class = 'ranked'
-        elif rank in (7, 8):
-            status_label = 'Top 5-8' if ttype in ('major', 'ewc') else 'Top 7-8'
-            status_class = 'ranked'
-        elif rank in (9, 10, 11, 12):
-            status_label = 'Top 9-12'
+        elif 9 <= rank <= 16:
+            if ttype in ('ewc', 'champion'):
+                status_label = 'Top 9-16'
+            else:
+                status_label = 'Top 9-12' if rank <= 12 else 'Top 13-16'
             status_class = 'eliminated'
-        elif rank in (13, 14, 15, 16):
-            status_label = 'Top 13-16'
+        elif 17 <= rank <= 24:
+            status_label = 'Top 17-24'
+            status_class = 'eliminated'
+        elif 25 <= rank <= 32:
+            status_label = 'Top 25-32'
             status_class = 'eliminated'
         else:
             status_label = f'#{rank}'
@@ -382,13 +646,12 @@ def group_playoff_rounds(tournament):
         'labels': {},
     }
 
-    if tournament.type == 'ewc':
+    if tournament.type in ('ewc', 'champion'):
         bracket['is_single_elim'] = True
         bracket['labels'] = {
             'quarterfinals': 'Quarterfinals',
             'semifinals': 'Semifinals',
             'grand_final': 'Grand Final',
-            'third_place': '3rd Place',
         }
         qf_names = ['quarterfinal_1', 'quarterfinal_2', 'quarterfinal_3', 'quarterfinal_4']
         qf = [match_by_name[k] for k in qf_names if k in match_by_name]
@@ -402,9 +665,6 @@ def group_playoff_rounds(tournament):
 
         if 'grand_final' in match_by_name:
             bracket['grand'] = [match_by_name['grand_final']]
-
-        if 'third_place_match' in match_by_name:
-            bracket['third_place'] = [match_by_name['third_place_match']]
 
         return bracket
 
@@ -705,5 +965,5 @@ def _compute_group_standings(tournament, group_label):
 
 
 def get_group_matches(tournament):
-    """Return GSL group match templates for Champion."""
-    return champion.get_gsl_matches(None, 'A')  # Just for template reference
+    """Legacy GSL template helper retained for compatibility (returns empty list in V2 Swiss formats)."""
+    return []

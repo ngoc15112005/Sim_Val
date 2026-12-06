@@ -87,17 +87,17 @@
         </div>
 
         <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 8px;">
-          <div style="font-size: 0.72em; color: var(--dim); font-weight: bold; text-transform: uppercase;">GPR Power Score</div>
+          <div style="font-size: 0.72em; color: var(--dim); font-weight: bold; text-transform: uppercase;">VCT Global Elo</div>
           <div style="font-size: 1.3em; font-weight: 900; color: #fbbf24; margin-top: 2px;">
-            {{ profile.rankings.power_score }}
+            {{ profile.rankings.global_elo or profile.rankings.power_score or 1500.0 }}
           </div>
           <div style="font-size: 0.75em; color: var(--dim); margin-top: 2px;">
-            Team Elo: {{ profile.state.team_elo if profile.state else 1500.0 }}
+            Match {{ '+' if (profile.rankings.match_elo_delta or 0) > 0 else '' }}{{ profile.rankings.match_elo_delta or 0 }} • Bonus +{{ profile.rankings.placement_bonus or 0 }}
           </div>
         </div>
 
         <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 8px;">
-          <div style="font-size: 0.72em; color: var(--dim); font-weight: bold; text-transform: uppercase;">OVR Rating</div>
+          <div style="font-size: 0.72em; color: var(--dim); font-weight: bold; text-transform: uppercase;">Season Rating</div>
           <div style="font-size: 1.3em; font-weight: 900; color: #4ade80; margin-top: 2px;">
             {{ profile.rankings.power_rating }}
           </div>
@@ -131,8 +131,8 @@
         <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; display: flex; align-items: center; gap: 8px;">
           <span style="font-size: 1.3em;">🏆</span>
           <div>
-            <div style="font-size: 0.72em; color: var(--dim); text-transform: uppercase; font-weight: bold;">Masters</div>
-            <div style="font-size: 1.1em; font-weight: 900; color: #38bdf8;">{{ profile.trophy_cabinet.masters_titles }}</div>
+            <div style="font-size: 0.72em; color: var(--dim); text-transform: uppercase; font-weight: bold;">Masters &amp; Gauntlet <span style="opacity:0.7;">({{ (profile.trophy_cabinet.masters_titles or 0) + (profile.trophy_cabinet.major_titles or 0) }} M · {{ profile.trophy_cabinet.gauntlet_titles or 0 }} Gnt)</span></div>
+            <div style="font-size: 1.1em; font-weight: 900; color: #38bdf8;">{{ (profile.trophy_cabinet.major_titles or 0) + (profile.trophy_cabinet.masters_titles or 0) + (profile.trophy_cabinet.gauntlet_titles or 0) }}</div>
           </div>
         </div>
 
@@ -314,12 +314,12 @@
       </div>
 
       <div class="card" style="padding: 14px 16px;">
-        <div style="font-size: 0.75em; color: var(--dim); text-transform: uppercase; font-weight: bold;">Tổng Điểm CP Tích Lũy</div>
+        <div style="font-size: 0.75em; color: var(--dim); text-transform: uppercase; font-weight: bold;">VCT Global Elo Hiện Tại</div>
         <div style="font-size: 1.55em; font-weight: 900; color: #fbbf24; margin-top: 2px;">
-          {{ profile.career_stats.lifetime_cp }} CP
+          {{ profile.rankings.global_elo or 1500.0 }}
         </div>
         <div style="font-size: 0.8em; color: var(--yellow);">
-          Mùa {{ campaign.current_year }}: {{ profile.career_stats.current_season_cp }} CP
+          Match {{ '+' if (profile.rankings.match_elo_delta or 0) > 0 else '' }}{{ profile.rankings.match_elo_delta or 0 }} | Bonus +{{ profile.rankings.placement_bonus or 0 }}
         </div>
       </div>
 
@@ -392,7 +392,9 @@
                 {% endif %}
               </td>
               <td>
-                <strong style="color: #fff;">{{ p.ign }}</strong>
+                <button type="button" onclick="openPlayerProfileModal({{ p.id }}, {{ campaign.id }})" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#fff;font-weight:800;font-size:inherit;text-align:left;" title="Xem hồ sơ &amp; lịch sử tuyển thủ {{ p.ign }}">
+                  {{ p.ign }}
+                </button>
                 {% if p.is_custom %}<span style="margin-left: 5px; font-size: 0.7em; padding: 1px 5px; border-radius: 3px; background: rgba(244,114,182,0.18); color: #f472b6;">CUSTOM</span>{% endif %}
               </td>
               <td style="text-align: center;">{{ p.nationality_flag }} <span style="color: var(--dim); font-size: 0.84em;">{{ p.nationality_name }}</span></td>
@@ -402,7 +404,15 @@
                   {{ '✨ Flex' if p.is_flex else p.primary_role }}{% if p.secondary_role %} / {{ p.secondary_role }}{% endif %}
                 </span>
               </td>
-              <td style="text-align: center; font-weight: 900; color: {{ '#fbbf24' if p.bonus_rating >= 3 else ('#4ade80' if p.bonus_rating >= 1 else '#94a3b8') }};">+{{ p.bonus_rating }}</td>
+              <td style="text-align: center; font-weight: 900; color: {{ '#fbbf24' if p.bonus_rating >= 3 else ('#4ade80' if p.bonus_rating >= 1 else '#94a3b8') }};">
+                +{{ p.bonus_rating }}
+                {% if p.bonus_rating < 5 and (p.growth_points or 0) > 0 %}
+                <div style="font-size: 0.72em; color: #fbbf24; font-weight: 700;" title="Tích lũy Thưởng Ảo">⭐{{ p.growth_points }}/{{ p.growth_threshold or 2 }}</div>
+                {% endif %}
+                {% if p.bonus_rating > 0 and (p.warning_points or 0) > 0 %}
+                <div style="font-size: 0.72em; color: #fb923c; font-weight: 700;" title="Cảnh báo phong độ">⚠️{{ p.warning_points }}/{{ p.warning_threshold or 3 }}</div>
+                {% endif %}
+              </td>
               <td style="text-align: right; font-weight: 700; color: #34d399;">${{ p.salary }}K</td>
               <td style="color: var(--dim); font-size: 0.84em;">{{ p.career_note or '-' }}</td>
             </tr>
@@ -485,15 +495,15 @@
               <th style="text-align: center;">Thứ hạng</th>
               <th style="text-align: center;">Vòng dừng bước</th>
               <th style="text-align: center;">Thành tích W-L</th>
-              <th style="text-align: center; color: var(--yellow);">Điểm CP</th>
+              <th style="text-align: center; color: var(--yellow);">Elo Thưởng</th>
               <th style="text-align: right; color: #34d399;">💰 Tiền thưởng</th>
-              <th style="text-align: center;">Power Rating</th>
+              <th style="text-align: center;">Global Elo</th>
               <th style="text-align: center;">Xem lại</th>
             </tr>
           </thead>
           <tbody id="tour-results-tbody">
             {% for res in profile.tournament_results %}
-            {% set is_intl = res.stage_key in ['champion', 'master', 'major', 'ewc'] %}
+            {% set is_intl = res.stage_key in ['champion', 'gauntlet', 'master', 'major', 'ewc'] %}
             <tr class="tour-result-row" data-type="{{ 'intl' if is_intl else 'regional' }}"
                 style="{% if res.rank == 1 %}background: rgba(234, 179, 8, 0.12);{% elif res.rank == 2 %}background: rgba(148, 163, 184, 0.08);{% elif res.rank == 3 %}background: rgba(217, 119, 6, 0.08);{% endif %}">
               <td style="text-align: center; font-weight: bold; color: var(--dim);">
@@ -526,14 +536,14 @@
                 <span style="font-size: 0.75em; color: var(--dim); display: block;">({{ res.win_rate }}%)</span>
               </td>
               <td style="text-align: center; font-weight: bold; color: #fbbf24;">
-                {{ ('+' ~ res.stage_points_earned ~ ' CP') if res.stage_points_earned > 0 else '0 CP' }}
+                {{ ('+' ~ ('%.2f'|format(res.elo_bonus or 0)) ~ ' Elo') if (res.elo_bonus or 0) > 0 else '—' }}
               </td>
               <td style="text-align: right; font-weight: 800; color: {{ '#34d399' if res.prize_money > 0 else 'var(--dim)' }};">
                 {{ res.prize_money_display or '$0' }}
               </td>
               <td style="text-align: center;">
                 <span class="badge" style="background: {{ res.tier.bg }}; color: {{ res.tier.color }}; border: 1px solid {{ res.tier.border }}; font-weight: bold; font-size: 0.85em;">
-                  {{ res.tier.badge }} {{ res.power_rating_snapshot }}
+                  {{ res.tier.badge }} {{ res.global_elo_snapshot or res.power_score_snapshot or 1500.0 }}
                 </span>
               </td>
               <td style="text-align: center; white-space: nowrap;">

@@ -1,29 +1,30 @@
 """
-engine/points.py — Official VCT 2025 Championship Points (CP) Engine
+engine/points.py — Official VCT 2026 Championship Points (CP) Engine
 
 Standard:
-- Ruleset VCT 2025 (Riot Games Official)
-- Masters Bangkok = VCT Major
-- Masters Toronto = VCT Masters
+- Ruleset VCT 2026
+- Masters 1 (slot 'major', 12 teams from Kickoff Top 3)
+- Masters 2 (slot 'master', 12 teams from Stage 1 Top 3)
 
 Points Table:
-- Kickoff (Regional):
-  * 1st: 3 CP (also qualifies to Major)
-  * 2nd: 2 CP (also qualifies to Major)
-  * 3rd: 1 CP
-  * 4th: 1 CP
-- Masters Bangkok (VCT Major, 8 teams):
-  * 1st: 5 CP
-  * 2nd: 3 CP
-  * 3rd: 2 CP
-  * 4th: 1 CP
+- Kickoff (Regional Triple Elimination, 30 matches):
+  * 1st (Upper Winner): 4 CP (Masters 1 Seed #1 -> Direct Playoffs)
+  * 2nd (Mid Winner): 3 CP (Masters 1 Seed #2 -> Swiss Stage)
+  * 3rd (Lower Winner): 2 CP (Masters 1 Seed #3 -> Swiss Stage)
+  * 4th (Lower Final Loser): 1 CP
+- VCT Masters 1 (slot 'major', 12 teams):
+  * 1st: 7 CP
+  * 2nd: 5 CP
+  * 3rd: 4 CP
+  * 4th: 3 CP
+  * 5th-6th: 2 CP
 - Stage 1 Regular Season: 1 CP per match win
 - Stage 1 Playoffs (Regional):
   * 1st: 6 CP
   * 2nd: 4 CP
   * 3rd: 3 CP
   * 4th: 2 CP
-- Masters Toronto (VCT Masters, 12 teams):
+- VCT Masters 2 (slot 'master', 12 teams):
   * 1st: 7 CP
   * 2nd: 5 CP
   * 3rd: 4 CP
@@ -65,10 +66,10 @@ def get_stage_points(stage_key: str, rank: Optional[int] = None, regular_wins: i
     
     stage_key options:
     - 'kickoff'
-    - 'major' (Masters Bangkok)
+    - 'major' (VCT Masters 1)
     - 'stage1_regular'
     - 'stage1_playoffs'
-    - 'master' (Masters Toronto)
+    - 'master' (VCT Masters 2)
     - 'stage2_regular'
     - 'stage2_playoffs'
     """
@@ -80,22 +81,26 @@ def get_stage_points(stage_key: str, rank: Optional[int] = None, regular_wins: i
 
     if stage_key == 'kickoff':
         if rank == 1:
-            return 3
-        elif rank == 2:
-            return 2
-        elif rank in (3, 4):
-            return 1
-        return 0
-
-    elif stage_key == 'major':  # Masters Bangkok
-        if rank == 1:
-            return 5
+            return 4
         elif rank == 2:
             return 3
         elif rank == 3:
             return 2
         elif rank == 4:
             return 1
+        return 0
+
+    elif stage_key in ('major', 'master'):  # VCT Masters 1 & VCT Masters 2 (12 teams)
+        if rank == 1:
+            return 7
+        elif rank == 2:
+            return 5
+        elif rank == 3:
+            return 4
+        elif rank == 4:
+            return 3
+        elif rank in (5, 6):
+            return 2
         return 0
 
     elif stage_key == 'stage1_playoffs':
@@ -106,19 +111,6 @@ def get_stage_points(stage_key: str, rank: Optional[int] = None, regular_wins: i
         elif rank == 3:
             return 3
         elif rank == 4:
-            return 2
-        return 0
-
-    elif stage_key == 'master':  # Masters Toronto
-        if rank == 1:
-            return 7
-        elif rank == 2:
-            return 5
-        elif rank == 3:
-            return 4
-        elif rank == 4:
-            return 3
-        elif rank in (5, 6):
             return 2
         return 0
 

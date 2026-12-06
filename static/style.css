@@ -224,7 +224,7 @@ li a:hover { text-decoration: underline; }
     stroke: #4f5872;
 }
 
-.upper-bracket, .lower-bracket {
+.upper-bracket, .mid-bracket, .lower-bracket {
     position: relative;
     z-index: 2;
     display: flex;
@@ -232,6 +232,7 @@ li a:hover { text-decoration: underline; }
 }
 
 .upper-bracket .bracket-rounds,
+.mid-bracket .bracket-rounds,
 .lower-bracket .bracket-rounds {
     display: flex;
     flex-direction: row;
@@ -280,11 +281,48 @@ li a:hover { text-decoration: underline; }
 }
 
 /* 12-Team Heights (Kickoff) */
-.playoff-tree.is-12team .upper-bracket .round-matches {
+.playoff-tree.is-12team .upper-bracket .round-matches,
+.playoff-tree.is-12team .mid-bracket .round-matches {
     height: 380px;
 }
 .playoff-tree.is-12team .lower-bracket .round-matches {
     height: 380px;
+}
+.playoff-tree.is-12team.is-triple-elim .lower-bracket .round-matches {
+    height: 230px;
+}
+
+/* Triple-Elimination Qualified Slot Column */
+.qualified-slot-column {
+    min-width: 195px;
+    width: 195px;
+    margin-left: 28px;
+}
+.qualified-slot-box {
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(34, 197, 94, 0.45);
+    border-left: 4px solid #22c55e;
+    border-radius: 6px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
+}
+.qualified-slot-box.seed-1 {
+    border-color: rgba(234, 179, 8, 0.65);
+    border-left-color: #eab308;
+    background: linear-gradient(135deg, rgba(234, 179, 8, 0.12), rgba(15, 23, 42, 0.9));
+}
+.qualified-slot-box.seed-2 {
+    border-color: rgba(56, 189, 248, 0.6);
+    border-left-color: #38bdf8;
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.1), rgba(15, 23, 42, 0.9));
+}
+.qualified-slot-box.seed-3 {
+    border-color: rgba(34, 197, 94, 0.6);
+    border-left-color: #22c55e;
+    background: linear-gradient(135deg, rgba(34, 197, 94, 0.1), rgba(15, 23, 42, 0.9));
 }
 
 /* 8-Team Heights (Master / Champion) */
@@ -682,7 +720,7 @@ li a:hover { text-decoration: underline; }
     overflow-y: visible;
 }
 
-.upper-bracket, .lower-bracket {
+.upper-bracket, .mid-bracket, .lower-bracket {
     display: flex;
     flex-direction: row;
     align-items: stretch;
@@ -690,9 +728,14 @@ li a:hover { text-decoration: underline; }
 }
 
 .upper-bracket { height: var(--upper-height); }
+.mid-bracket { height: var(--upper-height); }
 .lower-bracket { height: var(--lower-height); }
+.playoff-tree.is-12team.is-triple-elim .upper-bracket,
+.playoff-tree.is-12team.is-triple-elim .mid-bracket { height: 420px; }
+.playoff-tree.is-12team.is-triple-elim .lower-bracket { height: 270px; }
 
 .upper-bracket .bracket-rounds,
+.mid-bracket .bracket-rounds,
 .lower-bracket .bracket-rounds {
     display: flex;
     flex-direction: row;
@@ -711,7 +754,7 @@ li a:hover { text-decoration: underline; }
     align-self: center;
 }
 
-.upper-bracket, .lower-bracket {
+.upper-bracket, .mid-bracket, .lower-bracket {
     align-items: center;
 }
 

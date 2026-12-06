@@ -287,7 +287,7 @@ def register_routes(app):
         tour = Tournament.query.get_or_404(tour_id)
 
         swiss_data = None
-        if tour.type in ('major', 'master'):
+        if tour.type in ('major', 'master', 'gauntlet', 'ewc', 'champion'):
             swiss_data = get_swiss_data(tour)
 
         matches = Match.query.filter_by(tournament_id=tour_id).order_by(Match.match_order).all()
@@ -295,8 +295,6 @@ def register_routes(app):
         playoff_rounds = group_playoff_rounds(tour)
 
         groups_data = None
-        if tour.type in ('champion', 'ewc'):
-            groups_data = get_groups_data(tour)
 
         final_standings = get_final_standings(tour) if tour.status == 'finished' else None
 
@@ -330,10 +328,12 @@ def register_routes(app):
         run_open_qualifier_stage, get_open_qualifier_data,
         resolve_oq_match, sim_oq_round, sim_oq_region,
         get_championship_leaderboard, get_champions_paris_qualifiers,
+        get_global_elo_leaderboard, recalculate_campaign_global_elo,
         get_kickoff_data, run_kickoff_stage, override_kickoff_match,
         resolve_ko_match, sim_ko_round, sim_ko_region,
-        get_major_data, run_major_stage, override_major_match,
-        resolve_major_match_interactive, sim_major_round_interactive, sim_major_tournament_interactive,
+        get_master_data, resolve_master_match_interactive,
+        sim_master_round_interactive, sim_master_tournament_interactive,
+        run_master_stage, override_master_match,
         get_stage1_data, resolve_stage1_match_interactive, sim_stage1_round_interactive,
         sim_stage1_region_interactive, sim_stage1_all_interactive,
         get_oq_stage1_data, resolve_oq_stage1_match, sim_oq_stage1_round,
@@ -341,9 +341,9 @@ def register_routes(app):
         get_ewc_qualifier_data, resolve_ewc_qualifier_match_interactive,
         sim_ewc_qualifier_round_interactive, sim_ewc_qualifier_region_interactive,
         sim_ewc_qualifier_all_interactive,
-        get_master_data, resolve_master_match_interactive,
-        sim_master_round_interactive, sim_master_tournament_interactive,
-        run_master_stage,
+        get_gauntlet_data, resolve_gauntlet_match_interactive,
+        sim_gauntlet_round_interactive, sim_gauntlet_tournament_interactive,
+        run_gauntlet_stage,
         get_ewc_data, resolve_ewc_match_interactive,
         sim_ewc_round_interactive, sim_ewc_tournament_interactive,
         run_ewc_stage,
@@ -359,6 +359,10 @@ def register_routes(app):
         get_team_profile_data,
         get_stage_replay_data,
         get_head_to_head_history,
+        match_mvp_override_ctx,
+        sync_match_mvps_after_mutation,
+        get_match_mvp_context,
+        update_match_mvp_manual,
         confirm_stage_region, confirm_stage_tournament, confirm_stage_all,
         unlock_stage_region, unlock_stage_tournament,
         get_season_hosts,
@@ -381,19 +385,54 @@ def register_routes(app):
     )
     from services.player_service import (
         get_campaign_players,
+        get_player_profile_data,
+        get_campaign_transfer_logs,
         get_campaign_clubs_roster_summary,
         get_club_roster_details,
         update_club_roster_bulk,
         auto_fill_club_roster,
         create_custom_player,
+        create_bulk_players,
         generate_preseason_personnel_draft,
         commit_preseason_personnel_decisions,
     )
     from engine.partnership import SUBREGION_METADATA
 
+    def _exec_match_with_mvp(campaign_id, stage_key, match_key, data, fn, reroll=False):
+        payload = data if isinstance(data, dict) else {}
+        with match_mvp_override_ctx(
+            match_key=match_key,
+            team_a_mvp_id=payload.get('team_a_mvp_id'),
+            team_b_mvp_id=payload.get('team_b_mvp_id'),
+            mvp_player_id=payload.get('mvp_player_id'),
+            svp_player_id=payload.get('svp_player_id'),
+            force_reroll_mvp=reroll,
+        ):
+            res = fn()
+            sync_match_mvps_after_mutation(campaign_id, stage_key)
+            if isinstance(res, dict) and isinstance(res.get('match'), dict) and match_key:
+                from models import CampaignMatchRecord
+                camp = get_campaign(campaign_id)
+                reg_v = str(payload.get('region_slug') or payload.get('region') or '').strip().lower()[:30]
+                q = CampaignMatchRecord.query.filter_by(
+                    campaign_id=campaign_id,
+                    year=(camp.current_year if camp else None),
+                    stage_key=stage_key,
+                    match_key=str(match_key)[:80],
+                )
+                if reg_v:
+                    q = q.filter_by(region_slug=reg_v)
+                rec = q.first()
+                if rec:
+                    res['match']['mvp_player_id'] = rec.mvp_player_id
+                    res['match']['mvp_ign'] = rec.mvp_ign
+                    res['match']['svp_player_id'] = rec.svp_player_id
+                    res['match']['svp_ign'] = rec.svp_ign
+            return res
+
     @app.before_request
     def _guard_incompatible_v1_campaigns():
-        """Chặn mọi save chiến dịch v1.x cũ không còn tương thích với Đại Cập Nhật Tuyển Thủ v2.0."""
+        """Chặn mọi save chiến dịch phiên bản cũ (< schema v3) không còn tương thích với thể thức VCT 2026."""
         view_args = request.view_args or {}
         cid = view_args.get('campaign_id')
         if not cid:
@@ -404,12 +443,14 @@ def register_routes(app):
             return None
         camp = get_campaign(int(cid))
         if camp and not camp.is_compatible:
+            ver = camp.schema_version or 1
             msg = (
-                f"Chiến dịch '{camp.name}' thuộc phiên bản cũ (v1.x), không còn tương thích với "
-                f"bản Đại Cập Nhật Tuyển Thủ (v{Config.CURRENT_CAMPAIGN_SCHEMA_VERSION}.0). Vui lòng tạo mùa giải mới!"
+                f"Chiến dịch '{camp.name}' thuộc phiên bản cũ (v{ver}.x), không còn tương thích với "
+                f"bản Cập Nhật Giải Đấu Quốc Tế VCT (v{Config.CURRENT_CAMPAIGN_SCHEMA_VERSION}.0: VCT Masters & VCT Gauntlet 16 đội). "
+                f"Vui lòng xóa save cũ và tạo mùa giải mới!"
             )
             if request.path.startswith('/api/'):
-                return jsonify({'error': msg, 'incompatible_v1': True}), 400
+                return jsonify({'error': msg, 'incompatible_v1': True, 'incompatible_save': True}), 400
             return render_template('campaign/incompatible_v1.html', campaign=camp, message=msg, cfg=Config), 409
         return None
 
@@ -462,11 +503,11 @@ def register_routes(app):
         club_states = get_campaign_club_states(campaign_id)
         oq_data = get_open_qualifier_data(campaign_id)
         kickoff_data = get_kickoff_data(campaign_id)
-        major_data = get_major_data(campaign_id)
+        master_data = get_master_data(campaign_id)
         oq_stage1_data = get_oq_stage1_data(campaign_id)
         stage1_data = get_stage1_data(campaign_id)
         ewc_qual_data = get_ewc_qualifier_data(campaign_id)
-        master_data = get_master_data(campaign_id)
+        gauntlet_data = get_gauntlet_data(campaign_id)
         ewc_data = get_ewc_data(campaign_id)
         oq_stage2_data = get_oq_stage2_data(campaign_id)
         stage2_data = get_stage2_data(campaign_id)
@@ -485,8 +526,16 @@ def register_routes(app):
                 'is_past': is_past,
             })
 
+        global_elo_all = get_global_elo_leaderboard(campaign_id)
+        elo_leaderboards = {
+            'all': global_elo_all,
+            **{
+                r: [x for x in global_elo_all if x.get('region_slug') == r]
+                for r in ['pacific', 'americas', 'emea', 'china']
+            },
+        }
         cp_leaderboards = {
-            r: get_championship_leaderboard(campaign_id, region_slug=r)
+            r: elo_leaderboards[r]
             for r in ['pacific', 'americas', 'emea', 'china']
         }
         season_hosts = get_season_hosts(campaign.id, campaign.current_year)
@@ -514,15 +563,17 @@ def register_routes(app):
             stages_info=stages_info,
             oq_data=oq_data,
             kickoff_data=kickoff_data,
-            major_data=major_data,
+            master_data=master_data,
+            major_data=master_data,
             oq_stage1_data=oq_stage1_data,
             stage1_data=stage1_data,
             ewc_qual_data=ewc_qual_data,
-            master_data=master_data,
+            gauntlet_data=gauntlet_data,
             ewc_data=ewc_data,
             oq_stage2_data=oq_stage2_data,
             stage2_data=stage2_data,
             champion_data=champion_data,
+            elo_leaderboards=elo_leaderboards,
             cp_leaderboards=cp_leaderboards,
             season_hosts=season_hosts,
             show_season_reveal=show_season_reveal,
@@ -597,7 +648,11 @@ def register_routes(app):
             return jsonify({'error': 'region_slug and match_id are required'}), 400
 
         try:
-            res = resolve_oq_match(campaign_id, region_slug, match_id, winner_id=None)
+            res = _exec_match_with_mvp(
+                campaign_id, 'open_qualifier', match_id, data,
+                lambda: resolve_oq_match(campaign_id, region_slug, match_id, winner_id=None),
+                reroll=True,
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
@@ -618,7 +673,10 @@ def register_routes(app):
             return jsonify({'error': 'region_slug, match_id, and winner_id are required'}), 400
 
         try:
-            res = resolve_oq_match(campaign_id, region_slug, match_id, winner_id=int(winner_id), maps=maps)
+            res = _exec_match_with_mvp(
+                campaign_id, 'open_qualifier', match_id, data,
+                lambda: resolve_oq_match(campaign_id, region_slug, match_id, winner_id=int(winner_id), maps=maps),
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
@@ -826,6 +884,44 @@ def register_routes(app):
             db.session.rollback()
             return jsonify({'error': str(e)}), 400
 
+    @app.route('/api/campaign/<int:campaign_id>/players/bulk', methods=['POST'])
+    def api_campaign_players_bulk(campaign_id):
+        campaign = get_campaign(campaign_id)
+        if not campaign:
+            return jsonify({'error': 'Campaign not found'}), 404
+        data = request.get_json(silent=True) or {}
+        try:
+            res = create_bulk_players(campaign_id, data)
+            return jsonify({'success': True, **res})
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({'error': str(e)}), 400
+
+    @app.route('/api/campaign/<int:campaign_id>/players/<int:player_id>/profile')
+    def api_campaign_player_profile(campaign_id, player_id):
+        campaign = get_campaign(campaign_id)
+        if not campaign:
+            return jsonify({'error': 'Campaign not found'}), 404
+        profile = get_player_profile_data(campaign_id, player_id)
+        if not profile:
+            return jsonify({'error': 'Player not found'}), 404
+        return jsonify({'success': True, 'profile': profile})
+
+    @app.route('/api/campaign/<int:campaign_id>/transfers')
+    def api_campaign_transfers(campaign_id):
+        campaign = get_campaign(campaign_id)
+        if not campaign:
+            return jsonify({'error': 'Campaign not found'}), 404
+        res = get_campaign_transfer_logs(
+            campaign_id=campaign_id,
+            year=request.args.get('year', type=int),
+            window=request.args.get('window', default='all', type=str),
+            region_slug=request.args.get('region', default='all', type=str),
+            action_type=request.args.get('action_type', default='all', type=str),
+            limit=request.args.get('limit', default=200, type=int),
+        )
+        return jsonify(res)
+
     @app.route('/api/campaign/<int:campaign_id>/club/<int:club_id>/roster')
     def api_campaign_club_roster(campaign_id, club_id):
         campaign = get_campaign(campaign_id)
@@ -936,7 +1032,11 @@ def register_routes(app):
             return jsonify({'error': 'region_slug and match_id are required'}), 400
 
         try:
-            res = resolve_ko_match(campaign_id, region_slug, match_id, winner_id=None)
+            res = _exec_match_with_mvp(
+                campaign_id, 'kickoff', match_id, data,
+                lambda: resolve_ko_match(campaign_id, region_slug, match_id, winner_id=None),
+                reroll=True,
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
@@ -957,7 +1057,10 @@ def register_routes(app):
             return jsonify({'error': 'region_slug, match_id, and winner_id are required'}), 400
 
         try:
-            res = resolve_ko_match(campaign_id, region_slug, match_id, winner_id=int(winner_id), maps=maps)
+            res = _exec_match_with_mvp(
+                campaign_id, 'kickoff', match_id, data,
+                lambda: resolve_ko_match(campaign_id, region_slug, match_id, winner_id=int(winner_id), maps=maps),
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
@@ -1037,34 +1140,45 @@ def register_routes(app):
         except Exception as e:
             return jsonify({'error': str(e)}), 400
 
+    @app.route('/campaign/<int:campaign_id>/stage/master')
     @app.route('/campaign/<int:campaign_id>/stage/major')
-    def campaign_major_view(campaign_id):
+    @app.route('/campaign/<int:campaign_id>/stage/masters1')
+    def campaign_master_view(campaign_id):
         campaign = get_campaign(campaign_id)
         if not campaign:
             return "Campaign not found", 404
 
         req_year = request.args.get('year', type=int) or campaign.current_year
-        stage = get_stage_record(campaign_id, 'major', year=req_year)
-        major_data = get_major_data(campaign_id, year=req_year)
+        stage = get_stage_record(campaign_id, 'master', year=req_year) or get_stage_record(campaign_id, 'major', year=req_year)
+        master_data = get_master_data(campaign_id, year=req_year)
+        global_elo_all = get_global_elo_leaderboard(campaign_id)
+        elo_leaderboards = {
+            'all': global_elo_all,
+            **{
+                r: [x for x in global_elo_all if x.get('region_slug') == r]
+                for r in ['pacific', 'americas', 'emea', 'china']
+            },
+        }
         cp_leaderboards = {
-            r: get_championship_leaderboard(campaign_id, region_slug=r)
+            r: elo_leaderboards[r]
             for r in ['pacific', 'americas', 'emea', 'china']
         }
         season_hosts = get_season_hosts(campaign.id, req_year)
 
         return render_template(
-            'campaign/major.html',
+            'campaign/master.html',
             campaign=campaign,
             stage=stage,
             req_year=req_year,
-            major_data=major_data,
+            master_data=master_data,
+            major_data=master_data,
             cp_leaderboards=cp_leaderboards,
             season_hosts=season_hosts,
             cfg=Config,
         )
 
-    @app.route('/api/campaign/<int:campaign_id>/major/match/sim', methods=['POST'])
-    def api_campaign_major_match_sim(campaign_id):
+    @app.route('/api/campaign/<int:campaign_id>/master/match/sim', methods=['POST'])
+    def api_campaign_master_match_sim(campaign_id):
         campaign = get_campaign(campaign_id)
         if not campaign:
             return jsonify({'error': 'Campaign not found'}), 404
@@ -1075,13 +1189,17 @@ def register_routes(app):
             return jsonify({'error': 'match_id is required'}), 400
 
         try:
-            res = resolve_major_match_interactive(campaign_id, match_id, winner_id=None)
+            res = _exec_match_with_mvp(
+                campaign_id, 'master', match_id, data,
+                lambda: resolve_master_match_interactive(campaign_id, match_id, winner_id=None),
+                reroll=True,
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
 
-    @app.route('/api/campaign/<int:campaign_id>/major/match/manual', methods=['POST'])
-    def api_campaign_major_match_manual(campaign_id):
+    @app.route('/api/campaign/<int:campaign_id>/master/match/manual', methods=['POST'])
+    def api_campaign_master_match_manual(campaign_id):
         campaign = get_campaign(campaign_id)
         if not campaign:
             return jsonify({'error': 'Campaign not found'}), 404
@@ -1095,13 +1213,16 @@ def register_routes(app):
             return jsonify({'error': 'match_id and winner_id are required'}), 400
 
         try:
-            res = resolve_major_match_interactive(campaign_id, match_id, winner_id=int(winner_id), maps=maps)
+            res = _exec_match_with_mvp(
+                campaign_id, 'master', match_id, data,
+                lambda: resolve_master_match_interactive(campaign_id, match_id, winner_id=int(winner_id), maps=maps),
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
 
-    @app.route('/api/campaign/<int:campaign_id>/major/sim-round', methods=['POST'])
-    def api_campaign_major_sim_round(campaign_id):
+    @app.route('/api/campaign/<int:campaign_id>/master/sim-round', methods=['POST'])
+    def api_campaign_master_sim_round(campaign_id):
         campaign = get_campaign(campaign_id)
         if not campaign:
             return jsonify({'error': 'Campaign not found'}), 404
@@ -1109,13 +1230,14 @@ def register_routes(app):
         data = request.get_json(silent=True) or {}
         try:
             auto_confirm = data.get('auto_confirm', True)
-            res = sim_major_round_interactive(campaign_id, auto_confirm=auto_confirm)
+            res = sim_master_round_interactive(campaign_id, auto_confirm=auto_confirm)
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
 
-    @app.route('/api/campaign/<int:campaign_id>/major/sim', methods=['POST'])
-    def api_campaign_major_sim(campaign_id):
+    @app.route('/api/campaign/<int:campaign_id>/master/sim', methods=['POST'])
+    @app.route('/api/campaign/<int:campaign_id>/master/sim-all', methods=['POST'])
+    def api_campaign_master_sim(campaign_id):
         campaign = get_campaign(campaign_id)
         if not campaign:
             return jsonify({'error': 'Campaign not found'}), 404
@@ -1123,13 +1245,13 @@ def register_routes(app):
         data = request.get_json(silent=True) or {}
         try:
             auto_confirm = data.get('auto_confirm', True)
-            results = run_major_stage(campaign_id, auto_confirm=auto_confirm)
+            results = run_master_stage(campaign_id, auto_confirm=auto_confirm)
             return jsonify({'success': True, 'results': results})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
 
-    @app.route('/api/campaign/<int:campaign_id>/major/match/override', methods=['POST'])
-    def api_campaign_major_match_override(campaign_id):
+    @app.route('/api/campaign/<int:campaign_id>/master/match/override', methods=['POST'])
+    def api_campaign_master_match_override(campaign_id):
         campaign = get_campaign(campaign_id)
         if not campaign:
             return jsonify({'error': 'Campaign not found'}), 404
@@ -1143,7 +1265,7 @@ def register_routes(app):
             return jsonify({'error': 'round_name and winner_id are required'}), 400
 
         try:
-            results = override_major_match(campaign_id, round_name, int(winner_id), maps)
+            results = override_master_match(campaign_id, round_name, int(winner_id), maps)
             return jsonify({'success': True, 'results': results})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
@@ -1161,8 +1283,16 @@ def register_routes(app):
         req_year = request.args.get('year', type=int) or campaign.current_year
         stage = get_stage_record(campaign_id, 'stage1', year=req_year)
         stage1_data = get_stage1_data(campaign_id, year=req_year)
+        global_elo_all = get_global_elo_leaderboard(campaign_id)
+        elo_leaderboards = {
+            'all': global_elo_all,
+            **{
+                r: [x for x in global_elo_all if x.get('region_slug') == r]
+                for r in ['pacific', 'americas', 'emea', 'china']
+            },
+        }
         cp_leaderboards = {
-            r: get_championship_leaderboard(campaign_id, region_slug=r)
+            r: elo_leaderboards[r]
             for r in ['pacific', 'americas', 'emea', 'china']
         }
         season_hosts = get_season_hosts(campaign.id, req_year)
@@ -1192,7 +1322,11 @@ def register_routes(app):
             return jsonify({'error': 'region and match_id are required'}), 400
 
         try:
-            res = resolve_stage1_match_interactive(campaign_id, region_slug, match_id, winner_id=None)
+            res = _exec_match_with_mvp(
+                campaign_id, 'stage1', match_id, data,
+                lambda: resolve_stage1_match_interactive(campaign_id, region_slug, match_id, winner_id=None),
+                reroll=True,
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
@@ -1213,9 +1347,12 @@ def register_routes(app):
             return jsonify({'error': 'region, match_id and winner_id are required'}), 400
 
         try:
-            res = resolve_stage1_match_interactive(
-                campaign_id, region_slug, match_id,
-                winner_id=int(winner_id), maps=maps
+            res = _exec_match_with_mvp(
+                campaign_id, 'stage1', match_id, data,
+                lambda: resolve_stage1_match_interactive(
+                    campaign_id, region_slug, match_id,
+                    winner_id=int(winner_id), maps=maps
+                ),
             )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
@@ -1310,7 +1447,11 @@ def register_routes(app):
             return jsonify({'error': 'region and match_id are required'}), 400
 
         try:
-            res = resolve_oq_stage1_match(campaign_id, region_slug, match_id, winner_id=None)
+            res = _exec_match_with_mvp(
+                campaign_id, 'oq_stage1', match_id, data,
+                lambda: resolve_oq_stage1_match(campaign_id, region_slug, match_id, winner_id=None),
+                reroll=True,
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
@@ -1331,7 +1472,10 @@ def register_routes(app):
             return jsonify({'error': 'region, match_id and winner_id are required'}), 400
 
         try:
-            res = resolve_oq_stage1_match(campaign_id, region_slug, match_id, winner_id=int(winner_id), maps=maps)
+            res = _exec_match_with_mvp(
+                campaign_id, 'oq_stage1', match_id, data,
+                lambda: resolve_oq_stage1_match(campaign_id, region_slug, match_id, winner_id=int(winner_id), maps=maps),
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
@@ -1437,7 +1581,11 @@ def register_routes(app):
             return jsonify({'error': 'region and match_id are required'}), 400
 
         try:
-            res = resolve_ewc_qualifier_match_interactive(campaign_id, region_slug, match_id, winner_id=None)
+            res = _exec_match_with_mvp(
+                campaign_id, 'ewc_qualifier', match_id, data,
+                lambda: resolve_ewc_qualifier_match_interactive(campaign_id, region_slug, match_id, winner_id=None),
+                reroll=True,
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
@@ -1458,8 +1606,11 @@ def register_routes(app):
             return jsonify({'error': 'region, match_id and winner_id are required'}), 400
 
         try:
-            res = resolve_ewc_qualifier_match_interactive(
-                campaign_id, region_slug, match_id, winner_id=int(winner_id), maps=maps
+            res = _exec_match_with_mvp(
+                campaign_id, 'ewc_qualifier', match_id, data,
+                lambda: resolve_ewc_qualifier_match_interactive(
+                    campaign_id, region_slug, match_id, winner_id=int(winner_id), maps=maps
+                ),
             )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
@@ -1517,36 +1668,45 @@ def register_routes(app):
         except Exception as e:
             return jsonify({'error': str(e)}), 400
 
-    @app.route('/campaign/<int:campaign_id>/stage/master')
-    def campaign_master_view(campaign_id):
+    @app.route('/campaign/<int:campaign_id>/stage/gauntlet')
+    @app.route('/campaign/<int:campaign_id>/stage/masters2')
+    def campaign_gauntlet_view(campaign_id):
         campaign = get_campaign(campaign_id)
         if not campaign:
             return "Campaign not found", 404
 
         req_year = request.args.get('year', type=int) or campaign.current_year
-        stage = get_stage_record(campaign_id, 'master', year=req_year)
-        master_data = get_master_data(campaign_id, year=req_year)
+        stage = get_stage_record(campaign_id, 'gauntlet', year=req_year)
+        gauntlet_data = get_gauntlet_data(campaign_id, year=req_year)
         ewc_data = get_ewc_data(campaign_id, year=req_year)
+        global_elo_all = get_global_elo_leaderboard(campaign_id)
+        elo_leaderboards = {
+            'all': global_elo_all,
+            **{
+                r: [x for x in global_elo_all if x.get('region_slug') == r]
+                for r in ['pacific', 'americas', 'emea', 'china']
+            },
+        }
         cp_leaderboards = {
-            r: get_championship_leaderboard(campaign_id, region_slug=r)
+            r: elo_leaderboards[r]
             for r in ['pacific', 'americas', 'emea', 'china']
         }
         season_hosts = get_season_hosts(campaign.id, req_year)
 
         return render_template(
-            'campaign/master.html',
+            'campaign/gauntlet.html',
             campaign=campaign,
             stage=stage,
             req_year=req_year,
-            master_data=master_data,
+            gauntlet_data=gauntlet_data,
             ewc_data=ewc_data,
             cp_leaderboards=cp_leaderboards,
             season_hosts=season_hosts,
             cfg=Config,
         )
 
-    @app.route('/api/campaign/<int:campaign_id>/master/match/sim', methods=['POST'])
-    def api_campaign_master_match_sim(campaign_id):
+    @app.route('/api/campaign/<int:campaign_id>/gauntlet/match/sim', methods=['POST'])
+    def api_campaign_gauntlet_match_sim(campaign_id):
         campaign = get_campaign(campaign_id)
         if not campaign:
             return jsonify({'error': 'Campaign not found'}), 404
@@ -1557,13 +1717,17 @@ def register_routes(app):
             return jsonify({'error': 'match_id is required'}), 400
 
         try:
-            res = resolve_master_match_interactive(campaign_id, match_id, winner_id=None)
+            res = _exec_match_with_mvp(
+                campaign_id, 'gauntlet', match_id, data,
+                lambda: resolve_gauntlet_match_interactive(campaign_id, match_id, winner_id=None),
+                reroll=True,
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
 
-    @app.route('/api/campaign/<int:campaign_id>/master/match/manual', methods=['POST'])
-    def api_campaign_master_match_manual(campaign_id):
+    @app.route('/api/campaign/<int:campaign_id>/gauntlet/match/manual', methods=['POST'])
+    def api_campaign_gauntlet_match_manual(campaign_id):
         campaign = get_campaign(campaign_id)
         if not campaign:
             return jsonify({'error': 'Campaign not found'}), 404
@@ -1577,13 +1741,16 @@ def register_routes(app):
             return jsonify({'error': 'match_id and winner_id are required'}), 400
 
         try:
-            res = resolve_master_match_interactive(campaign_id, match_id, winner_id=int(winner_id), maps=maps)
+            res = _exec_match_with_mvp(
+                campaign_id, 'gauntlet', match_id, data,
+                lambda: resolve_gauntlet_match_interactive(campaign_id, match_id, winner_id=int(winner_id), maps=maps),
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
 
-    @app.route('/api/campaign/<int:campaign_id>/master/sim-round', methods=['POST'])
-    def api_campaign_master_sim_round(campaign_id):
+    @app.route('/api/campaign/<int:campaign_id>/gauntlet/sim-round', methods=['POST'])
+    def api_campaign_gauntlet_sim_round(campaign_id):
         campaign = get_campaign(campaign_id)
         if not campaign:
             return jsonify({'error': 'Campaign not found'}), 404
@@ -1591,13 +1758,14 @@ def register_routes(app):
         data = request.get_json(silent=True) or {}
         try:
             auto_confirm = data.get('auto_confirm', True)
-            res = sim_master_round_interactive(campaign_id, auto_confirm=auto_confirm)
+            res = sim_gauntlet_round_interactive(campaign_id, auto_confirm=auto_confirm)
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
 
-    @app.route('/api/campaign/<int:campaign_id>/master/sim-all', methods=['POST'])
-    def api_campaign_master_sim_all(campaign_id):
+    @app.route('/api/campaign/<int:campaign_id>/gauntlet/sim', methods=['POST'])
+    @app.route('/api/campaign/<int:campaign_id>/gauntlet/sim-all', methods=['POST'])
+    def api_campaign_gauntlet_sim_all(campaign_id):
         campaign = get_campaign(campaign_id)
         if not campaign:
             return jsonify({'error': 'Campaign not found'}), 404
@@ -1605,10 +1773,8 @@ def register_routes(app):
         data = request.get_json(silent=True) or {}
         try:
             auto_confirm = data.get('auto_confirm', True)
-            res = sim_master_tournament_interactive(campaign_id, auto_confirm=auto_confirm)
+            res = sim_gauntlet_tournament_interactive(campaign_id, auto_confirm=auto_confirm)
             return jsonify({'success': True, 'result': res})
-        except Exception as e:
-            return jsonify({'error': str(e)}), 400
         except Exception as e:
             return jsonify({'error': str(e)}), 400
 
@@ -1621,8 +1787,16 @@ def register_routes(app):
         req_year = request.args.get('year', type=int) or campaign.current_year
         stage = get_stage_record(campaign_id, 'ewc', year=req_year)
         ewc_data = get_ewc_data(campaign_id, year=req_year)
+        global_elo_all = get_global_elo_leaderboard(campaign_id)
+        elo_leaderboards = {
+            'all': global_elo_all,
+            **{
+                r: [x for x in global_elo_all if x.get('region_slug') == r]
+                for r in ['pacific', 'americas', 'emea', 'china']
+            },
+        }
         cp_leaderboards = {
-            r: get_championship_leaderboard(campaign_id, region_slug=r)
+            r: elo_leaderboards[r]
             for r in ['pacific', 'americas', 'emea', 'china']
         }
         season_hosts = get_season_hosts(campaign.id, req_year)
@@ -1650,7 +1824,11 @@ def register_routes(app):
             return jsonify({'error': 'match_id is required'}), 400
 
         try:
-            res = resolve_ewc_match_interactive(campaign_id, match_id, winner_id=None)
+            res = _exec_match_with_mvp(
+                campaign_id, 'ewc', match_id, data,
+                lambda: resolve_ewc_match_interactive(campaign_id, match_id, winner_id=None),
+                reroll=True,
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
@@ -1670,7 +1848,10 @@ def register_routes(app):
             return jsonify({'error': 'match_id and winner_id are required'}), 400
 
         try:
-            res = resolve_ewc_match_interactive(campaign_id, match_id, winner_id=int(winner_id), maps=maps)
+            res = _exec_match_with_mvp(
+                campaign_id, 'ewc', match_id, data,
+                lambda: resolve_ewc_match_interactive(campaign_id, match_id, winner_id=int(winner_id), maps=maps),
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
@@ -1745,7 +1926,11 @@ def register_routes(app):
             return jsonify({'error': 'region and match_id are required'}), 400
 
         try:
-            res = resolve_oq_stage2_match(campaign_id, region_slug, match_id, winner_id=None)
+            res = _exec_match_with_mvp(
+                campaign_id, 'oq_stage2', match_id, data,
+                lambda: resolve_oq_stage2_match(campaign_id, region_slug, match_id, winner_id=None),
+                reroll=True,
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
@@ -1766,7 +1951,10 @@ def register_routes(app):
             return jsonify({'error': 'region, match_id and winner_id are required'}), 400
 
         try:
-            res = resolve_oq_stage2_match(campaign_id, region_slug, match_id, winner_id=int(winner_id), maps=maps)
+            res = _exec_match_with_mvp(
+                campaign_id, 'oq_stage2', match_id, data,
+                lambda: resolve_oq_stage2_match(campaign_id, region_slug, match_id, winner_id=int(winner_id), maps=maps),
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
@@ -1840,8 +2028,16 @@ def register_routes(app):
         req_year = request.args.get('year', type=int) or campaign.current_year
         stage = get_stage_record(campaign_id, 'stage2', year=req_year)
         stage2_data = get_stage2_data(campaign_id, year=req_year)
+        global_elo_all = get_global_elo_leaderboard(campaign_id)
+        elo_leaderboards = {
+            'all': global_elo_all,
+            **{
+                r: [x for x in global_elo_all if x.get('region_slug') == r]
+                for r in ['pacific', 'americas', 'emea', 'china']
+            },
+        }
         cp_leaderboards = {
-            r: get_championship_leaderboard(campaign_id, region_slug=r)
+            r: elo_leaderboards[r]
             for r in ['pacific', 'americas', 'emea', 'china']
         }
         season_hosts = get_season_hosts(campaign.id, req_year)
@@ -1871,7 +2067,11 @@ def register_routes(app):
             return jsonify({'error': 'region and match_id are required'}), 400
 
         try:
-            res = resolve_stage2_match_interactive(campaign_id, region_slug, match_id, winner_id=None)
+            res = _exec_match_with_mvp(
+                campaign_id, 'stage2', match_id, data,
+                lambda: resolve_stage2_match_interactive(campaign_id, region_slug, match_id, winner_id=None),
+                reroll=True,
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
@@ -1892,8 +2092,11 @@ def register_routes(app):
             return jsonify({'error': 'region, match_id and winner_id are required'}), 400
 
         try:
-            res = resolve_stage2_match_interactive(
-                campaign_id, region_slug, match_id, winner_id=int(winner_id), maps=maps
+            res = _exec_match_with_mvp(
+                campaign_id, 'stage2', match_id, data,
+                lambda: resolve_stage2_match_interactive(
+                    campaign_id, region_slug, match_id, winner_id=int(winner_id), maps=maps
+                ),
             )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
@@ -1984,7 +2187,11 @@ def register_routes(app):
             return jsonify({'error': 'match_id is required'}), 400
 
         try:
-            res = resolve_champion_match_interactive(campaign_id, match_id, winner_id=None)
+            res = _exec_match_with_mvp(
+                campaign_id, 'champion', match_id, data,
+                lambda: resolve_champion_match_interactive(campaign_id, match_id, winner_id=None),
+                reroll=True,
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
@@ -2004,7 +2211,10 @@ def register_routes(app):
             return jsonify({'error': 'match_id and winner_id are required'}), 400
 
         try:
-            res = resolve_champion_match_interactive(campaign_id, match_id, winner_id=int(winner_id), maps=maps)
+            res = _exec_match_with_mvp(
+                campaign_id, 'champion', match_id, data,
+                lambda: resolve_champion_match_interactive(campaign_id, match_id, winner_id=int(winner_id), maps=maps),
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400
@@ -2119,6 +2329,48 @@ def register_routes(app):
         except Exception as e:
             return jsonify({'error': str(e)}), 400
 
+    @app.route('/api/campaign/<int:campaign_id>/match/mvp-context', methods=['GET'])
+    def api_campaign_match_mvp_context(campaign_id):
+        team_a_id = request.args.get('team_a_id', type=int)
+        team_b_id = request.args.get('team_b_id', type=int)
+        if not team_a_id or not team_b_id:
+            return jsonify({'error': 'team_a_id and team_b_id are required'}), 400
+        try:
+            res = get_match_mvp_context(
+                campaign_id=campaign_id,
+                team_a_id=team_a_id,
+                team_b_id=team_b_id,
+                stage_key=request.args.get('stage_key', type=str),
+                year=request.args.get('year', type=int),
+                region_slug=request.args.get('region_slug', type=str),
+                match_key=request.args.get('match_key', type=str),
+            )
+            return jsonify(res)
+        except Exception as e:
+            return jsonify({'error': str(e)}), 400
+
+    @app.route('/api/campaign/<int:campaign_id>/match/mvp', methods=['POST'])
+    def api_campaign_update_match_mvp(campaign_id):
+        data = request.get_json(silent=True) or {}
+        stage_key = data.get('stage_key')
+        match_key = data.get('match_key')
+        if not stage_key or not match_key:
+            return jsonify({'error': 'stage_key and match_key are required'}), 400
+        try:
+            res = update_match_mvp_manual(
+                campaign_id=campaign_id,
+                stage_key=stage_key,
+                match_key=match_key,
+                region_slug=data.get('region_slug'),
+                year=data.get('year'),
+                mvp_player_id=data.get('mvp_player_id'),
+                svp_player_id=data.get('svp_player_id'),
+                reroll=(data.get('action') == 'reroll'),
+            )
+            return jsonify(res)
+        except Exception as e:
+            return jsonify({'error': str(e)}), 400
+
     @app.route('/api/campaign/<int:campaign_id>/hall-of-fame-data')
     def api_campaign_hall_of_fame_data(campaign_id):
         campaign = get_campaign(campaign_id)
@@ -2129,6 +2381,22 @@ def register_routes(app):
         summary_data = get_season_summary_data(campaign_id, year=year)
         return jsonify({'success': True, 'data': summary_data})
 
+    @app.route('/api/campaign/<int:campaign_id>/global-elo')
+    def api_campaign_global_elo(campaign_id):
+        campaign = get_campaign(campaign_id)
+        if not campaign:
+            return jsonify({'error': 'Campaign not found'}), 404
+        region = request.args.get('region')
+        year = request.args.get('year', type=int)
+        standings = get_global_elo_leaderboard(campaign_id, region_slug=region, year=year)
+        return jsonify({
+            'success': True,
+            'year': year or campaign.current_year,
+            'region': region or 'all',
+            'rankings': standings,
+            'standings': standings,
+        })
+
     @app.route('/api/campaign/<int:campaign_id>/power-rankings')
     def api_campaign_power_rankings(campaign_id):
         campaign = get_campaign(campaign_id)
@@ -2136,7 +2404,8 @@ def register_routes(app):
             return jsonify({'error': 'Campaign not found'}), 404
 
         region = request.args.get('region')
-        rankings = get_global_power_rankings(campaign_id, region_slug=region)
+        year = request.args.get('year', type=int)
+        rankings = get_global_power_rankings(campaign_id, region_slug=region, year=year)
         return jsonify({'success': True, 'rankings': rankings})
 
     @app.route('/api/campaign/<int:campaign_id>/gpr/recalculate', methods=['POST'])
@@ -2262,7 +2531,7 @@ def register_routes(app):
         try:
             if region_slug:
                 res = confirm_stage_region(campaign_id, stage_key, region_slug)
-            elif stage_key in ['major', 'master', 'ewc', 'champion']:
+            elif stage_key in ['major', 'master', 'gauntlet', 'ewc', 'champion']:
                 res = confirm_stage_tournament(campaign_id, stage_key)
             else:
                 res = confirm_stage_all(campaign_id, stage_key)

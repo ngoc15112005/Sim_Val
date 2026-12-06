@@ -48,8 +48,42 @@ def _clean_database_url(url: str | None) -> str:
 
 
 class Config:
-    CURRENT_CAMPAIGN_SCHEMA_VERSION = 2
-    CURRENT_SAVE_FORMAT_VERSION = '2.0'
+    CURRENT_CAMPAIGN_SCHEMA_VERSION = 4
+    CURRENT_SAVE_FORMAT_VERSION = '4.0'
+    ENABLE_CHAMPIONSHIP_POINTS = False
+    ENABLE_GLOBAL_ELO = True
+    ENABLE_GPR_ELO = True
+    ENABLE_SINGLE_TOUR_RATINGS = False
+
+    GLOBAL_ELO_CONFIG = {
+        'base_elo': 1500.0,
+        'k_factors': {
+            'open_qualifier': 8.0,
+            'oq_stage1': 8.0,
+            'oq_stage2': 8.0,
+            'ewc_qualifier': 10.0,
+            'kickoff': 16.0,
+            'stage1': 16.0,
+            'stage1_playoffs': 16.0,
+            'stage2': 16.0,
+            'stage2_playoffs': 16.0,
+            'master': 24.0,
+            'major': 24.0,
+            'gauntlet': 24.0,
+            'ewc': 28.0,
+            'champion': 32.0,
+        },
+        'placement_bonus_rates': {
+            'kickoff': {1: 0.20, 2: 0.12, 3: 0.06, 4: 0.06, 5: 0.03, 6: 0.03, 7: 0.03, 8: 0.03},
+            'stage1': {1: 0.20, 2: 0.12, 3: 0.06, 4: 0.06, 5: 0.03, 6: 0.03, 7: 0.03, 8: 0.03},
+            'stage2': {1: 0.20, 2: 0.12, 3: 0.06, 4: 0.06, 5: 0.03, 6: 0.03, 7: 0.03, 8: 0.03},
+            'master': {1: 0.25, 2: 0.15, 3: 0.10, 4: 0.10, 5: 0.05, 6: 0.05, 7: 0.05, 8: 0.05},
+            'major': {1: 0.25, 2: 0.15, 3: 0.10, 4: 0.10, 5: 0.05, 6: 0.05, 7: 0.05, 8: 0.05},
+            'gauntlet': {1: 0.25, 2: 0.15, 3: 0.10, 4: 0.10, 5: 0.05, 6: 0.05, 7: 0.05, 8: 0.05},
+            'ewc': {1: 0.25, 2: 0.15, 3: 0.10, 4: 0.10, 5: 0.05, 6: 0.05, 7: 0.05, 8: 0.05},
+            'champion': {1: 0.25, 2: 0.15, 3: 0.10, 4: 0.10, 5: 0.05, 6: 0.05, 7: 0.05, 8: 0.05},
+        },
+    }
     SECRET_KEY = os.environ.get('SECRET_KEY', 'val-sim-dev-key')
     SQLALCHEMY_DATABASE_URI = _clean_database_url(
         os.environ.get('TURSO_DATABASE_URL') or os.environ.get('DATABASE_URL')
@@ -67,17 +101,27 @@ class Config:
         }
 
     TOURNAMENT_TYPES = {
-        'major': {
-            'name': 'Major',
-            'team_count': 8,
+        'master': {
+            'name': 'VCT Masters',
+            'team_count': 12,
             'swiss_teams': 8,
             'swiss_win_target': 2,
             'swiss_loss_target': 2,
             'advance_count': 4,
+            'direct_qualifiers': 4,
+        },
+        'gauntlet': {
+            'name': 'VCT Gauntlet',
+            'team_count': 16,
+            'swiss_stages': 3,
+            'swiss_stage_teams': 8,
+            'swiss_win_target': 3,
+            'swiss_loss_target': 3,
+            'advance_count': 4,
             'direct_qualifiers': 0,
         },
-        'master': {
-            'name': 'Master',
+        'major': {
+            'name': 'VCT Masters (Legacy)',
             'team_count': 12,
             'swiss_teams': 8,
             'swiss_win_target': 2,
@@ -86,27 +130,33 @@ class Config:
             'direct_qualifiers': 4,
         },
         'champion': {
-            'name': 'Champion',
-            'team_count': 16,
-            'group_stage': True,
+            'name': 'VALORANT Champions',
+            'team_count': 32,
+            'swiss_stages': 3,
+            'swiss_stage_teams': 16,
+            'swiss_win_target': 3,
+            'swiss_loss_target': 3,
             'advance_count': 8,
-            'direct_qualifiers': 0,
+            'direct_qualifiers': 16,
+            'playoff_type': 'single_elim',
         },
         'ewc': {
-            'name': 'EWC',
-            'team_count': 16,
-            'group_stage': True,
+            'name': 'Esports World Cup (EWC)',
+            'team_count': 24,
+            'swiss_stages': 2,
+            'swiss_stage_teams': 16,
+            'swiss_win_target': 3,
+            'swiss_loss_target': 3,
             'advance_count': 8,
-            'direct_qualifiers': 0,
+            'direct_qualifiers': 8,
             'playoff_type': 'single_elim',
         },
     }
 
     REGION_SLOTS = {
-        'major': {'pacific': 2, 'americas': 2, 'emea': 2, 'china': 2},
         'master': {'pacific': 3, 'americas': 3, 'emea': 3, 'china': 3},
-        'champion': {'pacific': 4, 'americas': 4, 'emea': 4, 'china': 4},
-        'ewc': {'pacific': 4, 'americas': 4, 'emea': 4, 'china': 4},
+        'gauntlet': {'pacific': 4, 'americas': 4, 'emea': 4, 'china': 4},
+        'major': {'pacific': 3, 'americas': 3, 'emea': 3, 'china': 3},
     }
 
     PARTNER_TEAMS_BY_REGION = {
@@ -118,25 +168,25 @@ class Config:
 
     CIRCUIT_STAGES = [
         {'key': 'open_qualifier', 'name': 'Open Qualifier', 'type': 'regional', 'desc': '16 Non-partners → 4 Kickoff qualifiers per region'},
-        {'key': 'kickoff', 'name': 'Regional Kickoff', 'type': 'regional', 'desc': '8 Partners + 4 Qualifiers → Top 2 to Major, Top 8 safe for Stage 1'},
-        {'key': 'major', 'name': 'VCT Major', 'type': 'international', 'desc': '8 World elite teams (Top 2 per region)'},
+        {'key': 'kickoff', 'name': 'Regional Kickoff', 'type': 'regional', 'desc': '8 Partners + 4 Qualifiers → Triple Elimination (Top 3 to VCT Masters, Top 8 safe for Stage 1)'},
+        {'key': 'master', 'name': 'VCT Masters', 'type': 'international', 'desc': '12 International teams (Top 3 per region) • K=24 Global Elo'},
         {'key': 'oq_stage1', 'name': 'Open Qualifier Stage 1', 'type': 'regional', 'desc': '4 Kickoff bottom teams + 12 Challenger teams → 4 Stage 1 qualifiers'},
-        {'key': 'stage1', 'name': 'Regional Stage 1', 'type': 'regional', 'desc': '12 teams (8 Retained + 4 Qualifiers) → Top 3 to Masters, Top 2 to EWC'},
-        {'key': 'ewc_qualifier', 'name': 'EWC Regional Qualifier', 'type': 'regional', 'desc': 'Phase 1 (16 teams) + Phase 2 (8 teams) → 2 EWC berths'},
-        {'key': 'master', 'name': 'VCT Masters', 'type': 'international', 'desc': '12 International teams (Top 3 per region)'},
-        {'key': 'ewc', 'name': 'Esports World Cup (EWC)', 'type': 'international', 'desc': '16 World teams (GSL Groups + Playoffs)'},
+        {'key': 'stage1', 'name': 'Regional Stage 1', 'type': 'regional', 'desc': '12 teams (8 Retained + 4 Qualifiers) → Top 4 to VCT Gauntlet, Top 2 to EWC Main'},
+        {'key': 'ewc_qualifier', 'name': 'EWC Regional Qualifier', 'type': 'regional', 'desc': 'Phase 1 (16 teams) + Phase 2 (8 teams) → 2 EWC Regional Qualifier berths'},
+        {'key': 'gauntlet', 'name': 'VCT Gauntlet', 'type': 'international', 'desc': '16 International teams → 3 Swiss Stages + 4 DE (Chốt BXH Global Elo dự EWC)'},
+        {'key': 'ewc', 'name': 'Esports World Cup (EWC)', 'type': 'international', 'desc': '24 World teams (8 Direct + 8 Qualifier + 8 Global Elo) • K=28 Global Elo'},
         {'key': 'oq_stage2', 'name': 'Open Qualifier Stage 2', 'type': 'regional', 'desc': '4 Stage 1 bottom teams + 12 Challenger teams → 4 Stage 2 qualifiers'},
-        {'key': 'stage2', 'name': 'Regional Stage 2', 'type': 'regional', 'desc': '12 teams → Final Championship Points battle'},
-        {'key': 'champion', 'name': 'VALORANT Champions', 'type': 'international', 'desc': '16 Best teams worldwide (World Championship)'},
-        {'key': 'season_summary', 'name': 'Year-End Hall of Fame', 'type': 'summary', 'desc': 'Annual Recap, Title Winners & MVP'},
+        {'key': 'stage2', 'name': 'Regional Stage 2', 'type': 'regional', 'desc': '12 teams → Final Stage 2 & Global Elo Snapshot for Champions (32)'},
+        {'key': 'champion', 'name': 'VALORANT Champions', 'type': 'international', 'desc': '32 World teams (20 Regional + 12 Global Elo) • K=32 Global Elo'},
+        {'key': 'season_summary', 'name': 'Year-End Hall of Fame', 'type': 'summary', 'desc': 'Annual Recap, Global Elo Snapshot & Hall of Fame'},
     ]
 
     CHAMPIONSHIP_POINTS_RULES = {
-        'kickoff': {1: 3, 2: 2, 3: 1, 4: 1},
-        'major': {1: 5, 2: 3, 3: 2, 4: 1},                    # Masters Bangkok (Major)
+        'kickoff': {1: 4, 2: 3, 3: 2, 4: 1},
+        'major': {1: 7, 2: 5, 3: 4, 4: 3, 5: 2, 6: 2},          # VCT Masters 1 (12 teams)
         'stage1_regular_win': 1,                              # 1 CP per regular season win
         'stage1_playoffs': {1: 5, 2: 3, 3: 2, 4: 1},
-        'master': {1: 7, 2: 5, 3: 4, 4: 3, 5: 2, 6: 2},         # Masters Toronto (Master)
+        'master': {1: 7, 2: 5, 3: 4, 4: 3, 5: 2, 6: 2},         # VCT Masters 2 (12 teams)
         'stage2_regular_win': 1,                              # 1 CP per regular season win
         'stage2_playoffs': {1: 7, 2: 5, 3: 4, 4: 3},
         'champions_slots_per_region': {
@@ -148,9 +198,9 @@ class Config:
         },
         'tiebreaker_priority': [
             'stage2_rank',
-            'master_rank',       # Masters Toronto
+            'master_rank',       # VCT Masters 2
             'stage1_rank',
-            'major_rank',        # Masters Bangkok
+            'major_rank',        # VCT Masters 1
             'kickoff_rank',
             'season_regular_wins',
             'map_diff',
@@ -163,21 +213,31 @@ class Config:
 
     PRIZE_POOLS_BY_STAGE = {
         'champion': {
-            'total': 2_250_000,
+            'total': 3_000_000,
             'ranks': {
-                1: 1_000_000, 2: 400_000, 3: 250_000, 4: 130_000,
-                5: 85_000, 6: 85_000, 7: 50_000, 8: 50_000,
-                9: 30_000, 10: 30_000, 11: 30_000, 12: 30_000,
-                13: 20_000, 14: 20_000, 15: 20_000, 16: 20_000,
+                1: 1_000_000, 2: 450_000, 3: 240_000, 4: 240_000,
+                5: 100_000, 6: 100_000, 7: 100_000, 8: 100_000,
+                **{r: 45_000 for r in range(9, 17)},
+                **{r: 25_000 for r in range(17, 25)},
+                **{r: 13_750 for r in range(25, 33)},
             },
         },
         'ewc': {
-            'total': 3_500_000,
+            'total': 4_000_000,
             'ranks': {
-                1: 1_500_000, 2: 650_000, 3: 350_000, 4: 200_000,
-                5: 100_000, 6: 100_000, 7: 100_000, 8: 100_000,
-                9: 60_000, 10: 60_000, 11: 60_000, 12: 60_000,
-                13: 40_000, 14: 40_000, 15: 40_000, 16: 40_000,
+                1: 1_500_000, 2: 650_000, 3: 325_000, 4: 325_000,
+                5: 130_000, 6: 130_000, 7: 130_000, 8: 130_000,
+                **{r: 55_000 for r in range(9, 17)},
+                **{r: 30_000 for r in range(17, 25)},
+            },
+        },
+        'gauntlet': {
+            'total': 1_200_000,
+            'ranks': {
+                1: 400_000, 2: 220_000, 3: 140_000, 4: 90_000,
+                5: 55_000, 6: 55_000, 7: 45_000, 8: 45_000,
+                9: 25_000, 10: 25_000, 11: 20_000, 12: 20_000,
+                13: 15_000, 14: 15_000, 15: 15_000, 16: 15_000,
             },
         },
         'master': {
@@ -189,10 +249,11 @@ class Config:
             },
         },
         'major': {
-            'total': 750_000,
+            'total': 1_000_000,
             'ranks': {
-                1: 300_000, 2: 160_000, 3: 100_000, 4: 70_000,
-                5: 35_000, 6: 35_000, 7: 25_000, 8: 25_000,
+                1: 350_000, 2: 200_000, 3: 125_000, 4: 75_000,
+                5: 50_000, 6: 50_000, 7: 35_000, 8: 35_000,
+                9: 25_000, 10: 25_000, 11: 15_000, 12: 15_000,
             },
         },
         'stage1': {

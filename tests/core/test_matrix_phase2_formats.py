@@ -149,39 +149,40 @@ class TestMatrixPhase2Formats(unittest.TestCase):
         self.assertEqual(len(state['ewc_qualifiers']), 2, "EWC Regional Qualifier phải lấy đúng 2 đội đi Riyadh")
 
     def test_tc_e03_ewc_riyadh_gsl_groups(self):
-        """TC-E03: EWC Riyadh has 4 GSL groups advancing 2 teams each (8 total)."""
-        clubs = Club.query.limit(16).all()
+        """TC-E03: EWC initializes 24 unique teams with Swiss Qualifier (16) and waiting Main Swiss (8 direct)."""
+        clubs = Club.query.limit(24).all()
         teams = [{'id': c.id, 'name': c.name, 'short_code': c.short_code, 'region_slug': c.region.slug, 'story_rating': c.current_rating, 'form_modifier': 0, 'effective_rating': c.current_rating, 'logo_url': c.logo_url} for c in clubs]
 
         ewc_data = init_ewc_state(teams)
-        self.assertIn('groups', ewc_data)
-        self.assertEqual(len(ewc_data['groups']), 4)
-        for g_label, g_data in ewc_data['groups'].items():
-            self.assertEqual(len(g_data['teams']), 4, f"Bảng {g_label} phải có đúng 4 đội")
+        self.assertIn('swiss_stages', ewc_data)
+        self.assertEqual(ewc_data['status'], 'swiss_qualifier')
+        self.assertEqual(len(ewc_data['direct_main_swiss']), 8)
+        self.assertEqual(len(ewc_data['swiss_stages']['swiss_qualifier']['teams']), 16)
 
     def test_tc_e04_ewc_riyadh_playoffs_single_champion(self):
-        """TC-E04: EWC Riyadh playoffs crown exactly 1 champion."""
-        clubs = Club.query.limit(16).all()
+        """TC-E04: EWC 24-team Swiss + SE playoffs crown exactly 1 champion."""
+        clubs = Club.query.limit(24).all()
         teams = [{'id': c.id, 'name': c.name, 'short_code': c.short_code, 'region_slug': c.region.slug, 'story_rating': c.current_rating, 'form_modifier': 0, 'effective_rating': c.current_rating, 'logo_url': c.logo_url} for c in clubs]
 
         res = simulate_ewc_tournament(teams)
         self.assertEqual(res['status'], 'completed')
         self.assertIsNotNone(res.get('champion'))
         self.assertIn('id', res['champion'])
+        self.assertEqual(len(res['final_standings']), 24)
 
     # ─────────────────────────────────────────────────────────────────────────
     # CATEGORY F: Format: Kickoff Tournament Engine
     # ─────────────────────────────────────────────────────────────────────────
 
-    def test_tc_f01_kickoff_twelve_teams_and_twenty_two_matches(self):
-        """TC-F01: Kickoff initializes 12 teams into 22-match double elimination bracket."""
+    def test_tc_f01_kickoff_twelve_teams_and_thirty_matches(self):
+        """TC-F01: Kickoff initializes 12 teams into 30-match Triple Elimination bracket."""
         clubs = Club.query.join(Region).filter(Region.slug == 'emea').limit(12).all()
         participants = [{'id': c.id, 'name': c.name, 'short_code': c.short_code, 'story_rating': c.current_rating, 'form_modifier': 0, 'effective_rating': c.current_rating, 'seed': idx + 1, 'is_partner': idx < 8, 'logo_url': c.logo_url} for idx, c in enumerate(clubs)]
 
         state = init_kickoff_region_state('emea', participants)
         self.assertEqual(len(state['participants']), 12)
         self.assertEqual(len(state['seeds']), 12)
-        self.assertEqual(len(state['matches']), 22, "Kickoff phải có đúng 22 trận đấu")
+        self.assertEqual(len(state['matches']), 30, "Kickoff phải có đúng 30 trận đấu")
 
     def test_tc_f02_kickoff_simulation_and_completion(self):
         """TC-F02: Kickoff simulation progresses until state is completed."""
@@ -192,15 +193,15 @@ class TestMatrixPhase2Formats(unittest.TestCase):
         sim_kickoff_remaining(state)
 
         self.assertEqual(state['status'], 'completed')
-        self.assertEqual(len(state['major_qualifiers']), 2)
+        self.assertEqual(len(state['major_qualifiers']), 3)
 
-    def test_tc_f03_kickoff_top_two_qualify_to_bangkok(self):
-        """TC-F03: Kickoff yields exactly 2 qualifiers to Major Bangkok."""
+    def test_tc_f03_kickoff_top_three_qualify_to_masters1(self):
+        """TC-F03: Kickoff yields exactly 3 qualifiers to VCT Masters 1."""
         clubs = Club.query.join(Region).filter(Region.slug == 'pacific').limit(12).all()
         participants = [{'id': c.id, 'name': c.name, 'short_code': c.short_code, 'story_rating': c.current_rating, 'form_modifier': 0, 'effective_rating': c.current_rating, 'seed': idx + 1, 'is_partner': idx < 8, 'logo_url': c.logo_url} for idx, c in enumerate(clubs)]
 
         res = simulate_kickoff_tournament('pacific', participants)
-        self.assertEqual(len(res['major_qualifiers']), 2, "Kickoff phải lấy đúng 2 đội đi Bangkok")
+        self.assertEqual(len(res['major_qualifiers']), 3, "Kickoff phải lấy đúng 3 đội đi VCT Masters 1")
 
     def test_tc_f04_kickoff_standings_unique_top_ranks(self):
         """TC-F04: Kickoff final rankings 1 to 4 are unique and non-overlapping."""

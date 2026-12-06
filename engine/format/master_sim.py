@@ -204,15 +204,19 @@ def _get_playoff_label(round_name: str) -> str:
         'lower_quarterfinal_2': 'Tứ kết Nhánh thua 2',
         'lower_semifinal': 'Bán kết Nhánh thua',
         'lower_final': 'Chung kết Nhánh thua (BO5)',
-        'grand_final': 'Tổng Chung kết Masters Toronto (BO5)',
+        'grand_final': 'Tổng Chung kết VCT Masters (BO5)',
     }
     return labels.get(round_name, round_name.replace('_', ' ').title())
 
 
-def init_master_state(teams: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Initialize interactive state for VCT Masters (Masters Toronto) 12 teams."""
+def init_master_state(
+    teams: List[Dict[str, Any]],
+    tournament_name: str = 'VCT Masters',
+    tournament_label: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Initialize interactive state for 12-team VCT Masters (4 Direct Playoffs + 8 Swiss)."""
     if len(teams) != 12:
-        raise ValueError(f"Masters Toronto requires exactly 12 teams, received {len(teams)}")
+        raise ValueError(f"VCT Masters requires exactly 12 teams, received {len(teams)}")
 
     normalized_teams = []
     for t in teams:
@@ -263,7 +267,8 @@ def init_master_state(teams: List[Dict[str, Any]]) -> Dict[str, Any]:
     standings = get_swiss_standings(pool_swiss, [])
 
     return {
-        'tournament_name': 'VCT Masters (Masters Toronto)',
+        'tournament_name': tournament_name,
+        'tournament_label': tournament_label or tournament_name,
         'status': 'in_progress',          # 'in_progress' or 'completed'
         'current_stage': 'swiss',          # 'swiss' or 'playoffs'
         'current_swiss_round': 1,         # 1..3
@@ -481,26 +486,49 @@ def advance_master_state(master_data: Dict[str, Any]) -> bool:
             master_data['champion'] = champ
             master_data['runner_up'] = runner
 
+            t_label = master_data.get('tournament_label') or master_data.get('tournament_name') or 'VCT Masters'
+            wl_stats: Dict[int, List[int]] = {}
+            for _m in master_data.get('swiss_matches', []) + master_data.get('playoff_matches', []):
+                if _m.get('status') != 'completed':
+                    continue
+                _w = _m.get('winner_id')
+                _l = _m.get('loser_id')
+                if _w is not None:
+                    wl_stats.setdefault(_w, [0, 0])[0] += 1
+                if _l is not None:
+                    wl_stats.setdefault(_l, [0, 0])[1] += 1
+
+            def _mk_standing(rank: int, team_obj: Optional[Dict[str, Any]], desc: str, elim: str) -> Dict[str, Any]:
+                cid = team_obj.get('id') if team_obj else None
+                w, l = wl_stats.get(cid, (0, 0))
+                pts = get_stage_points('master', rank=rank)
+                return {
+                    'rank': rank,
+                    'team': team_obj,
+                    'club_id': cid,
+                    'cp': pts,
+                    'championship_points': pts,
+                    'matches_won': w,
+                    'matches_lost': l,
+                    'elimination_stage': elim,
+                    'desc': desc,
+                }
+
             final_standings = [
-                {'rank': 1, 'team': champ, 'club_id': champ.get('id') if champ else None, 'cp': get_stage_points('master', rank=1), 'championship_points': get_stage_points('master', rank=1), 'desc': 'Quán quân VCT Masters Toronto (Cúp Vô Địch)'},
-                {'rank': 2, 'team': runner, 'club_id': runner.get('id') if runner else None, 'cp': get_stage_points('master', rank=2), 'championship_points': get_stage_points('master', rank=2), 'desc': 'Á quân VCT Masters Toronto'},
-                {'rank': 3, 'team': third, 'club_id': third.get('id') if third else None, 'cp': get_stage_points('master', rank=3), 'championship_points': get_stage_points('master', rank=3), 'desc': 'Hạng 3 VCT Masters Toronto'},
-                {'rank': 4, 'team': fourth, 'club_id': fourth.get('id') if fourth else None, 'cp': get_stage_points('master', rank=4), 'championship_points': get_stage_points('master', rank=4), 'desc': 'Hạng 4 VCT Masters Toronto'},
-                {'rank': 5, 'team': fifth_a, 'club_id': fifth_a.get('id') if fifth_a else None, 'cp': get_stage_points('master', rank=5), 'championship_points': get_stage_points('master', rank=5), 'desc': 'Hạng 5-6 VCT Masters Toronto'},
-                {'rank': 6, 'team': fifth_b, 'club_id': fifth_b.get('id') if fifth_b else None, 'cp': get_stage_points('master', rank=6), 'championship_points': get_stage_points('master', rank=6), 'desc': 'Hạng 5-6 VCT Masters Toronto'},
-                {'rank': 7, 'team': seventh_a, 'club_id': seventh_a.get('id') if seventh_a else None, 'cp': 0, 'championship_points': 0, 'desc': 'Hạng 7-8 VCT Masters Toronto'},
-                {'rank': 8, 'team': seventh_b, 'club_id': seventh_b.get('id') if seventh_b else None, 'cp': 0, 'championship_points': 0, 'desc': 'Hạng 7-8 VCT Masters Toronto'},
+                _mk_standing(1, champ, f'Quán quân {t_label} (Cúp Vô Địch)', 'Champion'),
+                _mk_standing(2, runner, f'Á quân {t_label}', 'Grand Final'),
+                _mk_standing(3, third, f'Hạng 3 {t_label}', 'Lower Final'),
+                _mk_standing(4, fourth, f'Hạng 4 {t_label}', 'Lower Semifinal'),
+                _mk_standing(5, fifth_a, f'Hạng 5-6 {t_label}', 'Lower Quarterfinal'),
+                _mk_standing(6, fifth_b, f'Hạng 5-6 {t_label}', 'Lower Quarterfinal'),
+                _mk_standing(7, seventh_a, f'Hạng 7-8 {t_label}', 'Lower Round 1'),
+                _mk_standing(8, seventh_b, f'Hạng 7-8 {t_label}', 'Lower Round 1'),
             ]
 
             for idx, el in enumerate(master_data.get('swiss_eliminated', [])):
-                final_standings.append({
-                    'rank': 9 + idx,
-                    'team': el,
-                    'club_id': el.get('id') if el else None,
-                    'cp': 0,
-                    'championship_points': 0,
-                    'desc': 'Bị loại ở Vòng Thụy Sĩ',
-                })
+                final_standings.append(
+                    _mk_standing(9 + idx, el, 'Bị loại ở Vòng Thụy Sĩ', 'Swiss Stage')
+                )
 
             master_data['matches_completed'] = True
             master_data['standings'] = final_standings

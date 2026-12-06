@@ -10,11 +10,11 @@ from services.campaign_service import (
     create_campaign,
     run_open_qualifier_stage,
     run_kickoff_stage,
-    run_major_stage,
+    run_master_stage,
     sim_oq_stage1_all,
     sim_stage1_all_interactive,
     sim_ewc_qualifier_all_interactive,
-    sim_master_tournament_interactive,
+    sim_gauntlet_tournament_interactive,
     sim_ewc_tournament_interactive,
     sim_oq_stage2_all,
     sim_stage2_all_interactive,
@@ -49,11 +49,11 @@ class TestCampaignSeasonSummaryIntegration(unittest.TestCase):
 
         run_open_qualifier_stage(cid)
         run_kickoff_stage(cid)
-        run_major_stage(cid)
+        run_master_stage(cid)
         sim_oq_stage1_all(cid)
         sim_stage1_all_interactive(cid)
         sim_ewc_qualifier_all_interactive(cid)
-        sim_master_tournament_interactive(cid)
+        sim_gauntlet_tournament_interactive(cid)
         sim_ewc_tournament_interactive(cid)
         sim_oq_stage2_all(cid)
         sim_stage2_all_interactive(cid)
@@ -70,9 +70,9 @@ class TestCampaignSeasonSummaryIntegration(unittest.TestCase):
         self.assertEqual(summary['year'], 2027)
         self.assertIn('titles', summary)
         self.assertIn('kickoff', summary['titles'])
-        self.assertIn('major', summary['titles'])
-        self.assertIn('stage1', summary['titles'])
         self.assertIn('master', summary['titles'])
+        self.assertIn('stage1', summary['titles'])
+        self.assertIn('gauntlet', summary['titles'])
         self.assertIn('ewc', summary['titles'])
         self.assertIn('stage2', summary['titles'])
         self.assertIn('champion', summary['titles'])
@@ -93,7 +93,7 @@ class TestCampaignSeasonSummaryIntegration(unittest.TestCase):
         # Record rating before rollover
         top_club_state = CampaignClubState.query.filter_by(campaign_id=cid).order_by(CampaignClubState.championship_points.desc()).first()
         self.assertIsNotNone(top_club_state)
-        self.assertGreater(top_club_state.championship_points, 0)
+        self.assertEqual(top_club_state.championship_points, 0)
         old_rating = top_club_state.story_rating
 
         # 5. Advance campaign to next year via API

@@ -1,6 +1,6 @@
 <!-- VCT Season Host Cities Reveal Poster Modal Component -->
-{% set p_major = major_host or (season_hosts.get('major') if season_hosts else None) %}
-{% set p_master = master_host or (season_hosts.get('master') if season_hosts else None) %}
+{% set p_major = master_host or (season_hosts.get('master') if season_hosts else None) %}
+{% set p_master = gauntlet_host or (season_hosts.get('gauntlet') if season_hosts else None) %}
 {% set p_ewc = ewc_host or (season_hosts.get('ewc') if season_hosts else None) %}
 {% set p_champ = champ_host or (season_hosts.get('champion') if season_hosts else None) %}
 
@@ -28,12 +28,12 @@
     <!-- 4 International Tournament Cards -->
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr)); gap: 16px; margin-bottom: 24px;">
 
-      <!-- 1. VCT MAJOR -->
+      <!-- 1. VCT MASTERS -->
       <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(59, 130, 246, 0.35); border-top: 4px solid #3b82f6; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 8px 24px rgba(0,0,0,0.4);">
         <div>
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
             <span style="font-size: 0.75em; font-weight: 800; padding: 3px 8px; border-radius: 4px; background: rgba(59, 130, 246, 0.2); color: #60a5fa; text-transform: uppercase; letter-spacing: 0.5px;">
-              🏆 VCT Major • Tháng 3
+              🏆 VCT Masters • 12 Đội
             </span>
             <span style="font-size: 0.75em; color: var(--dim); font-weight: bold; text-transform: uppercase;">
               {{ p_major.region_slug|upper if p_major and p_major.region_slug else 'PACIFIC' }}
@@ -62,16 +62,16 @@
         </div>
 
         <div style="font-size: 0.78em; padding: 6px 10px; border-radius: 6px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); color: #94a3b8; text-align: center;">
-          ⚡ 8 Đội Tuyển Tinh Hoa • +5 CP Quán Quân
+          ⚡ 12 Đội Tuyển Tinh Hoa • Swiss 8 &amp; DE 8
         </div>
       </div>
 
-      <!-- 2. VCT MASTERS -->
+      <!-- 2. VCT GAUNTLET -->
       <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(168, 85, 247, 0.35); border-top: 4px solid #a855f7; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 8px 24px rgba(0,0,0,0.4);">
         <div>
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
             <span style="font-size: 0.75em; font-weight: 800; padding: 3px 8px; border-radius: 4px; background: rgba(168, 85, 247, 0.2); color: #c084fc; text-transform: uppercase; letter-spacing: 0.5px;">
-              🌟 VCT Masters • Tháng 6
+              ⚔️ VCT Gauntlet • 16 Đội
             </span>
             <span style="font-size: 0.75em; color: var(--dim); font-weight: bold; text-transform: uppercase;">
               {{ p_master.region_slug|upper if p_master and p_master.region_slug else 'EMEA' }}
@@ -100,7 +100,7 @@
         </div>
 
         <div style="font-size: 0.78em; padding: 6px 10px; border-radius: 6px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); color: #94a3b8; text-align: center;">
-          🔥 12 Đội Tinh Nhuệ • +7 CP Quán Quân
+          ⚔️ 16 Đội Top 4 Khu Vực • 3 Tầng Swiss Bo3
         </div>
       </div>
 

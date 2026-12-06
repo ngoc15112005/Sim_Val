@@ -8,8 +8,8 @@ Phân bổ đều khắp 4 khu vực giải đấu quốc tế:
 - CHINA (10 thành phố)
 
 Cung cấp cơ chế bốc thăm thông minh cho 4 giải đấu quốc tế thường niên:
-1. VCT Major (8 đội từ Kickoff)
-2. VCT Masters (12 đội từ Stage 1)
+1. VCT Masters 1 (12 đội từ Kickoff)
+2. VCT Masters 2 (12 đội từ Stage 1)
 3. Esports World Cup - EWC (16 đội từ Stage 1 / EWC Qualifier)
 4. VALORANT Champions (16 đội cuối mùa)
 
@@ -864,10 +864,10 @@ def pick_season_hosts(
     """Lottery engine for 4 international tournaments of a competitive year.
     
     Tournaments:
-    - major: VCT Major (8 teams from Kickoff)
-    - master: VCT Masters (12 teams from Stage 1)
-    - ewc: Esports World Cup (16 teams)
-    - champion: VALORANT Champions (16 teams, Year-End Pinnacle)
+    - master: VCT Masters (12 teams from Kickoff)
+    - gauntlet: VCT Gauntlet (16 teams from Stage 1)
+    - ewc: Esports World Cup
+    - champion: VALORANT Champions
     
     Business Rules:
     1. Perfect regional distribution: Each of the 4 major regions (pacific, emea, americas, china)
@@ -890,7 +890,7 @@ def pick_season_hosts(
     rng = random.Random(effective_seed)
 
     regions = ["pacific", "emea", "americas", "china"]
-    tournaments = ["major", "master", "ewc", "champion"]
+    tournaments = ["master", "gauntlet", "ewc", "champion"]
 
     # Shuffle assignment of which region hosts which tournament
     rng.shuffle(regions)

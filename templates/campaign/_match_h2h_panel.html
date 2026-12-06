@@ -13,9 +13,105 @@
     flex-direction: column;
     gap: 10px;
     color: #e2e8f0;
-    overflow: hidden;
+    overflow-y: auto;
     box-sizing: border-box;
     text-align: left;
+  }
+  .mvp-box {
+    background: linear-gradient(135deg, rgba(251, 191, 36, 0.08) 0%, rgba(15, 23, 42, 0.9) 100%);
+    border: 1px solid rgba(251, 191, 36, 0.32);
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .mvp-box-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.78em;
+    font-weight: 800;
+    color: #fbbf24;
+    letter-spacing: 0.2px;
+  }
+  .mvp-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .mvp-col {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .mvp-col-lbl {
+    font-size: 0.72em;
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mvp-select {
+    width: 100%;
+    background: #0f172a;
+    color: #f8fafc;
+    border: 1px solid rgba(148, 163, 184, 0.32);
+    border-radius: 6px;
+    padding: 5px 6px;
+    font-size: 0.76em;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .mvp-actions-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .mvp-btn {
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 0.76em;
+    font-weight: 800;
+    cursor: pointer;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+  .mvp-btn-roll {
+    background: rgba(56, 189, 248, 0.14);
+    color: #7dd3fc;
+    border-color: rgba(56, 189, 248, 0.35);
+  }
+  .mvp-btn-save {
+    background: rgba(16, 185, 129, 0.18);
+    color: #6ee7b7;
+    border-color: rgba(16, 185, 129, 0.42);
+  }
+  .h2h-item-mvp {
+    margin-top: 5px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 0.72em;
+  }
+  .h2h-mvp-chip {
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(251, 191, 36, 0.12);
+    border: 1px solid rgba(251, 191, 36, 0.28);
+    color: #fde68a;
+    font-weight: 700;
+  }
+  .h2h-svp-chip {
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(167, 139, 250, 0.12);
+    border: 1px solid rgba(167, 139, 250, 0.28);
+    color: #ddd6fe;
+    font-weight: 700;
   }
   .h2h-panel-header {
     display: flex;
@@ -446,6 +542,7 @@
 </style>
 
 <div id="match-h2h-side-panel" aria-live="polite">
+  <div id="match-mvp-section" class="mvp-box" style="display:none;"></div>
   <div class="h2h-panel-header">
     <h4 class="h2h-title">⚔️ THÀNH TÍCH ĐỐI ĐẦU</h4>
     <span id="h2h-total-badge" class="h2h-count-badge">0 trận</span>
@@ -475,7 +572,7 @@
         </select>
         <select id="h2h-filter-scope" class="h2h-select" onchange="renderFullH2HList()">
           <option value="all">Tất cả giải đấu</option>
-          <option value="intl">🌐 Quốc tế (Major/Masters/EWC/Champ)</option>
+          <option value="intl">🌐 Quốc tế (Masters / EWC / Champ)</option>
           <option value="reg">🏠 Quốc nội (Qualifiers/Kickoff/Stage)</option>
         </select>
         <select id="h2h-filter-winner" class="h2h-select" onchange="renderFullH2HList()">
@@ -512,6 +609,7 @@
     'stage1-manual-modal',
     'stage2-manual-modal',
     'master-manual-modal',
+    'gauntlet-manual-modal',
     'champion-manual-modal',
     'major-manual-modal',
     'ewc-manual-modal',
@@ -524,6 +622,7 @@
     'openStage1ManualModal',
     'openStage2ManualModal',
     'openMasterManualModal',
+    'openGauntletManualModal',
     'openChampionManualModal',
     'openMajorManualModal',
     'openEWCManualModal',
@@ -533,6 +632,8 @@
   let activeAbortCtrl = null;
   let currentH2HQuery = null;
   let fullH2HDataCache = null;
+  let currentMvpMeta = null;
+  let pendingManualMvp = { team_a_mvp_id: '', team_b_mvp_id: '' };
 
   function esc(str) {
     if (str === null || str === undefined) return '';
@@ -778,6 +879,12 @@
             '<div class="h2h-item-score-box" style="padding:3px 12px;font-size:1.05em;">' + Number(m.score_a) + ' - ' + Number(m.score_b) + '</div>' +
             '<div class="h2h-item-side right ' + (bWin ? 'winner' : '') + '">' + esc(tb.name) + ' (' + esc(tb.short_code) + ')</div>' +
           '</div>' +
+          ((m.mvp_ign || m.svp_ign)
+            ? '<div class="h2h-item-mvp">' +
+                (m.mvp_ign ? '<span class="h2h-mvp-chip">🏆 MVP: ' + esc(m.mvp_ign) + '</span>' : '') +
+                (m.svp_ign ? '<span class="h2h-svp-chip">🛡️ MVP Bại: ' + esc(m.svp_ign) + '</span>' : '') +
+              '</div>'
+            : '') +
           mapsHtml +
         '</div>'
       );
@@ -893,6 +1000,12 @@
               '<div class="h2h-item-score-box">' + Number(m.score_a) + ' - ' + Number(m.score_b) + '</div>' +
               '<div class="h2h-item-side right ' + (bWin ? 'winner' : '') + '">' + esc(tb.short_code) + '</div>' +
             '</div>' +
+            ((m.mvp_ign || m.svp_ign)
+              ? '<div class="h2h-item-mvp">' +
+                  (m.mvp_ign ? '<span class="h2h-mvp-chip">🏆 MVP: ' + esc(m.mvp_ign) + '</span>' : '') +
+                  (m.svp_ign ? '<span class="h2h-svp-chip">🛡️ Bại: ' + esc(m.svp_ign) + '</span>' : '') +
+                '</div>'
+              : '') +
             (m.maps_summary ? '<div class="h2h-item-maps">Maps: ' + esc(m.maps_summary) + '</div>' : '') +
           '</div>';
       }
@@ -906,15 +1019,163 @@
     body.innerHTML = html;
   }
 
+  function buildStarterOptions(starters, selectedId, includeAuto) {
+    let opts = includeAuto ? '<option value="">🎲 Tự động chọn theo trận</option>' : '';
+    const list = Array.isArray(starters) ? starters : [];
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      const sel = selectedId && String(selectedId) === String(s.id) ? ' selected' : '';
+      const rLbl = s.is_flex ? 'Flex' : (s.primary_role || '');
+      opts += '<option value="' + Number(s.id) + '"' + sel + '>' +
+        esc(s.ign) + ' (+' + Number(s.bonus_rating || 0) + ' · ' + esc(rLbl) + ')</option>';
+    }
+    return opts;
+  }
+
+  function renderMatchMvpBox(ctxData, meta) {
+    const box = document.getElementById('match-mvp-section');
+    if (!box) return;
+    if (!ctxData || !ctxData.success) {
+      box.style.display = 'none';
+      return;
+    }
+    currentMvpMeta = { meta: meta, data: ctxData };
+    box.style.display = 'flex';
+
+    const status = ctxData.match_status || 'pending';
+    const isLocked = !!ctxData.is_locked;
+    const taSt = ctxData.team_a_starters || [];
+    const tbSt = ctxData.team_b_starters || [];
+
+    if (status === 'completed' && ctxData.winner_id) {
+      const winIsA = String(ctxData.winner_id) === String(meta.teamAId);
+      const winCode = winIsA ? (meta.teamACode || 'WIN') : (meta.teamBCode || 'WIN');
+      const loseCode = winIsA ? (meta.teamBCode || 'LOSE') : (meta.teamACode || 'LOSE');
+      const winSt = winIsA ? taSt : tbSt;
+      const loseSt = winIsA ? tbSt : taSt;
+      const disAttr = isLocked ? ' disabled' : '';
+      box.innerHTML =
+        '<div class="mvp-box-head">' +
+          '<span>🌟 MVP TRẬN ĐẤU (ĐÃ HOÀN TẤT)</span>' +
+          '<span id="mvp-save-status" style="font-size:0.86em;color:#6ee7b7;font-weight:700;">' + (isLocked ? '🔒 Đã khóa' : '') + '</span>' +
+        '</div>' +
+        '<div class="mvp-grid">' +
+          '<div class="mvp-col">' +
+            '<label class="mvp-col-lbl" style="color:#fde68a;">🏆 MVP Thắng (' + esc(winCode) + ')</label>' +
+            '<select id="mvp-sel-winner" class="mvp-select"' + disAttr + '>' +
+              buildStarterOptions(winSt, ctxData.mvp_player_id, false) +
+            '</select>' +
+          '</div>' +
+          '<div class="mvp-col">' +
+            '<label class="mvp-col-lbl" style="color:#ddd6fe;">🛡️ MVP Bại / SVP (' + esc(loseCode) + ')</label>' +
+            '<select id="mvp-sel-loser" class="mvp-select"' + disAttr + '>' +
+              buildStarterOptions(loseSt, ctxData.svp_player_id, false) +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+        (!isLocked
+          ? '<div class="mvp-actions-row">' +
+              '<button type="button" class="mvp-btn mvp-btn-roll" onclick="rerollMatchMvp()">🎲 Roll lại MVP</button>' +
+              '<button type="button" class="mvp-btn mvp-btn-save" onclick="saveMatchMvpManual()">💾 Lưu MVP / SVP</button>' +
+            '</div>'
+          : '');
+    } else {
+      box.innerHTML =
+        '<div class="mvp-box-head">' +
+          '<span>🌟 CHỌN MVP TRẬN (TRƯỚC KHI LƯU)</span>' +
+          '<span style="font-size:0.84em;color:#94a3b8;font-weight:600;">Thắng→MVP · Thua→SVP</span>' +
+        '</div>' +
+        '<div class="mvp-grid">' +
+          '<div class="mvp-col">' +
+            '<label class="mvp-col-lbl" style="color:#7dd3fc;">⭐ Ngôi sao ' + esc(meta.teamACode || 'Team A') + '</label>' +
+            '<select id="mvp-pre-a" class="mvp-select" onchange="window.__updatePendingMatchMvp()">' +
+              buildStarterOptions(taSt, pendingManualMvp.team_a_mvp_id, true) +
+            '</select>' +
+          '</div>' +
+          '<div class="mvp-col">' +
+            '<label class="mvp-col-lbl" style="color:#fda4af;">⭐ Ngôi sao ' + esc(meta.teamBCode || 'Team B') + '</label>' +
+            '<select id="mvp-pre-b" class="mvp-select" onchange="window.__updatePendingMatchMvp()">' +
+              buildStarterOptions(tbSt, pendingManualMvp.team_b_mvp_id, true) +
+            '</select>' +
+          '</div>' +
+        '</div>';
+    }
+  }
+
+  window.__updatePendingMatchMvp = function () {
+    const aEl = document.getElementById('mvp-pre-a');
+    const bEl = document.getElementById('mvp-pre-b');
+    pendingManualMvp.team_a_mvp_id = aEl ? aEl.value : '';
+    pendingManualMvp.team_b_mvp_id = bEl ? bEl.value : '';
+  };
+
+  async function submitMatchMvpAction(payload) {
+    if (!currentMvpMeta || !currentMvpMeta.meta) return;
+    const m = currentMvpMeta.meta;
+    const statusEl = document.getElementById('mvp-save-status');
+    if (statusEl) {
+      statusEl.style.color = '#7dd3fc';
+      statusEl.textContent = '⏳ Đang lưu...';
+    }
+    try {
+      const resp = await fetch('/api/campaign/' + m.campaignId + '/match/mvp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign({
+          stage_key: m.stageKey,
+          year: m.year ? Number(m.year) : undefined,
+          region_slug: m.regionSlug || undefined,
+          match_key: m.matchId,
+        }, payload)),
+      });
+      const res = await resp.json();
+      if (!resp.ok || !res.success) {
+        throw new Error(res.error || 'Không thể lưu MVP/SVP');
+      }
+      currentMvpMeta.data.mvp_player_id = res.mvp_player_id;
+      currentMvpMeta.data.mvp_ign = res.mvp_ign;
+      currentMvpMeta.data.svp_player_id = res.svp_player_id;
+      currentMvpMeta.data.svp_ign = res.svp_ign;
+      renderMatchMvpBox(currentMvpMeta.data, m);
+      const stAfter = document.getElementById('mvp-save-status');
+      if (stAfter) {
+        stAfter.style.color = '#6ee7b7';
+        stAfter.textContent = '✓ Đã cập nhật!';
+      }
+    } catch (err) {
+      if (statusEl) {
+        statusEl.style.color = '#fb7185';
+        statusEl.textContent = '⚠️ ' + (err.message || 'Lỗi');
+      }
+    }
+  }
+
+  window.saveMatchMvpManual = function () {
+    const winSel = document.getElementById('mvp-sel-winner');
+    const loseSel = document.getElementById('mvp-sel-loser');
+    submitMatchMvpAction({
+      mvp_player_id: winSel && winSel.value ? Number(winSel.value) : null,
+      svp_player_id: loseSel && loseSel.value ? Number(loseSel.value) : null,
+    });
+  };
+
+  window.rerollMatchMvp = function () {
+    submitMatchMvpAction({ action: 'reroll' });
+  };
+
   async function showMatchH2H(matchId, teamAId, teamACode, teamAName, teamBId, teamBCode, teamBName) {
     const panel = document.getElementById('match-h2h-side-panel');
     if (!panel) return;
 
     fullH2HDataCache = null;
+    pendingManualMvp = { team_a_mvp_id: '', team_b_mvp_id: '' };
+    currentMvpMeta = null;
 
     const backdrop = findVisibleMatchBackdrop();
+    const mvpBox = document.getElementById('match-mvp-section');
     if (!teamAId || !teamBId || String(teamAId) === String(teamBId) || !backdrop) {
       panel.style.display = 'none';
+      if (mvpBox) mvpBox.style.display = 'none';
       currentH2HQuery = null;
       return;
     }
@@ -926,6 +1187,10 @@
     backdrop.style.alignContent = 'center';
     backdrop.appendChild(panel);
     panel.style.display = 'flex';
+    if (mvpBox) {
+      mvpBox.style.display = 'flex';
+      mvpBox.innerHTML = '<div style="font-size:0.78em;color:#94a3b8;">⏳ Đang tải danh sách đội hình MVP...</div>';
+    }
 
     renderLoading(teamACode, teamAName, teamBCode, teamBName);
 
@@ -949,13 +1214,41 @@
     currentH2HQuery = { campaignId: ctx.campaignId, params: params };
 
     const qs = new URLSearchParams(params);
+    const mvpParams = new URLSearchParams({
+      team_a_id: String(teamAId),
+      team_b_id: String(teamBId),
+    });
+    if (matchId) mvpParams.set('match_key', String(matchId));
+    if (ctx.year) mvpParams.set('year', String(ctx.year));
+    if (ctx.stageKey) mvpParams.set('stage_key', String(ctx.stageKey));
+    if (ctx.regionSlug) mvpParams.set('region_slug', String(ctx.regionSlug));
+
+    const meta = {
+      campaignId: ctx.campaignId,
+      stageKey: ctx.stageKey,
+      year: ctx.year,
+      regionSlug: ctx.regionSlug,
+      matchId: matchId,
+      teamAId: teamAId,
+      teamACode: teamACode,
+      teamBId: teamBId,
+      teamBCode: teamBCode,
+    };
+
     try {
-      const resp = await fetch('/api/campaign/' + ctx.campaignId + '/h2h?' + qs.toString(), {
-        signal: activeAbortCtrl.signal,
-      });
-      const data = await resp.json();
+      const [h2hResp, mvpResp] = await Promise.all([
+        fetch('/api/campaign/' + ctx.campaignId + '/h2h?' + qs.toString(), { signal: activeAbortCtrl.signal }),
+        fetch('/api/campaign/' + ctx.campaignId + '/match/mvp-context?' + mvpParams.toString(), { signal: activeAbortCtrl.signal }),
+      ]);
+      const data = await h2hResp.json();
+      const mvpData = await mvpResp.json().catch(() => null);
       if (myToken !== reqToken) return;
-      if (!resp.ok || !data.success) {
+      if (mvpData && mvpData.success) {
+        renderMatchMvpBox(mvpData, meta);
+      } else if (mvpBox) {
+        mvpBox.style.display = 'none';
+      }
+      if (!h2hResp.ok || !data.success) {
         throw new Error(data.error || 'Không thể tải dữ liệu đối đầu');
       }
       if (data.is_full_history) {
@@ -972,7 +1265,47 @@
     }
   }
 
+  function installManualMvpInterceptor() {
+    if (typeof API !== 'undefined' && API && typeof API.post === 'function' && !API.post.__mvpWrapped) {
+      const origPost = API.post.bind(API);
+      const wrappedPost = async function (url, data) {
+        let payload = data;
+        if (typeof url === 'string' && /\/match\/(manual|override)$/.test(url) && findVisibleMatchBackdrop()) {
+          window.__updatePendingMatchMvp();
+          payload = Object.assign({}, data || {});
+          if (pendingManualMvp.team_a_mvp_id) payload.team_a_mvp_id = Number(pendingManualMvp.team_a_mvp_id);
+          if (pendingManualMvp.team_b_mvp_id) payload.team_b_mvp_id = Number(pendingManualMvp.team_b_mvp_id);
+        }
+        return origPost(url, payload);
+      };
+      wrappedPost.__mvpWrapped = true;
+      API.post = wrappedPost;
+    }
+
+    if (typeof window.fetch === 'function' && !window.fetch.__mvpWrapped) {
+      const origFetch = window.fetch.bind(window);
+      const wrappedFetch = function (input, init) {
+        try {
+          const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+          if (url && /\/api\/campaign\/\d+\/[^\/]+\/match\/manual$/.test(url) && init && typeof init.body === 'string' && findVisibleMatchBackdrop()) {
+            window.__updatePendingMatchMvp();
+            const parsed = JSON.parse(init.body);
+            if (parsed && typeof parsed === 'object') {
+              if (pendingManualMvp.team_a_mvp_id && !parsed.team_a_mvp_id) parsed.team_a_mvp_id = Number(pendingManualMvp.team_a_mvp_id);
+              if (pendingManualMvp.team_b_mvp_id && !parsed.team_b_mvp_id) parsed.team_b_mvp_id = Number(pendingManualMvp.team_b_mvp_id);
+              init = Object.assign({}, init, { body: JSON.stringify(parsed) });
+            }
+          }
+        } catch (_) {}
+        return origFetch(input, init);
+      };
+      wrappedFetch.__mvpWrapped = true;
+      window.fetch = wrappedFetch;
+    }
+  }
+
   function installModalHooks() {
+    installManualMvpInterceptor();
     for (let i = 0; i < OPENER_NAMES.length; i++) {
       const fnName = OPENER_NAMES[i];
       const origFn = window[fnName];

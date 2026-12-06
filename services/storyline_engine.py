@@ -287,6 +287,7 @@ def _get_club_history_context(campaign_id: int, old_year: int) -> Dict[str, Any]
     """Lấy dữ liệu ngữ cảnh lịch sử của mùa giải trước (nếu có) để xét điều kiện."""
     context = {
         'champions_winner_id': None,
+        'gauntlet_winner_id': None,
         'masters_winner_id': None,
         'major_winner_id': None,
         'runners_up_ids': set(),
@@ -298,7 +299,8 @@ def _get_club_history_context(campaign_id: int, old_year: int) -> Dict[str, Any]
     season = CampaignSeason.query.filter_by(campaign_id=campaign_id, year=old_year).first()
     if season:
         context['champions_winner_id'] = season.champion_winner_id
-        context['masters_winner_id'] = season.master_winner_id
+        context['gauntlet_winner_id'] = season.master_winner_id
+        context['masters_winner_id'] = season.major_winner_id or season.master_winner_id
         context['major_winner_id'] = season.major_winner_id
 
     placements = CampaignStagePlacement.query.filter_by(campaign_id=campaign_id, year=old_year).all()

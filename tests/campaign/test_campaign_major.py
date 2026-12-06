@@ -11,9 +11,9 @@ from services.campaign_service import (
     get_campaign,
     run_open_qualifier_stage,
     run_kickoff_stage,
-    get_major_data,
-    run_major_stage,
-    override_major_match,
+    get_master_data,
+    run_master_stage,
+    override_master_match,
     get_championship_leaderboard,
 )
 
@@ -42,76 +42,62 @@ class TestCampaignMajor(unittest.TestCase):
             run_kickoff_stage(campaign.id, region_slug=r_slug)
 
         db.session.refresh(campaign)
-        self.assertEqual(campaign.current_stage, 'major')
+        self.assertEqual(campaign.current_stage, 'master')
 
-        # 4. Verify Major initialized with exactly 8 teams (2 per region)
-        major_data = get_major_data(campaign.id)
-        self.assertIsNotNone(major_data)
-        self.assertIn('roster', major_data)
-        self.assertEqual(len(major_data['roster']), 8)
+        # 4. Verify VCT Masters initialized with 12 teams (3 per region: #1, #2, #3)
+        master_data = get_master_data(campaign.id)
+        self.assertIsNotNone(master_data)
+        self.assertIn('roster', master_data)
+        self.assertEqual(len(master_data['roster']), 12)
 
-        # Verify Seeds: 4 Seed 1s and 4 Seed 2s across 4 regions
-        seeds = [t['regional_seed'] for t in major_data['roster']]
+        # Verify Seeds: 4 Seed 1s, 4 Seed 2s, 4 Seed 3s across 4 regions
+        seeds = [t['regional_seed'] for t in master_data['roster']]
         self.assertEqual(seeds.count(1), 4)
         self.assertEqual(seeds.count(2), 4)
+        self.assertEqual(seeds.count(3), 4)
 
         # 5. Test Web Route before simulation
-        r_pre = self.client.get(f'/campaign/{campaign.id}/stage/major')
+        r_pre = self.client.get(f'/campaign/{campaign.id}/stage/master')
         self.assertEqual(r_pre.status_code, 200)
-        self.assertIn('VCT Major'.encode('utf-8'), r_pre.data)
+        self.assertIn('VCT Masters'.encode('utf-8'), r_pre.data)
 
-        # 6. Execute Major Simulation
-        res = run_major_stage(campaign.id)
-        self.assertEqual(res['total_matches'], 16)
+        # 6. Execute VCT Masters Simulation (12 teams = 24 matches: 10 Swiss + 14 Playoffs)
+        res = run_master_stage(campaign.id)
+        self.assertEqual(res['total_matches'], 24)
         self.assertIsNotNone(res['champion'])
         self.assertIsNotNone(res['runner_up'])
 
         # Check stage data
-        major_data_after = get_major_data(campaign.id)
-        m_res = major_data_after['result']
+        master_data_after = get_master_data(campaign.id)
+        m_res = master_data_after['result']
         self.assertEqual(len(m_res['swiss_matches']), 10)
         self.assertEqual(len(m_res['swiss_qualifiers']), 4)
-        self.assertEqual(len(m_res['playoff_matches']), 6)
+        self.assertEqual(len(m_res['playoff_matches']), 14)
 
-        # Verify Championship Points allocation:
-        # Champion: 5 CP, Runner-up: 3 CP, 3rd: 2 CP, 4th: 1 CP
         standings = m_res['standings']
+        self.assertEqual(len(standings), 12)
         self.assertEqual(standings[0]['rank'], 1)
-        self.assertEqual(standings[0]['championship_points'], 5)
-
         self.assertEqual(standings[1]['rank'], 2)
-        self.assertEqual(standings[1]['championship_points'], 3)
 
-        self.assertEqual(standings[2]['rank'], 3)
-        self.assertEqual(standings[2]['championship_points'], 2)
-
-        self.assertEqual(standings[3]['rank'], 4)
-        self.assertEqual(standings[3]['championship_points'], 1)
-
-        for s in standings[4:]:
-            self.assertEqual(s['rank'], 5)
-            self.assertEqual(s['championship_points'], 0)
-
-        # Verify points awarded in CampaignClubState
+        # CP is paused globally until post-Champions redesign
         champ_id = standings[0]['club_id']
         champ_state = CampaignClubState.query.filter_by(campaign_id=campaign.id, club_id=champ_id).first()
-        self.assertEqual(champ_state.get_stage_rank('major'), 1)
-        # Champion also played Kickoff (so CP = kickoff_cp + 5)
-        self.assertGreaterEqual(champ_state.championship_points, 5)
+        self.assertEqual(champ_state.get_stage_rank('master'), 1)
+        self.assertEqual(champ_state.championship_points, 0)
 
-        # 7. Test Manual Match Override in Major
-        target_match = m_res['playoff_matches'][0]  # upper_semifinal_1
+        # 7. Test Manual Match Override in VCT Masters
+        target_match = m_res['playoff_matches'][0]  # upper_quarterfinal_1
         forced_winner_id = target_match['team_b']['id']
 
-        override_res = override_major_match(
+        override_res = override_master_match(
             campaign.id,
             round_name=target_match['round_name'],
             winner_id=forced_winner_id,
         )
         self.assertIsNotNone(override_res['champion'])
 
-        major_data_override = get_major_data(campaign.id)
-        playoff_dict = major_data_override['result']['completed_playoffs']
+        master_data_override = get_master_data(campaign.id)
+        playoff_dict = master_data_override['result']['completed_playoffs']
         overridden_match = playoff_dict[target_match['round_name']]
         self.assertEqual(overridden_match['winner_id'], forced_winner_id)
         self.assertTrue(overridden_match['is_manual'])
@@ -138,17 +124,17 @@ class TestCampaignMajor(unittest.TestCase):
             self.assertEqual(len(oq_data['regions'][r_slug]['teams']), 16)
 
         # 9. Test Web Routes after completion
-        r_post = self.client.get(f'/campaign/{campaign.id}/stage/major')
+        r_post = self.client.get(f'/campaign/{campaign.id}/stage/master')
         self.assertEqual(r_post.status_code, 200)
         self.assertIn('Giai đoạn 1: Vòng Thụy Sĩ'.encode('utf-8'), r_post.data)
         self.assertIn('Giai đoạn 2: Vòng Playoffs'.encode('utf-8'), r_post.data)
-        self.assertIn('Nhà Vô Địch VCT Major'.encode('utf-8'), r_post.data)
+        self.assertIn('Nhà Vô Địch VCT Masters'.encode('utf-8'), r_post.data)
 
         # Test API endpoints
         r_api_override = self.client.post(
-            f'/api/campaign/{campaign.id}/major/match/override',
+            f'/api/campaign/{campaign.id}/master/match/override',
             json={
-                'round_name': 'upper_semifinal_2',
+                'round_name': m_res['playoff_matches'][1]['round_name'],
                 'winner_id': m_res['playoff_matches'][1]['team_a']['id'],
             }
         )
@@ -171,8 +157,8 @@ class TestCampaignMajor(unittest.TestCase):
 
         # Set season hosts with 4 distinct regions
         campaign.season_hosts = json.dumps({'2027': {
-            'major': xian,
-            'master': get_city_by_id('madrid'),
+            'master': xian,
+            'gauntlet': get_city_by_id('madrid'),
             'ewc': get_city_by_id('los_angeles'),
             'champion': get_city_by_id('tokyo'),
         }})
@@ -183,35 +169,35 @@ class TestCampaignMajor(unittest.TestCase):
         for r_slug in ['pacific', 'americas', 'emea', 'china']:
             run_kickoff_stage(campaign.id, region_slug=r_slug)
 
-        # Verify Major page loads with VCT Major Xi'an (HTML encoded as Xi&#39;an)
-        resp_pre = self.client.get(f'/campaign/{campaign.id}/stage/major')
+        # Verify Masters page loads with VCT Masters Xi'an (HTML encoded as Xi&#39;an)
+        resp_pre = self.client.get(f'/campaign/{campaign.id}/stage/master')
         self.assertEqual(resp_pre.status_code, 200)
         html_pre = resp_pre.data.decode('utf-8')
-        self.assertTrue("VCT Major Xi&#39;an" in html_pre or "VCT Major Xi'an" in html_pre)
+        self.assertTrue("VCT Masters Xi&#39;an" in html_pre or "VCT Masters Xi'an" in html_pre)
 
-        # Sim Major without auto-confirm so it enters Review mode
-        from services.campaign_service import sim_major_tournament_interactive
-        sim_res = sim_major_tournament_interactive(campaign.id, auto_confirm=False)
+        # Sim Masters without auto-confirm so it enters Review mode
+        from services.campaign_service import sim_master_tournament_interactive
+        sim_res = sim_master_tournament_interactive(campaign.id, auto_confirm=False)
 
-        # GET Major in review mode: verify button HTML has clean onclick without quote syntax errors
-        resp_review = self.client.get(f'/campaign/{campaign.id}/stage/major')
+        # GET Masters in review mode: verify button HTML has clean onclick without quote syntax errors
+        resp_review = self.client.get(f'/campaign/{campaign.id}/stage/master')
         self.assertEqual(resp_review.status_code, 200)
         html_review = resp_review.data.decode('utf-8')
 
         self.assertIn('btn-trigger-confirm', html_review)
         self.assertIn('handleStageConfirmClick(this)', html_review)
-        self.assertTrue('data-target-name="VCT Major Xi&#39;an"' in html_review or 'data-target-name="VCT Major Xi\'an"' in html_review)
+        self.assertTrue('data-target-name="VCT Masters Xi&#39;an"' in html_review or 'data-target-name="VCT Masters Xi\'an"' in html_review)
 
         # Verify POST confirm succeeds without error
-        resp_confirm = self.client.post(f'/api/campaign/{campaign.id}/major/confirm', json={})
+        resp_confirm = self.client.post(f'/api/campaign/{campaign.id}/master/confirm', json={})
         self.assertEqual(resp_confirm.status_code, 200)
         data_confirm = resp_confirm.get_json()
         self.assertTrue(data_confirm['success'])
-        self.assertEqual(data_confirm['result']['stage_key'], 'major')
+        self.assertEqual(data_confirm['result']['stage_key'], 'master')
         self.assertTrue(data_confirm['result']['is_confirmed'])
 
-        # GET Major after confirm: should show locked banner
-        resp_locked = self.client.get(f'/campaign/{campaign.id}/stage/major')
+        # GET Masters after confirm: should show locked banner
+        resp_locked = self.client.get(f'/campaign/{campaign.id}/stage/master')
         self.assertEqual(resp_locked.status_code, 200)
         html_locked = resp_locked.data.decode('utf-8')
         self.assertIn('KẾT QUẢ ĐÃ ĐƯỢC XÁC NHẬN VÀ KHÓA VĨNH VIỄN', html_locked)

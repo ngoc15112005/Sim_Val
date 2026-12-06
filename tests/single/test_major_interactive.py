@@ -88,16 +88,16 @@ class TestMajorInteractive(unittest.TestCase):
         st = self.state['standings']
         self.assertEqual(len(st), 8)
         self.assertEqual(st[0]['rank'], 1)
-        self.assertEqual(st[0]['championship_points'], 5)  # Major Champion: 5 CP
+        self.assertEqual(st[0]['championship_points'], 7)  # Masters 1 Champion: 7 CP
         self.assertEqual(st[1]['rank'], 2)
-        self.assertEqual(st[1]['championship_points'], 3)  # Major Runner-up: 3 CP
+        self.assertEqual(st[1]['championship_points'], 5)  # Masters 1 Runner-up: 5 CP
         self.assertEqual(st[2]['rank'], 3)
-        self.assertEqual(st[2]['championship_points'], 2)  # 3rd place: 2 CP
+        self.assertEqual(st[2]['championship_points'], 4)  # 3rd place: 4 CP
         self.assertEqual(st[3]['rank'], 4)
-        self.assertEqual(st[3]['championship_points'], 1)  # 4th place: 1 CP
+        self.assertEqual(st[3]['championship_points'], 3)  # 4th place: 3 CP
         for s in st[4:]:
             self.assertEqual(s['rank'], 5)
-            self.assertEqual(s['championship_points'], 0)  # Eliminated: 0 CP
+            self.assertEqual(s['championship_points'], 0)  # Legacy 8-team Swiss eliminated: 0 CP
 
         # Verify BO5 for both Lower Final and Grand Final
         lf = next(m for m in self.state['playoff_matches'] if m['round_name'] == 'lower_final')

@@ -6,12 +6,13 @@ from services.campaign_service import (
     create_campaign,
     run_open_qualifier_stage,
     run_kickoff_stage,
-    run_major_stage,
+    run_master_stage,
     sim_oq_stage1_all,
     get_stage1_data,
     sim_stage1_region_interactive,
     sim_stage1_all_interactive,
     run_ewc_qualifier_stage,
+    sim_gauntlet_tournament_interactive,
     get_championship_leaderboard,
 )
 
@@ -43,8 +44,8 @@ class TestCampaignStage1Integration(unittest.TestCase):
         run_open_qualifier_stage(cid)
         # Advance Kickoff
         run_kickoff_stage(cid)
-        # Advance Major
-        run_major_stage(cid)
+        # Advance VCT Masters
+        run_master_stage(cid)
         # Advance Open Qualifier Stage 1
         sim_oq_stage1_all(cid)
 
@@ -127,11 +128,11 @@ class TestCampaignStage1Integration(unittest.TestCase):
         # Campaign moved to 'ewc_qualifier'
         self.assertEqual(campaign.current_stage, 'ewc_qualifier')
 
-        # Verify Masters Toronto record prepared with 12 teams (3 per region)
-        master_rec = CampaignStage.query.filter_by(campaign_id=cid, stage_key='master').first()
-        self.assertIsNotNone(master_rec)
-        m_data = json.loads(master_rec.stage_data)
-        self.assertEqual(len(m_data['roster']), 12)
+        # Verify VCT Gauntlet record prepared with 16 teams (4 per region)
+        gauntlet_rec = CampaignStage.query.filter_by(campaign_id=cid, stage_key='gauntlet').first()
+        self.assertIsNotNone(gauntlet_rec)
+        g_data = json.loads(gauntlet_rec.stage_data)
+        self.assertEqual(len(g_data['roster']), 16)
 
         # Verify EWC Qualifier record prepared
         ewc_qual_rec = CampaignStage.query.filter_by(campaign_id=cid, stage_key='ewc_qualifier').first()
@@ -144,17 +145,25 @@ class TestCampaignStage1Integration(unittest.TestCase):
         # Run EWC Qualifier to completion
         run_ewc_qualifier_stage(cid)
         campaign = Campaign.query.get(cid)
-        self.assertEqual(campaign.current_stage, 'master')
+        self.assertEqual(campaign.current_stage, 'gauntlet')
 
-        # Verify EWC record now has all 16 teams (4 per region)
+        # Verify EWC prelim record holds 16 teams (8 Direct + 8 Regional Qualifier) until Gauntlet locks Global Elo
         ewc_rec = CampaignStage.query.filter_by(campaign_id=cid, stage_key='ewc').first()
         self.assertIsNotNone(ewc_rec)
         e_data = json.loads(ewc_rec.stage_data)
+        self.assertFalse(e_data.get('snapshot_locked', False))
         self.assertEqual(len(e_data['roster']), 16)
 
-        # Check that CP points were awarded properly
+        # Complete VCT Gauntlet -> EWC locks 24 unique teams (8 Direct + 8 Regional Qualifier + 8 Global At-large)
+        sim_gauntlet_tournament_interactive(cid)
+        ewc_rec = CampaignStage.query.filter_by(campaign_id=cid, stage_key='ewc').first()
+        e_data = json.loads(ewc_rec.stage_data)
+        self.assertTrue(e_data.get('snapshot_locked', False))
+        self.assertEqual(len(e_data['roster']), 24)
+
+        # CP stays paused at 0 while ENABLE_CHAMPIONSHIP_POINTS=False
         pacific_lb = get_championship_leaderboard(cid, region_slug='pacific')
-        self.assertGreater(pacific_lb[0]['championship_points'], 0)
+        self.assertEqual(pacific_lb[0]['championship_points'], 0)
 
 
 if __name__ == '__main__':

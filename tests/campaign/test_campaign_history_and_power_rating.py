@@ -263,9 +263,10 @@ class TestCampaignHistoryAndPlacementPersistence(unittest.TestCase):
         self.assertEqual(res['old_year'], 2026)
         self.assertEqual(res['new_year'], 2027)
 
-        # Check that previous_rank was saved
+        # Check strict seasonal Global Elo reset for new season (1500.0 & previous_rank cleared)
         updated_cs = CampaignClubState.query.filter_by(campaign_id=camp.id).all()
-        self.assertIsNotNone(updated_cs[0].previous_rank)
+        self.assertIsNone(updated_cs[0].previous_rank)
+        self.assertEqual(updated_cs[0].team_elo, 1500.0)
         self.assertEqual(updated_cs[0].championship_points, 0) # reset for new season
 
         # Check that Hall of Fame data for 2026 is accessible

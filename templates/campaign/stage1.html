@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 
 {% block content %}
-{% set master_host = season_hosts.master if season_hosts else None %}
+{% set gauntlet_host = season_hosts.gauntlet if season_hosts else (season_hosts.master if season_hosts else None) %}
 {% set ewc_host = season_hosts.ewc if season_hosts else None %}
-{% set master_city = master_host.city_name if master_host else 'Madrid' %}
+{% set gauntlet_city = gauntlet_host.city_name if gauntlet_host else 'Madrid' %}
 {% set ewc_city = ewc_host.city_name if ewc_host else 'Riyadh' %}
 
 <div class="campaign-container">
@@ -17,7 +17,7 @@
         VCT Stage 1 {{ campaign.current_year }}
       </h1>
       <div style="font-size: 0.85em; color: var(--dim);">
-        12 đội tuyển / khu vực • Vòng Bảng Alpha & Omega (30 trận BO3 - 5 trận/đội) + Vòng Playoffs (8 trận BO3/BO5) • Top 3 đi VCT Masters {{ master_city }}, Top 4 đi EWC {{ ewc_city }}
+        12 đội tuyển / khu vực • Vòng Bảng Alpha & Omega (30 trận BO3 - 5 trận/đội) + Vòng Playoffs (8 trận BO3/BO5) • Top 4 đi VCT Gauntlet {{ gauntlet_city }} &amp; EWC {{ ewc_city }}
       </div>
     </div>
 
@@ -25,8 +25,8 @@
       <button type="button" class="btn-sm" onclick="openTournamentHistoryModal('stage1', '{{ active_region }}')" style="padding: 8px 14px; background: rgba(234, 179, 8, 0.2); color: #fbbf24; border: 1px solid rgba(234, 179, 8, 0.4); border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-weight: bold;">
         <span>📜</span> Lịch sử giải đấu
       </button>
-      <a href="/campaign/{{ campaign.id }}/stage/major" class="btn-sm" style="text-decoration: none; padding: 8px 12px; background: rgba(234, 179, 8, 0.15); color: #fbbf24; border: 1px solid rgba(234, 179, 8, 0.4); border-radius: 6px;">
-        Xem lại VCT Major
+      <a href="/campaign/{{ campaign.id }}/stage/master" class="btn-sm" style="text-decoration: none; padding: 8px 12px; background: rgba(234, 179, 8, 0.15); color: #fbbf24; border: 1px solid rgba(234, 179, 8, 0.4); border-radius: 6px;">
+        Xem lại VCT Masters
       </a>
       <a href="/campaign/{{ campaign.id }}/stage/kickoff" class="btn-sm" style="text-decoration: none; padding: 8px 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px;">
         Xem lại Kickoff
@@ -117,7 +117,7 @@
         </div>
       </div>
 
-      {% if campaign.current_stage in ['ewc_qualifier', 'master'] or (stage and stage.status == 'completed') %}
+      {% if campaign.current_stage in ['ewc_qualifier', 'gauntlet'] or (stage and stage.status == 'completed') %}
       <a href="/campaign/{{ campaign.id }}/stage/ewc_qualifier" class="btn-start" style="text-decoration: none; padding: 10px 18px; font-weight: bold; background: var(--green); color: #000; border-radius: 6px;">
         Đến VCT EWC Qualifier ➔
       </a>
@@ -129,9 +129,9 @@
       <!-- Masters Qualifiers -->
       <div style="background: var(--surface); border: 1px solid rgba(234, 179, 8, 0.4); border-radius: 6px; padding: 12px;">
         <div style="font-size: 0.8em; color: #fbbf24; font-weight: bold; text-transform: uppercase; margin-bottom: 8px;">
-          {{ master_host.flag if master_host else '🏆' }} 3 Vé Tham Dự VCT Masters {{ master_city }}:
+          {{ gauntlet_host.flag if gauntlet_host else '⚔️' }} 4 Vé Tham Dự VCT Gauntlet {{ gauntlet_city }}:
         </div>
-        {% for q in cur_reg.masters_qualifiers %}
+        {% for q in (cur_reg.gauntlet_qualifiers or cur_reg.masters_qualifiers) %}
         <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border);">
           <div style="display: flex; align-items: center; gap: 8px;">
             <span style="font-weight: 800; font-size: 0.85em; color: var(--yellow);">#{{ q.regional_seed }}</span>
@@ -180,7 +180,7 @@
               ⚔️ Giai đoạn 2: Vòng Playoffs (8 Đội Modified Double Elimination)
             </h3>
             <div style="font-size: 0.8em; color: var(--dim); margin-top: 2px;">
-              Top 4 mỗi bảng tranh tài • 3 đội đứng đầu giành vé VCT Masters & Esports World Cup.
+              Top 4 mỗi bảng tranh tài • Top 4 đội giành vé VCT Gauntlet &amp; Esports World Cup.
             </div>
           </div>
           <span class="badge" style="background: rgba(34, 197, 94, 0.2); color: #4ade80;">12 Trận • Chung kết BO5</span>
@@ -401,15 +401,14 @@
       </div>
     </div>
 
-    <!-- RIGHT COLUMN: Standings & Championship Points -->
+    <!-- RIGHT COLUMN: Regional VCT Global Elo Standings -->
     <div>
-      <!-- VCT 2025 CP Leaderboard for Current Region -->
       <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px; margin-bottom: 16px;">
         <h3 style="margin: 0 0 4px 0; font-size: 1.05em; color: #fff;">
-          🏆 BXH Championship Points {{ active_region|upper }}
+          ⚡ VCT Global Elo {{ active_region|upper }}
         </h3>
         <div style="font-size: 0.75em; color: var(--dim); margin-bottom: 10px;">
-          Tích lũy qua Kickoff, Major, Stage 1 (1 CP/thắng + Playoffs)
+          Xếp hạng Global Elo nội bộ khu vực (K=16 · Placement +3.2/+1.9/+1.0/+0.5)
         </div>
 
         <table style="width: 100%; border-collapse: collapse; font-size: 0.8em;">
@@ -417,8 +416,8 @@
             <tr style="border-bottom: 1px solid var(--border); color: var(--dim);">
               <th style="text-align: left; padding: 6px 4px;">#</th>
               <th style="text-align: left; padding: 6px 4px;">Đội</th>
-              <th style="text-align: center; padding: 6px 4px;">S1 W</th>
-              <th style="text-align: right; padding: 6px 4px;">Tổng CP</th>
+              <th style="text-align: center; padding: 6px 4px;">W-L</th>
+              <th style="text-align: right; padding: 6px 4px;">Global Elo</th>
             </tr>
           </thead>
           <tbody>
@@ -427,13 +426,13 @@
               <td style="padding: 6px 4px; color: var(--dim);">{{ loop.index }}</td>
               <td style="padding: 6px 4px;">
                 <span style="color: #fff; font-weight: bold;">{{ t.short_code }}</span>
-                {% if t.stage1_rank %}
-                  <span style="font-size: 0.7em; color: var(--yellow); margin-left: 2px;">(S1 #{{ t.stage1_rank }})</span>
+                {% if t.global_rank %}
+                  <span style="font-size: 0.7em; color: #38bdf8; margin-left: 2px;">(TG #{{ t.global_rank }})</span>
                 {% endif %}
               </td>
-              <td style="text-align: center; padding: 6px 4px; color: var(--dim);">{{ t.regular_season_wins or 0 }}</td>
+              <td style="text-align: center; padding: 6px 4px; color: var(--dim);">{{ t.season_wins or 0 }}-{{ t.season_losses or 0 }}</td>
               <td style="text-align: right; padding: 6px 4px; font-weight: 800; color: #fbbf24; font-size: 1.05em;">
-                {{ t.championship_points }}
+                {{ '%.1f'|format(t.global_elo or t.power_score or 1500.0) }}
               </td>
             </tr>
             {% endfor %}
@@ -443,17 +442,16 @@
 
       <!-- Stage 1 Rules Summary -->
       <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px; font-size: 0.8em; color: var(--dim);">
-        <h4 style="color: #fff; margin: 0 0 6px 0; font-size: 0.95em;">📌 Quy chuẩn VCT 2026 Stage 1:</h4>
+        <h4 style="color: #fff; margin: 0 0 6px 0; font-size: 0.95em;">📌 Quy chuẩn VCT Stage 1 &amp; Global Elo:</h4>
         <ul style="padding-left: 16px; margin: 0; line-height: 1.5;">
-          <li><strong>Vòng bảng:</strong> 1 điểm CP cho mỗi trận thắng (tối đa 5 CP). Top 4 mỗi bảng vào Playoffs.</li>
+          <li><strong>Global Elo (K=16):</strong> Cộng/trừ theo kết quả mỗi series (2-0 và 2-1 như nhau) + Placement Bonus (1st +3.20 · 2nd +1.92 · 3-4 +0.96 · 5-8 +0.48).</li>
           <li><strong>Playoffs:</strong>
-            <br>• Vô địch: <strong>+6 CP</strong> (Vé Masters Seed 1 — Bye thẳng Playoff Masters & EWC Pool 1)
-            <br>• Á quân: <strong>+4 CP</strong> (Vé Masters Seed 2 & EWC Pool 2)
-            <br>• Hạng 3: <strong>+3 CP</strong> (Vé Masters Seed 3 & EWC Phase 2)
-            <br>• Hạng 4: <strong>+2 CP</strong> (Vé EWC Phase 2)
-            <br>• Hạng 5-8: <strong>+0 CP</strong>
+            <br>• Vô địch: <strong>Vé Gauntlet Seed 1</strong> (Swiss Stage 3) &amp; EWC Main Swiss
+            <br>• Á quân: <strong>Vé Gauntlet Seed 2</strong> (Swiss Stage 2) &amp; EWC Main Swiss
+            <br>• Hạng 3-4: <strong>Vé Gauntlet Seed 3-4</strong> &amp; EWC Phase 2
+            <br>• Hạng 5-8: Tranh vé Phase 2 EWC Qualifier
           </li>
-          <li><strong>Tiêu chí Tiebreaker Vòng bảng:</strong> Head-to-Head Trận ➔ Head-to-Head Map ➔ Head-to-Head Round ➔ Hiệu số Map tổng ➔ Hiệu số Round tổng.</li>
+          <li><strong>Tiebreaker Vòng bảng:</strong> Head-to-Head Trận ➔ Head-to-Head Map ➔ Head-to-Head Round ➔ Hiệu số Map tổng ➔ Hiệu số Round tổng.</li>
         </ul>
       </div>
     </div>
@@ -620,7 +618,7 @@ async function simStage1Region() {
 }
 
 async function simStage1All() {
-  if (!confirm("Bạn có chắc muốn mô phỏng toàn bộ 4 khu vực Stage 1 (chọn 12 đội đi Masters & 16 đội đi EWC)?")) return;
+  if (!confirm("Bạn có chắc muốn mô phỏng toàn bộ 4 khu vực Stage 1 (chọn 16 đội VCT Gauntlet & 8 Direct Main Swiss EWC)?")) return;
 
   const btn = document.getElementById('btn-sim-all');
   btn.disabled = true;

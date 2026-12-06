@@ -66,7 +66,7 @@ def calc_pure_international_win_rate(
     """
     prob_a = 0.50
 
-    is_masters = (tour_type in ('major', 'master'))
+    is_masters = (tour_type in ('major', 'master', 'gauntlet'))
     is_champions = (tour_type == 'champion')
 
     # Seed Difference Advantage (minor: ~1% per seed step)

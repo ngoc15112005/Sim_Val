@@ -9,11 +9,11 @@ from services.campaign_service import (
     create_campaign,
     run_open_qualifier_stage,
     run_kickoff_stage,
-    run_major_stage,
+    run_master_stage,
     sim_oq_stage1_all,
     sim_stage1_all_interactive,
     sim_ewc_qualifier_all_interactive,
-    sim_master_tournament_interactive,
+    sim_gauntlet_tournament_interactive,
     sim_ewc_tournament_interactive,
     sim_oq_stage2_all,
     sim_stage2_all_interactive,
@@ -49,11 +49,11 @@ class TestCampaignChampionIntegration(unittest.TestCase):
 
         run_open_qualifier_stage(cid)
         run_kickoff_stage(cid)
-        run_major_stage(cid)
+        run_master_stage(cid)
         sim_oq_stage1_all(cid)
         sim_stage1_all_interactive(cid)
         sim_ewc_qualifier_all_interactive(cid)
-        sim_master_tournament_interactive(cid)
+        sim_gauntlet_tournament_interactive(cid)
         sim_ewc_tournament_interactive(cid)
         sim_oq_stage2_all(cid)
         sim_stage2_all_interactive(cid)
@@ -62,46 +62,36 @@ class TestCampaignChampionIntegration(unittest.TestCase):
         campaign = db.session.get(Campaign, cid)
         self.assertEqual(campaign.current_stage, 'champion')
 
-        # 3. Verify Champions data structure and 16-team roster
+        # 3. Verify Champions data structure and 32-team unique roster
         ch_data = get_champion_data(cid)
         self.assertIsNotNone(ch_data)
         self.assertIn('roster', ch_data)
-        self.assertEqual(len(ch_data['roster']), 16)
-
-        # 4 regions x 4 pools
-        pools = [t['pool'] for t in ch_data['roster']]
-        self.assertEqual(pools.count(1), 4)
-        self.assertEqual(pools.count(2), 4)
-        self.assertEqual(pools.count(3), 4)
-        self.assertEqual(pools.count(4), 4)
+        self.assertEqual(len(ch_data['roster']), 32)
+        self.assertEqual(len({t['id'] for t in ch_data['roster']}), 32)
 
         res = ch_data.get('result')
         self.assertIsNotNone(res)
-        self.assertEqual(res['status'], 'in_progress')
-        self.assertEqual(res['current_stage'], 'groups')
-        self.assertEqual(len(res['groups']), 4)
+        self.assertEqual(res['status'], 'swiss_1')
+        self.assertEqual(len(res['stage1_teams']), 16)
+        self.assertEqual(len(res['waiting_stage2']), 8)
+        self.assertEqual(len(res['waiting_stage3']), 8)
 
-        # Verify GSL Group diversity (4 teams per group, max 1 per region)
-        for g_lbl in ['A', 'B', 'C', 'D']:
-            grp = res['groups'][g_lbl]
-            self.assertEqual(len(grp['teams']), 4)
-            regions = [t.get('region_slug') or t.get('region') for t in grp['teams']]
-            self.assertEqual(len(set(regions)), 4, f"Group {g_lbl} must have 4 distinct regions")
+        sw1 = res['swiss_stages']['swiss_1']
+        self.assertEqual(len(sw1['matches']), 8)
 
         # 4. Test Web Route GET /campaign/<cid>/stage/champion
         resp = self.client.get(f'/campaign/{cid}/stage/champion')
         self.assertEqual(resp.status_code, 200)
         self.assertIn(b'VALORANT Champions', resp.data)
 
-        # 5. Test manual match override on Group A Opening 1
-        grp_a = res['groups']['A']
-        op1 = grp_a['matches']['groupA_opening1']
-        team_a_id = op1['team_a']['id'] if 'id' in op1['team_a'] else op1['team_a']['club_id']
+        # 5. Test manual match override on Stage 1 Swiss Match 1
+        m1 = sw1['matches'][0]
+        team_a_id = m1['team_a']['id'] if 'id' in m1['team_a'] else m1['team_a']['club_id']
 
         man_res = self.client.post(
             f'/api/campaign/{cid}/champion/match/manual',
             json={
-                'match_id': op1['id'],
+                'match_id': m1['id'],
                 'winner_id': team_a_id,
                 'maps': [
                     {'map_number': 1, 'team_a_score': 13, 'team_b_score': 8, 'winner_id': team_a_id},
@@ -115,16 +105,16 @@ class TestCampaignChampionIntegration(unittest.TestCase):
 
         # Verify match updated
         ch_data = get_champion_data(cid)
-        up_op1 = ch_data['result']['groups']['A']['matches']['groupA_opening1']
-        self.assertEqual(up_op1['status'], 'completed')
-        self.assertEqual(up_op1['winner_id'], team_a_id)
-        self.assertEqual(up_op1['team_a_score'], 2)
+        up_m1 = next(m for m in ch_data['result']['swiss_stages']['swiss_1']['matches'] if m['id'] == m1['id'])
+        self.assertEqual(up_m1['status'], 'completed')
+        self.assertEqual(up_m1['winner_id'], team_a_id)
+        self.assertEqual(up_m1['team_a_score'], 2)
 
-        # 6. Test match roll on Group A Opening 2
-        op2 = ch_data['result']['groups']['A']['matches']['groupA_opening2']
+        # 6. Test match roll on Stage 1 Swiss Match 2
+        m2 = sw1['matches'][1]
         roll_res = self.client.post(
             f'/api/campaign/{cid}/champion/match/sim',
-            json={'match_id': op2['id']}
+            json={'match_id': m2['id']}
         )
         self.assertEqual(roll_res.status_code, 200)
         self.assertTrue(roll_res.get_json()['success'])
@@ -134,22 +124,23 @@ class TestCampaignChampionIntegration(unittest.TestCase):
         self.assertEqual(rnd_res.status_code, 200)
         self.assertTrue(rnd_res.get_json()['success'])
 
-        # 8. Test Sim All Champions Paris
+        # 8. Test Sim All Champions
         all_res = self.client.post(f'/api/campaign/{cid}/champion/sim-all', json={})
         self.assertEqual(all_res.status_code, 200)
         self.assertTrue(all_res.get_json()['success'])
 
-        # 9. Verify tournament completed, podium, and standings
+        # 9. Verify tournament completed, podium, and 32-team standings
         ch_data = get_champion_data(cid)
         final_res = ch_data['result']
         self.assertEqual(final_res['status'], 'completed')
+        for sk in ('swiss_1', 'swiss_2', 'swiss_3'):
+            self.assertEqual(final_res['swiss_stages'][sk]['status'], 'completed')
+        self.assertIsNone(final_res['playoffs']['matches'].get('third_place_match'))
         self.assertIsNotNone(final_res['champion'])
         self.assertIsNotNone(final_res['runner_up'])
-        self.assertIsNotNone(final_res['third_place'])
-        self.assertIsNotNone(final_res['fourth_place'])
-        self.assertEqual(len(final_res['standings']), 16)
-        self.assertEqual(final_res['standings'][0]['rank'], 1)
-        self.assertEqual(final_res['standings'][1]['rank'], 2)
+        self.assertEqual(len(final_res['semifinalists']), 2)
+        self.assertEqual(len(final_res['final_standings']), 32)
+        self.assertEqual([r['rank'] for r in final_res['final_standings']], list(range(1, 33)))
 
         # 10. Check Story rating reward applied to World Champion
         champ_id = final_res['champion']['id'] if 'id' in final_res['champion'] else final_res['champion']['club_id']

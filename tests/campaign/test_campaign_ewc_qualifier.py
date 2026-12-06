@@ -6,13 +6,14 @@ from services.campaign_service import (
     create_campaign,
     run_open_qualifier_stage,
     run_kickoff_stage,
-    run_major_stage,
+    run_master_stage,
     sim_oq_stage1_all,
     sim_stage1_all_interactive,
     get_ewc_qualifier_data,
     sim_ewc_qualifier_round_interactive,
     sim_ewc_qualifier_region_interactive,
     sim_ewc_qualifier_all_interactive,
+    sim_gauntlet_tournament_interactive,
     resolve_ewc_qualifier_match_interactive,
     is_stage_region_actually_completed,
 )
@@ -43,7 +44,7 @@ class TestCampaignEWCQualifierIntegration(unittest.TestCase):
 
         run_open_qualifier_stage(cid)
         run_kickoff_stage(cid)
-        run_major_stage(cid)
+        run_master_stage(cid)
         sim_oq_stage1_all(cid)
         sim_stage1_all_interactive(cid)
 
@@ -110,25 +111,34 @@ class TestCampaignEWCQualifierIntegration(unittest.TestCase):
         self.assertEqual(resp_all.status_code, 200)
         self.assertTrue(resp_all.get_json()['success'])
 
-        # 9. Verify progression to 'master' (Masters Toronto)
+        # 9. Verify progression to 'gauntlet' (VCT Gauntlet)
         campaign = Campaign.query.get(cid)
-        self.assertEqual(campaign.current_stage, 'master')
+        self.assertEqual(campaign.current_stage, 'gauntlet')
 
-        # 10. Verify EWC roster now has all 16 teams (4 per region: pools 1, 2, 3, 4)
+        # 10. Method A: right after ewc_qualifier, EWC pre-registers 16 prelim teams (unlocked until Gauntlet completes)
         ewc_rec = CampaignStage.query.filter_by(campaign_id=cid, stage_key='ewc').first()
         self.assertIsNotNone(ewc_rec)
         e_data = json.loads(ewc_rec.stage_data)
+        self.assertFalse(e_data.get('snapshot_locked', False))
         self.assertEqual(len(e_data['roster']), 16)
-
-        # Verify pool distribution
-        pools = [t['pool'] for t in e_data['roster'] if t['region_slug'] == 'pacific']
-        self.assertEqual(sorted(pools), [1, 2, 3, 4])
+        self.assertEqual(len({t['id'] for t in e_data['roster']}), 16)
 
         # 11. Crucial regression check: calling get_ewc_qualifier_data does not revert stage
         re_data = get_ewc_qualifier_data(cid)
         campaign = db.session.get(Campaign, cid)
-        self.assertEqual(campaign.current_stage, 'master')
+        self.assertEqual(campaign.current_stage, 'gauntlet')
         self.assertTrue(re_data['regions']['pacific']['is_confirmed'])
+
+        # 12. Once Gauntlet completes, EWC Snapshot locks & expands roster to 24 unique teams (8+8+8)
+        sim_gauntlet_tournament_interactive(cid)
+        ewc_rec = CampaignStage.query.filter_by(campaign_id=cid, stage_key='ewc').first()
+        e_data = json.loads(ewc_rec.stage_data)
+        self.assertTrue(e_data.get('snapshot_locked', False))
+        self.assertEqual(len(e_data['roster']), 24)
+        self.assertEqual(len({t['id'] for t in e_data['roster']}), 24)
+        self.assertEqual(sum(1 for t in e_data['roster'] if t.get('entry_stage') == 'main_swiss'), 8)
+        self.assertEqual(sum(1 for t in e_data['roster'] if t.get('slot_type') == 'Regional Qualifier'), 8)
+        self.assertEqual(sum(1 for t in e_data['roster'] if t.get('slot_type') == 'Global Elo At-large'), 8)
 
     def test_ewc_qualifier_review_lock_flow(self):
         """Test the interactive flow without auto-confirm: review mode, lock, and continue buttons."""
@@ -138,7 +148,7 @@ class TestCampaignEWCQualifierIntegration(unittest.TestCase):
 
         run_open_qualifier_stage(cid)
         run_kickoff_stage(cid)
-        run_major_stage(cid)
+        run_master_stage(cid)
         sim_oq_stage1_all(cid)
         sim_stage1_all_interactive(cid)
 
@@ -194,15 +204,15 @@ class TestCampaignEWCQualifierIntegration(unittest.TestCase):
         self.assertEqual(resp_lock_all.status_code, 200)
         self.assertTrue(resp_lock_all.get_json()['success'])
 
-        # 7. Campaign advanced to 'master', EWC stage populated
+        # 7. Campaign advanced to 'gauntlet', EWC stage populated
         campaign = db.session.get(Campaign, cid)
-        self.assertEqual(campaign.current_stage, 'master')
+        self.assertEqual(campaign.current_stage, 'gauntlet')
 
-        # 8. View should show Advance button and Header button to Masters Toronto
+        # 8. View should show Advance button and Header button to VCT Gauntlet
         resp_view3 = self.client.get(f'/campaign/{cid}/stage/ewc_qualifier?region=pacific')
         html3 = resp_view3.data.decode('utf-8')
-        self.assertIn(f'/campaign/{cid}/stage/master', html3)
-        self.assertIn('Tới VCT Masters Toronto', html3)
+        self.assertIn(f'/campaign/{cid}/stage/gauntlet', html3)
+        self.assertIn('Tới VCT Gauntlet', html3)
         self.assertIn('Tiếp tục sang giải đấu tiếp theo', html3)
 
 

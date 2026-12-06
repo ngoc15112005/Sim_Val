@@ -6,7 +6,7 @@ from services.campaign_service import (
     create_campaign,
     run_open_qualifier_stage,
     run_kickoff_stage,
-    run_major_stage,
+    run_master_stage,
     get_oq_stage1_data,
     sim_oq_stage1_round,
     sim_oq_stage1_all,
@@ -40,7 +40,7 @@ class TestCampaignOQStage1Integration(unittest.TestCase):
 
         run_open_qualifier_stage(cid)
         run_kickoff_stage(cid)
-        run_major_stage(cid)
+        run_master_stage(cid)
 
         # 2. Campaign should now be at 'oq_stage1'
         campaign = db.session.get(Campaign, cid)

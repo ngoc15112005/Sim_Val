@@ -46,6 +46,8 @@ def create_app():
                     Campaign, CampaignClubState, CampaignStage, CampaignSeason,
                     CampaignStagePlacement, CampaignStoryline, CampaignPartnershipReview,
                     CampaignPlayer, CampaignMatchRecord,
+                    CampaignPlayerTeamStint, CampaignPlayerPlacement, CampaignPlayerEvent,
+                    CampaignTransferLog,
                 )
                 db.create_all()
 
@@ -94,6 +96,28 @@ def create_app():
                                     cursor.execute("ALTER TABLE campaign_stages ADD COLUMN data_version INTEGER NOT NULL DEFAULT 1")
                                 if 'h2h_synced_version' not in cs_cols:
                                     cursor.execute("ALTER TABLE campaign_stages ADD COLUMN h2h_synced_version INTEGER NOT NULL DEFAULT 0")
+                                if 'player_merits_applied' not in cs_cols:
+                                    cursor.execute("ALTER TABLE campaign_stages ADD COLUMN player_merits_applied BOOLEAN NOT NULL DEFAULT 0")
+
+                            cursor.execute("PRAGMA table_info(campaign_players)")
+                            cplayer_cols = [row[1] for row in cursor.fetchall()]
+                            if cplayer_cols:
+                                if 'growth_points' not in cplayer_cols:
+                                    cursor.execute("ALTER TABLE campaign_players ADD COLUMN growth_points INTEGER NOT NULL DEFAULT 0")
+                                if 'warning_points' not in cplayer_cols:
+                                    cursor.execute("ALTER TABLE campaign_players ADD COLUMN warning_points INTEGER NOT NULL DEFAULT 0")
+
+                            cursor.execute("PRAGMA table_info(campaign_match_records)")
+                            cmr_cols = [row[1] for row in cursor.fetchall()]
+                            if cmr_cols:
+                                if 'mvp_player_id' not in cmr_cols:
+                                    cursor.execute("ALTER TABLE campaign_match_records ADD COLUMN mvp_player_id INTEGER")
+                                if 'mvp_ign' not in cmr_cols:
+                                    cursor.execute("ALTER TABLE campaign_match_records ADD COLUMN mvp_ign VARCHAR(60)")
+                                if 'svp_player_id' not in cmr_cols:
+                                    cursor.execute("ALTER TABLE campaign_match_records ADD COLUMN svp_player_id INTEGER")
+                                if 'svp_ign' not in cmr_cols:
+                                    cursor.execute("ALTER TABLE campaign_match_records ADD COLUMN svp_ign VARCHAR(60)")
 
                             # Ensure composite indexes exist on legacy SQLite databases
                             for idx_sql in (
@@ -110,6 +134,15 @@ def create_app():
                                 "CREATE INDEX IF NOT EXISTS ix_cplayer_campaign_status ON campaign_players (campaign_id, status)",
                                 "CREATE INDEX IF NOT EXISTS ix_cmr_h2h ON campaign_match_records (campaign_id, pair_low_id, pair_high_id)",
                                 "CREATE INDEX IF NOT EXISTS ix_cmr_camp_year_stage ON campaign_match_records (campaign_id, year, stage_key)",
+                                "CREATE INDEX IF NOT EXISTS ix_cmr_mvp_player ON campaign_match_records (campaign_id, mvp_player_id)",
+                                "CREATE INDEX IF NOT EXISTS ix_cmr_svp_player ON campaign_match_records (campaign_id, svp_player_id)",
+                                "CREATE INDEX IF NOT EXISTS ix_cps_campaign_player ON campaign_player_stints (campaign_id, player_id)",
+                                "CREATE INDEX IF NOT EXISTS ix_cps_player_current ON campaign_player_stints (player_id, is_current)",
+                                "CREATE INDEX IF NOT EXISTS ix_cpp_campaign_player ON campaign_player_placements (campaign_id, player_id)",
+                                "CREATE INDEX IF NOT EXISTS ix_cpp_camp_year_stage ON campaign_player_placements (campaign_id, year, stage_key)",
+                                "CREATE INDEX IF NOT EXISTS ix_cpe_campaign_player ON campaign_player_events (campaign_id, player_id)",
+                                "CREATE INDEX IF NOT EXISTS ix_ctl_campaign_year ON campaign_transfer_logs (campaign_id, year)",
+                                "CREATE INDEX IF NOT EXISTS ix_ctl_camp_club ON campaign_transfer_logs (campaign_id, club_id)",
                             ):
                                 cursor.execute(idx_sql)
 

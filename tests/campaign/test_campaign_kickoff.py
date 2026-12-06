@@ -44,19 +44,19 @@ class TestCampaignKickoff(unittest.TestCase):
         for r_slug in ['pacific', 'americas', 'emea', 'china']:
             self.assertEqual(len(k_data['rosters'][r_slug]), 12)
 
-        # 4. Run Kickoff for Pacific region
+        # 4. Run Kickoff for Pacific region (Triple Elimination: 30 matches, Top 3 qualify)
         pac_res = run_kickoff_stage(campaign.id, region_slug='pacific')
         self.assertIn('pacific', pac_res)
-        self.assertEqual(pac_res['pacific']['total_matches'], 22)
-        self.assertEqual(len(pac_res['pacific']['major_qualifiers']), 2)
+        self.assertEqual(pac_res['pacific']['total_matches'], 30)
+        self.assertEqual(len(pac_res['pacific'].get('master_qualifiers') or pac_res['pacific']['major_qualifiers']), 3)
 
-        # 5. Verify CP awarded in leaderboard
+        # 5. Verify CP stays paused at 0 while ENABLE_CHAMPIONSHIP_POINTS=False
         pac_lb = get_championship_leaderboard(campaign.id, region_slug='pacific')
-        self.assertEqual(pac_lb[0]['championship_points'], 3)  # Kickoff Champion
-        self.assertEqual(pac_lb[1]['championship_points'], 2)  # Kickoff Runner-up
-        self.assertEqual(pac_lb[2]['championship_points'], 1)  # 3rd place
-        self.assertEqual(pac_lb[3]['championship_points'], 1)  # 4th place
-        self.assertEqual(pac_lb[4]['championship_points'], 0)  # 5th place
+        self.assertEqual(pac_lb[0]['championship_points'], 0)
+        self.assertEqual(pac_lb[1]['championship_points'], 0)
+        self.assertEqual(pac_lb[2]['championship_points'], 0)
+        self.assertEqual(pac_lb[3]['championship_points'], 0)
+        self.assertEqual(pac_lb[4]['championship_points'], 0)
 
         # 6. Test manual match override
         k_data_updated = get_kickoff_data(campaign.id)
@@ -80,15 +80,15 @@ class TestCampaignKickoff(unittest.TestCase):
             run_kickoff_stage(campaign.id, region_slug=r)
 
         db.session.refresh(campaign)
-        self.assertEqual(campaign.current_stage, 'major')
+        self.assertEqual(campaign.current_stage, 'master')
 
-        # 8. Verify Major stage prepared with exactly 8 teams (2 per region)
+        # 8. Verify VCT Masters (slot 'master') prepared with 12 teams (3 per region)
         major_stage = CampaignStage.query.filter_by(
-            campaign_id=campaign.id, stage_key='major'
+            campaign_id=campaign.id, stage_key='master'
         ).first()
         self.assertIsNotNone(major_stage)
         major_data = json.loads(major_stage.stage_data)
-        self.assertEqual(len(major_data['roster']), 8)
+        self.assertEqual(len(major_data['roster']), 12)
 
         # 9. Test Web Routes for Kickoff
         r = self.client.get(f'/campaign/{campaign.id}/stage/kickoff?region=pacific')

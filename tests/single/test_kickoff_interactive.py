@@ -31,7 +31,7 @@ class TestKickoffInteractive(unittest.TestCase):
     def test_init_state(self):
         self.assertEqual(self.state['region_slug'], 'pacific')
         self.assertEqual(self.state['status'], 'in_progress')
-        self.assertEqual(len(self.state['matches']), 22)
+        self.assertEqual(len(self.state['matches']), 30)
         self.assertTrue(all(m['status'] == 'pending' for m in self.state['matches']))
 
         # Upper R1 matches (4 matches) must have both teams ready
@@ -54,7 +54,7 @@ class TestKickoffInteractive(unittest.TestCase):
     def test_single_match_roll_and_manual_entry(self):
         m1 = next(m for m in self.state['matches'] if m['round_name'] == 'upper_r1_m1')
         qf1 = next(m for m in self.state['matches'] if m['round_name'] == 'upper_qf_m1')
-        lb1 = next(m for m in self.state['matches'] if m['round_name'] == 'lower_r1_m1')
+        mb1 = next(m for m in self.state['matches'] if m['round_name'] == 'mid_r1_m1')
 
         # Simulate roll
         res = resolve_kickoff_match(self.state, m1['round_name'], winner_id=None)
@@ -64,8 +64,8 @@ class TestKickoffInteractive(unittest.TestCase):
 
         # Winner feeds to Upper QF 1
         self.assertEqual(qf1['team_b']['id'], res['winner_id'])
-        # Loser feeds to Lower R1 1
-        self.assertEqual(lb1['team_a']['id'], res['loser_id'])
+        # Loser drops to Mid R1 1 (team_b_source = loser_of upper_r1_m1)
+        self.assertEqual(mb1['team_b']['id'], res['loser_id'])
 
         # Manual edit before downstream matches are played
         new_winner_id = res['loser_id']
@@ -89,10 +89,16 @@ class TestKickoffInteractive(unittest.TestCase):
         resolve_kickoff_match(self.state, qf1['round_name'], winner_id=qf1['team_a_id'])
         self.assertEqual(qf1['status'], 'completed')
 
-        # Attempt to edit m1 now must fail because qf1 is completed!
+        # Attempt to edit m1 now must fail unless cascade=True
         with self.assertRaises(ValueError) as ctx:
             resolve_kickoff_match(self.state, m1['round_name'], winner_id=m1['team_b_id'])
         self.assertIn("trận đấu nhánh tiếp theo đã hoàn thành", str(ctx.exception))
+
+        # With cascade=True, m1 flips and resets downstream qf1 cleanly
+        resolve_kickoff_match(self.state, m1['round_name'], winner_id=m1['team_b_id'], cascade=True)
+        self.assertEqual(m1['winner_id'], m1['team_b_id'])
+        self.assertEqual(qf1['status'], 'pending')
+        self.assertEqual(qf1['team_b']['id'], m1['team_b_id'])
 
     def test_sim_round_progression(self):
         # Wave 1 (Upper R1: 4 matches)
@@ -103,25 +109,25 @@ class TestKickoffInteractive(unittest.TestCase):
         c2 = sim_kickoff_round(self.state)
         self.assertEqual(c2, 4)
 
-        # Wave 3 (Upper SF: 2 matches + Lower R1: 4 matches [Losers of Upper R1 vs Losers of Upper QF] = 6 matches)
+        # Wave 3 (Upper SF: 2 matches + Mid R1: 4 matches [Losers of Upper R1 vs Losers of Upper QF] = 6 matches)
         c3 = sim_kickoff_round(self.state)
         self.assertEqual(c3, 6)
 
     def test_full_kickoff_simulation_and_standings(self):
         total = sim_kickoff_remaining(self.state)
-        self.assertEqual(total, 22)
+        self.assertEqual(total, 30)
         self.assertEqual(self.state['status'], 'completed')
         self.assertEqual(len(self.state['standings']), 12)
-        self.assertEqual(len(self.state['major_qualifiers']), 2)
+        self.assertEqual(len(self.state['major_qualifiers']), 3)
 
         st = self.state['standings']
-        # Check Championship Points allocation
+        # Check Championship Points allocation (4/3/2/1)
         self.assertEqual(st[0]['rank'], 1)
-        self.assertEqual(st[0]['championship_points'], 3)
+        self.assertEqual(st[0]['championship_points'], 4)
         self.assertEqual(st[1]['rank'], 2)
-        self.assertEqual(st[1]['championship_points'], 2)
+        self.assertEqual(st[1]['championship_points'], 3)
         self.assertEqual(st[2]['rank'], 3)
-        self.assertEqual(st[2]['championship_points'], 1)
+        self.assertEqual(st[2]['championship_points'], 2)
         self.assertEqual(st[3]['rank'], 4)
         self.assertEqual(st[3]['championship_points'], 1)
         self.assertEqual(st[4]['rank'], 5)

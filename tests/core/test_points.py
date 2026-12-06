@@ -10,19 +10,21 @@ from engine.points import (
 class TestChampionshipPoints(unittest.TestCase):
 
     def test_point_values_across_stages(self):
-        # 1. Kickoff
-        self.assertEqual(get_stage_points('kickoff', rank=1), 3)
-        self.assertEqual(get_stage_points('kickoff', rank=2), 2)
-        self.assertEqual(get_stage_points('kickoff', rank=3), 1)
+        # 1. Kickoff (VCT 2026 Triple Elimination: 4/3/2/1)
+        self.assertEqual(get_stage_points('kickoff', rank=1), 4)
+        self.assertEqual(get_stage_points('kickoff', rank=2), 3)
+        self.assertEqual(get_stage_points('kickoff', rank=3), 2)
         self.assertEqual(get_stage_points('kickoff', rank=4), 1)
         self.assertEqual(get_stage_points('kickoff', rank=5), 0)
 
-        # 2. Masters Bangkok (VCT Major)
-        self.assertEqual(get_stage_points('major', rank=1), 5)
-        self.assertEqual(get_stage_points('major', rank=2), 3)
-        self.assertEqual(get_stage_points('major', rank=3), 2)
-        self.assertEqual(get_stage_points('major', rank=4), 1)
-        self.assertEqual(get_stage_points('major', rank=5), 0)
+        # 2. VCT Masters 1 (slot 'major', 12 teams: equal to Masters 2 -> 7/5/4/3/2/2)
+        self.assertEqual(get_stage_points('major', rank=1), 7)
+        self.assertEqual(get_stage_points('major', rank=2), 5)
+        self.assertEqual(get_stage_points('major', rank=3), 4)
+        self.assertEqual(get_stage_points('major', rank=4), 3)
+        self.assertEqual(get_stage_points('major', rank=5), 2)
+        self.assertEqual(get_stage_points('major', rank=6), 2)
+        self.assertEqual(get_stage_points('major', rank=7), 0)
 
         # 3. Stage 1 Regular Season
         self.assertEqual(get_stage_points('stage1_regular', regular_wins=4), 4)

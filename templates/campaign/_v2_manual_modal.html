@@ -1,0 +1,110 @@
+<!-- Shared Manual Match Score Modal & Action Script for V2 International Stages -->
+<div id="v2-manual-modal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 9999; align-items: center; justify-content: center;">
+  <div class="card" style="width: 440px; max-width: 94vw; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+      <h3 id="v2-modal-title" style="margin: 0; font-size: 1.15em;">Nhập Tỉ Số</h3>
+      <button type="button" onclick="closeV2ManualModal()" style="background: none; border: none; color: var(--dim); font-size: 1.4em; cursor: pointer;">&times;</button>
+    </div>
+    <div id="v2-modal-match-label" style="font-size: 0.85em; color: var(--dim); margin-bottom: 12px;"></div>
+    <div style="display: flex; justify-content: space-between; align-items: center; background: var(--bg); padding: 10px; border-radius: 6px; margin-bottom: 14px; font-weight: bold;">
+      <span id="v2-modal-team-a" style="color: #60a5fa;">Team A</span>
+      <span style="color: var(--dim);">VS</span>
+      <span id="v2-modal-team-b" style="color: #f87171;">Team B</span>
+    </div>
+    <div id="v2-modal-quick-buttons" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px;"></div>
+    <div id="v2-modal-maps-container" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px;"></div>
+    <div style="display: flex; gap: 8px; justify-content: flex-end;">
+      <button type="button" onclick="closeV2ManualModal()" class="btn-sm" style="background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 8px 14px; border-radius: 6px; cursor: pointer;">Hủy</button>
+      <button type="button" onclick="submitV2CustomScore()" class="btn-start" style="background: var(--accent); color: #fff; border: none; padding: 8px 16px; border-radius: 6px; font-weight: bold; cursor: pointer;">Lưu Tỉ Số</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const V2_API_BASE = '{{ v2_api_base }}';
+let v2ModalMatchId = null;
+let v2ModalTeamAId = null;
+let v2ModalTeamBId = null;
+let v2ModalBo = 3;
+
+async function v2RollMatch(matchId) {
+  const res = await API.post(`${V2_API_BASE}/match/sim`, { match_id: matchId });
+  if (res.error) { alert(res.error); return; }
+  window.location.reload();
+}
+
+async function v2SimRound() {
+  const btn = document.getElementById('btn-v2-sim-round');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang mô phỏng...'; }
+  const res = await API.post(`${V2_API_BASE}/sim-round`, { auto_confirm: true });
+  if (res.error) { alert(res.error); if (btn) { btn.disabled = false; btn.textContent = '⚡ Sim vòng hiện tại'; } return; }
+  window.location.reload();
+}
+
+async function v2SimTournament(confirmText) {
+  if (confirmText && !confirm(confirmText)) return;
+  const btn = document.getElementById('btn-v2-sim-all');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang mô phỏng...'; }
+  const res = await API.post(`${V2_API_BASE}/sim-all`, { auto_confirm: true });
+  if (res.error) { alert(res.error); if (btn) { btn.disabled = false; } return; }
+  window.location.reload();
+}
+
+function openV2ManualModal(matchId, label, taId, taCode, taName, tbId, tbCode, tbName, bo) {
+  v2ModalMatchId = matchId; v2ModalTeamAId = taId; v2ModalTeamBId = tbId; v2ModalBo = bo || 3;
+  document.getElementById('v2-modal-match-label').textContent = `${label} (BO${v2ModalBo})`;
+  document.getElementById('v2-modal-team-a').textContent = `${taName} (${taCode})`;
+  document.getElementById('v2-modal-team-b').textContent = `${tbName} (${tbCode})`;
+
+  const qEl = document.getElementById('v2-modal-quick-buttons');
+  qEl.innerHTML = v2ModalBo === 5 ? `
+    <button type="button" onclick="sendV2Manual(${taId}, [{'map_number':1,'winner_id':${taId},'team_a_score':13,'team_b_score':8},{'map_number':2,'winner_id':${taId},'team_a_score':13,'team_b_score':9},{'map_number':3,'winner_id':${taId},'team_a_score':13,'team_b_score':7}])" style="padding:7px;background:rgba(59,130,246,0.2);border:1px solid #3b82f6;color:#fff;border-radius:6px;cursor:pointer;">${taCode} 3-0</button>
+    <button type="button" onclick="sendV2Manual(${tbId}, [{'map_number':1,'winner_id':${tbId},'team_a_score':8,'team_b_score':13},{'map_number':2,'winner_id':${tbId},'team_a_score':9,'team_b_score':13},{'map_number':3,'winner_id':${tbId},'team_a_score':7,'team_b_score':13}])" style="padding:7px;background:rgba(239,68,68,0.2);border:1px solid #ef4444;color:#fff;border-radius:6px;cursor:pointer;">${tbCode} 3-0</button>
+    <button type="button" onclick="sendV2Manual(${taId}, [])" style="padding:7px;background:rgba(59,130,246,0.2);border:1px solid #3b82f6;color:#fff;border-radius:6px;cursor:pointer;">${taCode} Thắng (Auto Maps)</button>
+    <button type="button" onclick="sendV2Manual(${tbId}, [])" style="padding:7px;background:rgba(239,68,68,0.2);border:1px solid #ef4444;color:#fff;border-radius:6px;cursor:pointer;">${tbCode} Thắng (Auto Maps)</button>
+  ` : `
+    <button type="button" onclick="sendV2Manual(${taId}, [{'map_number':1,'winner_id':${taId},'team_a_score':13,'team_b_score':8},{'map_number':2,'winner_id':${taId},'team_a_score':13,'team_b_score':9}])" style="padding:7px;background:rgba(59,130,246,0.2);border:1px solid #3b82f6;color:#fff;border-radius:6px;cursor:pointer;">${taCode} 2-0</button>
+    <button type="button" onclick="sendV2Manual(${tbId}, [{'map_number':1,'winner_id':${tbId},'team_a_score':8,'team_b_score':13},{'map_number':2,'winner_id':${tbId},'team_a_score':9,'team_b_score':13}])" style="padding:7px;background:rgba(239,68,68,0.2);border:1px solid #ef4444;color:#fff;border-radius:6px;cursor:pointer;">${tbCode} 2-0</button>
+    <button type="button" onclick="sendV2Manual(${taId}, [])" style="padding:7px;background:rgba(59,130,246,0.2);border:1px solid #3b82f6;color:#fff;border-radius:6px;cursor:pointer;">${taCode} Thắng (Auto Maps)</button>
+    <button type="button" onclick="sendV2Manual(${tbId}, [])" style="padding:7px;background:rgba(239,68,68,0.2);border:1px solid #ef4444;color:#fff;border-radius:6px;cursor:pointer;">${tbCode} Thắng (Auto Maps)</button>
+  `;
+
+  const mc = document.getElementById('v2-modal-maps-container');
+  mc.innerHTML = '';
+  for (let i = 1; i <= v2ModalBo; i++) {
+    mc.innerHTML += `<div style="display:flex;align-items:center;justify-content:space-between;padding:4px 8px;background:var(--bg);border-radius:4px;">
+      <span>Map ${i}</span>
+      <input type="number" id="v2-map-${i}-a" min="0" max="99" placeholder="13" style="width:52px;text-align:center;">
+      <span>-</span>
+      <input type="number" id="v2-map-${i}-b" min="0" max="99" placeholder="9" style="width:52px;text-align:center;">
+    </div>`;
+  }
+  document.getElementById('v2-manual-modal').style.display = 'flex';
+}
+
+function closeV2ManualModal() { document.getElementById('v2-manual-modal').style.display = 'none'; }
+
+async function submitV2CustomScore() {
+  const maps = [];
+  let wa = 0, wb = 0;
+  for (let i = 1; i <= v2ModalBo; i++) {
+    const aVal = document.getElementById(`v2-map-${i}-a`).value.trim();
+    const bVal = document.getElementById(`v2-map-${i}-b`).value.trim();
+    if (!aVal && !bVal) continue;
+    const sa = parseInt(aVal || '0', 10), sb = parseInt(bVal || '0', 10);
+    if (sa === sb) { alert(`Map ${i} không thể hòa.`); return; }
+    if (sa > sb) wa++; else wb++;
+    maps.push({ map_number: i, team_a_score: sa, team_b_score: sb, winner_id: sa > sb ? v2ModalTeamAId : v2ModalTeamBId });
+  }
+  if (!maps.length) { alert('Nhập ít nhất 1 map hoặc dùng nút chọn nhanh.'); return; }
+  await sendV2Manual(wa > wb ? v2ModalTeamAId : v2ModalTeamBId, maps);
+}
+
+async function sendV2Manual(winnerId, maps) {
+  const res = await API.post(`${V2_API_BASE}/match/manual`, {
+    match_id: v2ModalMatchId, winner_id: winnerId, maps: maps,
+  });
+  if (res.error) { alert(res.error); return; }
+  window.location.reload();
+}
+</script>

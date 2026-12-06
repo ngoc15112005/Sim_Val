@@ -2,6 +2,7 @@
 test_campaign_stage2.py — Integration test for VCT Stage 2 in Campaign Mode.
 """
 
+import json
 import unittest
 from app import create_app
 from models import db, Campaign, CampaignStage
@@ -9,11 +10,11 @@ from services.campaign_service import (
     create_campaign,
     run_open_qualifier_stage,
     run_kickoff_stage,
-    run_major_stage,
+    run_master_stage,
     sim_oq_stage1_all,
     sim_stage1_all_interactive,
     sim_ewc_qualifier_all_interactive,
-    sim_master_tournament_interactive,
+    sim_gauntlet_tournament_interactive,
     sim_ewc_tournament_interactive,
     sim_oq_stage2_all,
     get_stage2_data,
@@ -49,11 +50,11 @@ class TestCampaignStage2Integration(unittest.TestCase):
 
         run_open_qualifier_stage(cid)
         run_kickoff_stage(cid)
-        run_major_stage(cid)
+        run_master_stage(cid)
         sim_oq_stage1_all(cid)
         sim_stage1_all_interactive(cid)
         sim_ewc_qualifier_all_interactive(cid)
-        sim_master_tournament_interactive(cid)
+        sim_gauntlet_tournament_interactive(cid)
         sim_ewc_tournament_interactive(cid)
         sim_oq_stage2_all(cid)
 
@@ -141,13 +142,10 @@ class TestCampaignStage2Integration(unittest.TestCase):
         self.assertIsNotNone(pac_updated['third_place'])
         self.assertIsNotNone(pac_updated['fourth_place'])
 
-        # Check 4 Champions Paris Qualifiers
-        self.assertEqual(len(pac_updated['champions_qualifiers']), 4)
+        # Check 5 Regional Champions Slots (2 Stage 3 Elo + 2 Stage 2 Direct/Cascade + 1 Stage 1 Regional Elo)
+        self.assertEqual(len(pac_updated['champions_qualifiers']), 5)
         champ_qual = pac_updated['champions_qualifiers']
-        self.assertEqual(champ_qual[0]['champions_seed'], 1)
-        self.assertEqual(champ_qual[1]['champions_seed'], 2)
-        self.assertEqual(champ_qual[2]['champions_seed'], 3)
-        self.assertEqual(champ_qual[3]['champions_seed'], 4)
+        self.assertEqual([q['champions_seed'] for q in champ_qual], [1, 2, 3, 4, 5])
 
         # 9. Test sim all 4 regions
         all_res = self.client.post(
@@ -164,9 +162,12 @@ class TestCampaignStage2Integration(unittest.TestCase):
         stage_rec = CampaignStage.query.filter_by(campaign_id=cid, stage_key='stage2').first()
         self.assertEqual(stage_rec.status, 'completed')
 
-        # Check that champion stage was prepared with 16 qualifiers
+        # Check that champion stage was prepared with 32 unique teams
         champ_stage = CampaignStage.query.filter_by(campaign_id=cid, stage_key='champion').first()
         self.assertIsNotNone(champ_stage)
+        ch_json = json.loads(champ_stage.stage_data)
+        self.assertEqual(len(ch_json['roster']), 32)
+        self.assertEqual(len({t['id'] for t in ch_json['roster']}), 32)
 
 
 if __name__ == '__main__':

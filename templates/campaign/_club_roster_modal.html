@@ -14,9 +14,12 @@
           Đang tải thông tin đội hình...
         </div>
       </div>
-      <div style="display: flex; align-items: center; gap: 8px;">
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
         <button type="button" id="crm-btn-create-custom" class="btn-sm" onclick="crmOpenCustomPlayer()" style="padding: 7px 12px; background: rgba(168, 85, 247, 0.18); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.45); border-radius: 6px; font-weight: 700; cursor: pointer;">
           ✨ Tạo Tuyển Thủ vào CLB
+        </button>
+        <button type="button" class="btn-sm" onclick="crmOpenBulkPlayer()" style="padding: 7px 12px; background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.45); border-radius: 6px; font-weight: 700; cursor: pointer;" title="Tạo hàng loạt tuyển thủ cho CLB hoặc Chợ Tự Do">
+          ⚡ Sinh Hàng Loạt
         </button>
         <button type="button" id="crm-btn-autofill" class="btn-sm" onclick="crmAutoFillRoster()" style="padding: 7px 12px; background: rgba(251, 191, 36, 0.15); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.45); border-radius: 6px; font-weight: 700; cursor: pointer;">
           ⚡ AI Tự Động Điền
@@ -341,7 +344,7 @@ function crmPlayerRowHtml(p, slot, idx) {
         <span style="font-size:1.15em;">${p.nationality_flag || '🏳️'}</span>
         <div style="min-width:0;">
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            <strong style="color:#fff; font-size:0.95em;">${p.ign}</strong>
+            <button type="button" onclick="openPlayerProfileModal(${Number(p.id)}, CRM_STATE.campaignId)" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#fff;font-weight:800;font-size:0.95em;text-align:left;" title="Xem lịch sử &amp; thành tích ${p.ign}">${p.ign}</button>
             <span style="font-size:0.75em; color:var(--dim);">${p.age}t</span>
             ${crmGetRoleBadgeHtml(p)}
             ${p.is_custom ? '<span style="font-size:0.68em; padding:1px 5px; border-radius:3px; background:rgba(244,114,182,0.18); color:#f472b6;">CUSTOM</span>' : ''}
@@ -391,7 +394,7 @@ function renderCrmFreeAgents() {
           <span>${p.nationality_flag || '🏳️'}</span>
           <div style="min-width:0;">
             <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-              <strong style="color:#fff;">${p.ign}</strong>
+              <button type="button" onclick="openPlayerProfileModal(${Number(p.id)}, CRM_STATE.campaignId)" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#fff;font-weight:800;font-size:inherit;text-align:left;" title="Xem lịch sử &amp; thành tích ${p.ign}">${p.ign}</button>
               <span style="color:var(--dim); font-size:0.85em;">${p.age}t</span>
               ${crmGetRoleBadgeHtml(p)}
               <span style="color:${b >= 3 ? '#fbbf24' : '#4ade80'}; font-weight:800;">+${b}</span>
@@ -502,6 +505,19 @@ function crmOpenCustomPlayer() {
     });
   } else {
     alert('Chưa tải mô-đun Tạo Tuyển Thủ!');
+  }
+}
+
+function crmOpenBulkPlayer() {
+  if (typeof openBulkPlayerGenerator === 'function') {
+    openBulkPlayerGenerator(CRM_STATE.campaignId, CRM_STATE.clubId, async () => {
+      await crmReload();
+      if (typeof CRM_STATE.onSaved === 'function' && CRM_STATE.data) {
+        CRM_STATE.onSaved(CRM_STATE.data);
+      }
+    });
+  } else {
+    alert('Chưa tải mô-đun Tạo Hàng Loạt Tuyển Thủ!');
   }
 }
 </script>

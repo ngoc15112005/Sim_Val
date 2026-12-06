@@ -479,7 +479,12 @@ COUNTRY_IGN_POOLS: Dict[str, List[str]] = {
     "SG_MY": ["Lix", "Zenith", "Kage", "RazeMY", "Syz", "Velo", "Zeph", "Xel", "Aiden", "KaelSG", "Jovan", "NeroSG", "Rayn"],
     "ID": ["Bima", "Raka", "Zaky", "Diaz", "Fajar", "Hafiz", "Rey", "Candra", "Arga", "Naufal", "Galih", "Bagas", "Vino"],
     "TH": ["Klao", "Namo", "TaeTH", "Poon", "Bozz", "MewTH", "Oat", "Khao", "Nonny", "BossTH", "Winz", "Tle", "BankTH"],
-    "VN": ["Hoang", "PhongZ", "Khang", "MinhZ", "DucAnh", "TuanKiet", "V1et", "Loi", "Quang", "Huy", "BinVN", "Nhat", "Phat", "Dat", "Bao", "Nghia"],
+    "VN": [
+        "Hoang", "PhongZ", "Khang", "MinhZ", "DucAnh", "TuanKiet", "V1et", "Loi",
+        "Quang", "Huy", "BinVN", "Nhat", "Phat", "Dat", "Bao", "Nghia",
+        "Kien", "Trung", "Linh", "Thinh", "Dung", "Tuan", "Cuong", "Son",
+        "Hung", "Khanh", "Vy", "Lam", "Binh", "Hieu", "Nam", "Duy",
+    ],
     "PH": ["Marco", "Caleb", "Renz", "Jace", "Drei", "ZekePH", "Gelo", "Yohan", "KenjiPH", "Vince", "Kiko", "EnzoPH"],
     "SA": ["Aryan", "Rohan", "Kabir", "Dev", "Zaid", "Vihaan", "Rehan", "Arjun", "Karan", "Samar", "Nikhil", "Ishaan"],
     "TR": ["Emre", "Kaan", "Kerem", "Arda", "Efe", "Bora", "Mert", "Burak", "Yigit", "Deniz", "Ozan", "Sarp", "Alp", "Cem"],

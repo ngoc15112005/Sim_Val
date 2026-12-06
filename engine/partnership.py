@@ -604,7 +604,7 @@ def evaluate_club_partnership(
     base_rating = float(club_dict.get("base_rating") or 80)
 
     story_rating = float(club_state_dict.get("story_rating") or base_rating)
-    power_score = float(club_state_dict.get("power_score") or 1500.0)
+    power_score = float(club_state_dict.get("team_elo") or club_state_dict.get("power_score") or 1500.0)
     is_incumbent_partner = bool(club_state_dict.get("is_partner", False))
 
     country_info = get_club_country_info(short_code, region_slug)
@@ -612,7 +612,7 @@ def evaluate_club_partnership(
     market_norm = country_info["market_norm"]
 
     # ── Phân tích dữ liệu giải đấu thực tế trong 24 tháng (placements_24m) ──
-    intl_stages = {"major", "master", "ewc", "champion"}
+    intl_stages = {"major", "master", "gauntlet", "ewc", "champion"}
     main_regional_stages = {"kickoff", "stage1", "stage2"}
     oq_stages = {"open_qualifier", "oq_stage1", "oq_stage2", "ewc_qualifier"}
 
@@ -648,7 +648,7 @@ def evaluate_club_partnership(
         if s_key in intl_stages:
             intl_appearances += 1
             main_stage_appearances += 1
-            tier_mult = 1.4 if s_key == "champion" else (1.2 if s_key in ("master", "ewc") else 1.0)
+            tier_mult = 1.4 if s_key == "champion" else (1.2 if s_key in ("gauntlet", "ewc") else 1.0)
             if rank == 1:
                 intl_titles += 1
                 intl_podiums += 1
@@ -745,8 +745,8 @@ def evaluate_club_partnership(
     if is_incumbent_partner:
         org_base += 5.5  # Đội Partner đương nhiệm có sẵn hệ thống vận hành & kênh fan VCT
 
-    # Hiệu ứng phong độ và sức mạnh câu lạc bộ lên sức hút truyền thông & tài trợ
-    perf_momentum = clamp((power_score - 1380.0) / 320.0, 0.0, 1.0) * 18.0
+    # Hiệu ứng phong độ và thành tích (Global Elo) lên sức hút truyền thông & tài trợ
+    perf_momentum = clamp((power_score - 1440.0) / 220.0, 0.0, 1.0) * 18.0
     intl_clout = min(20.0, intl_appearances * 4.5 + intl_titles * 7.0 + regional_titles * 3.5)
 
     # ── TÍNH ĐIỂM CHI TIẾT 19 CHỈ SỐ (A1..E3) ──
@@ -830,12 +830,11 @@ def evaluate_club_partnership(
         28.0, 100.0
     )
 
-    # 5. Pillar E: Competitive Success (15 pts) — Bám sát thành tích thực tế 24 tháng
-    # Nếu là mùa đầu hoặc ít dữ liệu, kết hợp với power_score và story_rating thực tế
-    fallback_comp = clamp((story_rating - 65.0) * 2.4 + (power_score - 1420.0) * 0.12, 12.0, 92.0)
+    # 5. Pillar E: Competitive Success (15 pts) — Bám sát thành tích & Global Elo thực tế 24 tháng
+    fallback_comp = clamp((story_rating - 65.0) * 2.4 + (power_score - 1440.0) * 0.14, 12.0, 92.0)
     if len(placements_24m) > 0:
         e1_from_placements = clamp(
-            tournament_points_raw * 1.35 + (total_cp_earned * 2.2) + (win_rate * 22.0),
+            tournament_points_raw * 1.65 + (intl_podiums * 6.5) + (win_rate * 22.0),
             8.0, 100.0
         )
         e1_actual = round(0.78 * e1_from_placements + 0.22 * fallback_comp, 2)
@@ -1008,6 +1007,7 @@ def evaluate_club_partnership(
         "was_partner": is_incumbent_partner,
         "story_rating": int(story_rating),
         "power_score": round(power_score, 1),
+        "global_elo": round(power_score, 1),
         "total_score": total_score,
         "score_band": score_band,
         "score_band_label": score_band_label,

@@ -10,14 +10,14 @@ from services.campaign_service import (
     create_campaign,
     run_open_qualifier_stage,
     run_kickoff_stage,
-    run_major_stage,
+    run_master_stage,
     sim_oq_stage1_all,
     sim_stage1_all_interactive,
     sim_ewc_qualifier_all_interactive,
-    get_master_data,
-    resolve_master_match_interactive,
-    sim_master_round_interactive,
-    sim_master_tournament_interactive,
+    get_gauntlet_data,
+    resolve_gauntlet_match_interactive,
+    sim_gauntlet_round_interactive,
+    sim_gauntlet_tournament_interactive,
 )
 
 
@@ -46,47 +46,44 @@ class TestCampaignMasterIntegration(unittest.TestCase):
 
         run_open_qualifier_stage(cid)
         run_kickoff_stage(cid)
-        run_major_stage(cid)
+        run_master_stage(cid)
         sim_oq_stage1_all(cid)
         sim_stage1_all_interactive(cid)
         sim_ewc_qualifier_all_interactive(cid)
 
-        # 2. Campaign current stage should now be 'master'
+        # 2. Campaign current stage should now be 'gauntlet'
         campaign = db.session.get(Campaign, cid)
-        self.assertEqual(campaign.current_stage, 'master')
+        self.assertEqual(campaign.current_stage, 'gauntlet')
 
-        # 3. Verify Master stage data initialized
-        master_data = get_master_data(cid)
-        self.assertIsNotNone(master_data)
-        self.assertIn('roster', master_data)
-        self.assertEqual(len(master_data['roster']), 12)
+        # 3. Verify Gauntlet stage data initialized with 16 teams (4x Seeds 1, 2, 3, 4)
+        gauntlet_data = get_gauntlet_data(cid)
+        self.assertIsNotNone(gauntlet_data)
+        self.assertIn('roster', gauntlet_data)
+        self.assertEqual(len(gauntlet_data['roster']), 16)
 
-        # Verify Seeds: 4 Seed 1s (Champions), 4 Seed 2s (Runners-up), 4 Seed 3s (3rd place)
-        seeds = [t['regional_seed'] for t in master_data['roster']]
+        seeds = [t['regional_seed'] for t in gauntlet_data['roster']]
         self.assertEqual(seeds.count(1), 4)
         self.assertEqual(seeds.count(2), 4)
         self.assertEqual(seeds.count(3), 4)
+        self.assertEqual(seeds.count(4), 4)
 
-        res = master_data.get('result')
+        res = gauntlet_data.get('result')
         self.assertIsNotNone(res)
-        self.assertEqual(res['status'], 'in_progress')
-        self.assertEqual(res['current_stage'], 'swiss')
-        self.assertEqual(len(res['direct_teams']), 4)
-        self.assertEqual(len(res['swiss_teams']), 8)
-        self.assertEqual(len(res['swiss_matches']), 4)  # Round 1 matches
+        self.assertEqual(res['status'], 'swiss_1')
+        s1_matches = res['swiss_stages']['swiss_1']['matches']
+        self.assertEqual(len(s1_matches), 4)  # Round 1 matches (Seed 3 & Seed 4)
 
-        # 4. Verify Web Route GET /campaign/<cid>/stage/master
-        resp = self.client.get(f'/campaign/{cid}/stage/master')
+        # 4. Verify Web Route GET /campaign/<cid>/stage/gauntlet
+        resp = self.client.get(f'/campaign/{cid}/stage/gauntlet')
         self.assertEqual(resp.status_code, 200)
-        self.assertIn('VCT Masters'.encode('utf-8'), resp.data)
+        self.assertIn('VCT Gauntlet'.encode('utf-8'), resp.data)
 
-        # 5. Test API: Manual match override on first Swiss match
-        first_match = res['swiss_matches'][0]
+        # 5. Test API: Manual match override on first Swiss Stage 1 match
+        first_match = s1_matches[0]
         team_a_id = first_match['team_a']['id']
-        team_b_id = first_match['team_b']['id']
 
         manual_res = self.client.post(
-            f'/api/campaign/{cid}/master/match/manual',
+            f'/api/campaign/{cid}/gauntlet/match/manual',
             json={
                 'match_id': first_match['id'],
                 'winner_id': team_a_id,
@@ -102,10 +99,10 @@ class TestCampaignMasterIntegration(unittest.TestCase):
         self.assertEqual(manual_data['result']['match']['winner_id'], team_a_id)
         self.assertTrue(manual_data['result']['match']['is_manual'])
 
-        # 6. Test API: Sim single match roll on second Swiss match
-        second_match = res['swiss_matches'][1]
+        # 6. Test API: Sim single match roll on second Swiss Stage 1 match
+        second_match = s1_matches[1]
         sim_res = self.client.post(
-            f'/api/campaign/{cid}/master/match/sim',
+            f'/api/campaign/{cid}/gauntlet/match/sim',
             json={'match_id': second_match['id']}
         )
         self.assertEqual(sim_res.status_code, 200)
@@ -114,53 +111,42 @@ class TestCampaignMasterIntegration(unittest.TestCase):
         self.assertIsNotNone(sim_data['result']['match']['winner_id'])
 
         # 7. Test API: Sim active round
-        round_res = self.client.post(f'/api/campaign/{cid}/master/sim-round', json={})
+        round_res = self.client.post(f'/api/campaign/{cid}/gauntlet/sim-round', json={})
         self.assertEqual(round_res.status_code, 200)
         self.assertTrue(round_res.get_json()['success'])
 
-        # 8. Test API: Sim entire remaining tournament
-        all_res = self.client.post(f'/api/campaign/{cid}/master/sim-all', json={})
+        # 8. Test API: Sim entire remaining Gauntlet tournament
+        all_res = self.client.post(f'/api/campaign/{cid}/gauntlet/sim-all', json={})
         self.assertEqual(all_res.status_code, 200)
         self.assertTrue(all_res.get_json()['success'])
 
         # 9. Verify completion state
-        updated_data = get_master_data(cid)
+        updated_data = get_gauntlet_data(cid)
         final_res = updated_data['result']
         self.assertEqual(final_res['status'], 'completed')
-        self.assertEqual(final_res['current_stage'], 'playoffs')
-        self.assertEqual(len(final_res['swiss_qualifiers']), 4)
-        self.assertEqual(len(final_res['swiss_eliminated']), 4)
-        self.assertEqual(len(final_res['playoff_matches']), 14)
+        for sk in ('swiss_1', 'swiss_2', 'swiss_3'):
+            sw = final_res['swiss_stages'][sk]
+            self.assertEqual(sw['status'], 'completed')
+            self.assertEqual(len(sw['advancing_teams']), 4)
+            self.assertEqual(len(sw['eliminated_teams']), 4)
         self.assertIsNotNone(final_res['champion'])
         self.assertIsNotNone(final_res['runner_up'])
 
-        # 10. Verify Standings and Championship Points (7, 5, 4, 3, 2, 2, 0...)
-        standings = final_res['standings']
-        self.assertEqual(len(standings), 12)
-        self.assertEqual(standings[0]['rank'], 1)
-        self.assertEqual(standings[0]['cp'], 7)
-        self.assertEqual(standings[1]['rank'], 2)
-        self.assertEqual(standings[1]['cp'], 5)
-        self.assertEqual(standings[2]['rank'], 3)
-        self.assertEqual(standings[2]['cp'], 4)
-        self.assertEqual(standings[3]['rank'], 4)
-        self.assertEqual(standings[3]['cp'], 3)
-        self.assertEqual(standings[4]['rank'], 5)
-        self.assertEqual(standings[4]['cp'], 2)
-        self.assertEqual(standings[5]['rank'], 6)
-        self.assertEqual(standings[5]['cp'], 2)
+        # 10. Verify Final Standings ranks 1..16
+        standings = final_res['final_standings']
+        self.assertEqual([r['rank'] for r in standings], list(range(1, 17)))
 
         # 11. Verify Campaign and Stage transitions
         campaign = db.session.get(Campaign, cid)
         self.assertEqual(campaign.current_stage, 'ewc')
-        m_stage = CampaignStage.query.filter_by(campaign_id=cid, stage_key='master').first()
-        self.assertEqual(m_stage.status, 'completed')
+        g_stage = CampaignStage.query.filter_by(campaign_id=cid, stage_key='gauntlet').first()
+        self.assertEqual(g_stage.status, 'completed')
 
-        # 12. Verify Championship Points in club state for Champion (+7 CP)
+        # 12. Verify Champion placement recorded and CP stays paused (0)
         champ_id = final_res['champion']['id']
         champ_cs = CampaignClubState.query.filter_by(campaign_id=cid, club_id=champ_id).first()
-        self.assertEqual(champ_cs.get_stage_rank('master'), 1)
-        self.assertGreaterEqual(champ_cs.championship_points, 7)
+        self.assertEqual(champ_cs.get_stage_rank('gauntlet'), 1)
+        self.assertEqual(champ_cs.championship_points, 0)
 
 
 if __name__ == '__main__':

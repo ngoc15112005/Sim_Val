@@ -4,7 +4,7 @@
 
 <section class="hero">
   <h1>VALORANT Tournament Simulator</h1>
-  <p>Mô phỏng giải VCT quốc tế: Major (8), Master (12), Champion (16), EWC (16)</p>
+  <p>Mô phỏng giải VCT quốc tế: VCT Masters (12), VCT Gauntlet (16), EWC (24), VALORANT Champions (32)</p>
 </section>
 
 <div class="two-col">
@@ -13,16 +13,16 @@
     <form id="create-form">
       <label>Loại giải:</label>
       <select id="tour-type">
-        <option value="major">Major (8 đội)</option>
-        <option value="master">Master (12 đội)</option>
-        <option value="champion">Champion (16 đội)</option>
-        <option value="ewc">EWC (16 đội)</option>
+        <option value="master">VCT Masters (12 đội)</option>
+        <option value="gauntlet">VCT Gauntlet (16 đội)</option>
+        <option value="ewc">EWC (24 đội · 16 Regional + 8 At-large)</option>
+        <option value="champion">VALORANT Champions (32 đội · 20 Regional + 12 At-large)</option>
       </select>
 
       <label>Tên giải:</label>
-      <input type="text" id="tour-name" placeholder="VD: Major 2026">
+      <input type="text" id="tour-name" placeholder="VD: VCT Masters 2026">
 
-      <label>Chọn đội (<span id="slot-count">0</span>/<span id="slot-max">8</span>):</label>
+      <label>Chọn đội (<span id="slot-count">0</span>/<span id="slot-max">12</span>):</label>
       <div id="slot-grid">Đang tải...</div>
 
       <div class="form-actions">
@@ -75,29 +75,51 @@
 {% block scripts %}
 <script>
 let allClubs = [];
-let tourType = 'major';
+let tourType = 'master';
 
 const REGION_SLOTS = {
-    major:   { pacific: 2, americas: 2, emea: 2, china: 2 },
-    master:  { pacific: 3, americas: 3, emea: 3, china: 3 },
-    champion:{ pacific: 4, americas: 4, emea: 4, china: 4 },
-    ewc:     { pacific: 4, americas: 4, emea: 4, china: 4 },
+    major:    { pacific: 3, americas: 3, emea: 3, china: 3 },
+    master:   { pacific: 3, americas: 3, emea: 3, china: 3 },
+    gauntlet: { pacific: 4, americas: 4, emea: 4, china: 4 },
+    ewc:      { pacific: 4, americas: 4, emea: 4, china: 4 },
+    champion: { pacific: 5, americas: 5, emea: 5, china: 5 },
+};
+
+const ATLARGE_SLOTS = {
+    ewc: 8,
+    champion: 12,
 };
 
 const TOUR_LABELS = {
-    major:    ['', ''],
+    major:    ['(auto)', '(swiss)', '(swiss)'],
     master:   ['(auto)', '(swiss)', '(swiss)'],
-    champion: ['', '', '', ''],
-    ewc:      ['(Stage 1 #1)', '(Stage 1 #2)', '(Qualifier #1)', '(Qualifier #2)'],
+    gauntlet: ['(S3 Bye)', '(S2 Bye)', '(S1)', '(S1)'],
+    ewc:      ['(Main Swiss)', '(Main Swiss)', '(Qual #1)', '(Qual #2)'],
+    champion: ['(S3 Elo #1)', '(S3 Elo #2)', '(S2 Direct #1)', '(S2 Direct #2)', '(S1 Reg Elo)'],
 };
 
 function getTeamCount() {
-    const map = { major: 8, master: 12, champion: 16, ewc: 16 };
-    return map[tourType] || 8;
+    const map = { major: 12, master: 12, gauntlet: 16, ewc: 24, champion: 32 };
+    return map[tourType] || 12;
 }
 
-function getSlots() { return REGION_SLOTS[tourType] || REGION_SLOTS.major; }
-function getLabels() { return TOUR_LABELS[tourType] || TOUR_LABELS.major; }
+function getAtLargeCount() { return ATLARGE_SLOTS[tourType] || 0; }
+function getEntryTier(region, seedNum) {
+    if (tourType === 'ewc') {
+        if (region === 'atlarge') return 3;
+        return seedNum <= 2 ? 1 : 2;
+    }
+    if (tourType === 'champion') {
+        if (region === 'atlarge') return 4;
+        if (seedNum <= 2) return 1;
+        if (seedNum <= 4) return 2;
+        return 3;
+    }
+    return seedNum;
+}
+
+function getSlots() { return REGION_SLOTS[tourType] || REGION_SLOTS.master; }
+function getLabels() { return TOUR_LABELS[tourType] || TOUR_LABELS.master; }
 
 async function loadClubs() {
     allClubs = await API.get('/api/clubs');
@@ -108,7 +130,8 @@ function renderSlots() {
     const grid = document.getElementById('slot-grid');
     const slots = getSlots();
     const labels = getLabels();
-    let total = 0;
+    const atLarge = getAtLargeCount();
+    let total = atLarge;
 
     let html = '';
     for (const [region, count] of Object.entries(slots)) {
@@ -142,6 +165,33 @@ function renderSlots() {
         html += '</div>';
     }
 
+    if (atLarge > 0) {
+        html += `<div class="region-slot-group" style="grid-column: 1 / -1;">
+          <h3 class="region-title">GLOBAL ELO AT-LARGE (${atLarge} slot · Không giới hạn khu vực)</h3>`;
+        for (let i = 1; i <= atLarge; i++) {
+            const selectedId = getSelected('atlarge', i);
+            const selectedClub = allClubs.find(c => c.id === selectedId);
+            const logoSrc = selectedClub ? selectedClub.logo_url : '';
+            html += `<div class="slot-row">
+              <span class="slot-seed">AL#${i} (At-large)</span>
+              <img class="slot-logo" src="${logoSrc}" alt="" onerror="this.style.display='none'">
+              <select class="slot-select" data-region="atlarge" data-seed="${i}"
+                      onchange="onSlotChange(this)">
+                <option value="">-- Chọn đội (Toàn cầu) --</option>`;
+            for (const c of allClubs) {
+                const sel = c.id === selectedId ? 'selected' : '';
+                html += `<option value="${c.id}" ${sel}>
+                  [${(c.region_slug || '').toUpperCase()}] ${c.short_code} (${c.current_rating})
+                </option>`;
+            }
+            html += `</select>
+              <button type="button" class="btn-icon btn-reroll" data-region="atlarge" data-seed="${i}"
+                      onclick="rerollSlot(this)" title="Chọn ngẫu nhiên ô này">&#x21bb;</button>
+            </div>`;
+        }
+        html += '</div>';
+    }
+
     document.getElementById('slot-max').textContent = total;
     document.getElementById('slot-count').textContent = countSelected();
     grid.innerHTML = html;
@@ -159,8 +209,15 @@ function allSelected() {
         for (let i = 1; i <= count; i++) {
             const sel = document.querySelector(`[data-region="${region}"][data-seed="${i}"]`);
             if (sel && sel.value) {
-                selected.push({ club_id: parseInt(sel.value), regional_seed: i, region: region });
+                selected.push({ club_id: parseInt(sel.value), regional_seed: i, tier_seed: getEntryTier(region, i), region: region });
             }
+        }
+    }
+    const atLarge = getAtLargeCount();
+    for (let i = 1; i <= atLarge; i++) {
+        const sel = document.querySelector(`[data-region="atlarge"][data-seed="${i}"]`);
+        if (sel && sel.value) {
+            selected.push({ club_id: parseInt(sel.value), regional_seed: i, tier_seed: getEntryTier('atlarge', i), region: 'atlarge' });
         }
     }
     return selected;
@@ -208,29 +265,33 @@ function pickWeightedClub(clubs, seed) {
 
 function fillAll() {
     const slots = getSlots();
+    const globalUsed = new Set(allSelected().map(s => s.club_id));
 
     for (const [region, count] of Object.entries(slots)) {
         const pool = allClubs.filter(c => c.region_slug === region);
-        let selected = [];
-
-        // Collect already selected teams in this region (manual picks preserved)
-        for (let i = 1; i <= count; i++) {
-            const v = getSelected(region, i);
-            if (v) selected.push(v);
-        }
-
         for (let i = 1; i <= count; i++) {
             const sel = document.querySelector(`[data-region="${region}"][data-seed="${i}"]`);
-            if (sel && sel.value) continue; // skip already selected slots
-
-            const remaining = pool.filter(c => !selected.includes(c.id));
+            if (sel && sel.value) continue;
+            const remaining = pool.filter(c => !globalUsed.has(c.id));
             if (remaining.length === 0) break;
-
             const pick = pickWeightedClub(remaining, i);
             if (pick) {
-                selected.push(pick.id);
+                globalUsed.add(pick.id);
                 sel.value = pick.id;
             }
+        }
+    }
+
+    const atLarge = getAtLargeCount();
+    for (let i = 1; i <= atLarge; i++) {
+        const sel = document.querySelector(`[data-region="atlarge"][data-seed="${i}"]`);
+        if (sel && sel.value) continue;
+        const remaining = allClubs.filter(c => !globalUsed.has(c.id));
+        if (remaining.length === 0) break;
+        const pick = pickWeightedClub(remaining, 2);
+        if (pick) {
+            globalUsed.add(pick.id);
+            sel.value = pick.id;
         }
     }
     document.getElementById('slot-count').textContent = countSelected();
@@ -241,19 +302,13 @@ function rerollSlot(btn) {
     const region = btn.dataset.region;
     const seedNum = parseInt(btn.dataset.seed);
     const sel = document.querySelector(`[data-region="${region}"][data-seed="${seedNum}"]`);
-    const slots = getSlots();
-    const count = slots[region];
-
-    const pool = allClubs.filter(c => c.region_slug === region);
-    // Get already selected teams in this region
-    const usedInRegion = [];
-    for (let i = 1; i <= count; i++) {
-        if (i === seedNum) continue;
-        const v = getSelected(region, i);
-        if (v) usedInRegion.push(v);
-    }
-
-    const available = pool.filter(c => !usedInRegion.includes(c.id));
+    const usedIds = new Set(
+        allSelected()
+            .filter(s => !(s.region === region && s.regional_seed === seedNum))
+            .map(s => s.club_id)
+    );
+    const pool = region === 'atlarge' ? allClubs : allClubs.filter(c => c.region_slug === region);
+    const available = pool.filter(c => !usedIds.has(c.id));
     if (available.length === 0) return;
     const pick = pickWeightedClub(available, seedNum);
     sel.value = pick.id;
@@ -289,7 +344,7 @@ document.getElementById('create-form').addEventListener('submit', async (e) => {
     btn.disabled = true;
     btn.textContent = 'Đang tạo...';
 
-    // Build club_ids ordered by seed for initial bracket seeding
+    // Build club_ids ordered by entry tier and seed
     const slots = getSlots();
     let ordered = [];
     for (const [region, _] of Object.entries(slots)) {
@@ -297,6 +352,8 @@ document.getElementById('create-form').addEventListener('submit', async (e) => {
         regionSelected.sort((a, b) => a.regional_seed - b.regional_seed);
         ordered.push(...regionSelected);
     }
+    const atLargeSelected = selected.filter(s => s.region === 'atlarge').sort((a, b) => a.regional_seed - b.regional_seed);
+    ordered.push(...atLargeSelected);
     const club_ids = ordered.map(s => s.club_id);
 
     try {
@@ -304,7 +361,7 @@ document.getElementById('create-form').addEventListener('submit', async (e) => {
             type: tourType,
             name: name,
             club_ids: club_ids,
-            regional_seeds: ordered.map(s => s.regional_seed),
+            regional_seeds: ordered.map(s => s.tier_seed),
         });
         if (result.error) { alert(result.error); }
         else { window.location.href = '/tournament/' + result.id; }

@@ -135,14 +135,14 @@ class TestDeviousChaosTroll(unittest.TestCase):
         self.assertIsNotNone(m_qf1['team_b'])
         self.assertEqual(m_qf1['team_b']['id'], id_underdog)
 
-        # Now force underdog to lose to Seed 1 -> underdog drops to Lower Bracket!
+        # Now force underdog to lose to Seed 1 -> underdog drops to Mid Bracket!
         id_seed1 = m_qf1['team_a']['id']
         resolve_kickoff_match(state, m_qf1['round_name'], winner_id=id_seed1)
 
-        # Lower R1 M2: Loser UB R1 M2 vs Loser UB QF 1
-        m_lb1_2 = next(m for m in state['matches'] if m['round_name'] == 'lower_r1_m2')
-        self.assertIsNotNone(m_lb1_2['team_b'])
-        self.assertEqual(m_lb1_2['team_b']['id'], id_underdog, "Underdog should correctly drop into LB R1 M2")
+        # Mid R1 M4: Loser UB QF 1 vs Loser UB R1 M4
+        m_mb1_4 = next(m for m in state['matches'] if m['round_name'] == 'mid_r1_m4')
+        self.assertIsNotNone(m_mb1_4['team_a'])
+        self.assertEqual(m_mb1_4['team_a']['id'], id_underdog, "Underdog should correctly drop into MB R1 M4")
 
 
 if __name__ == '__main__':

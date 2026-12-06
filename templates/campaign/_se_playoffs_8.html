@@ -1,0 +1,45 @@
+<!-- Shared 8-Team Single Elimination Playoffs (QF/SF Bo3, GF Bo5, Tied 3rd-4th) -->
+{% set po = res.playoffs or {} %}
+{% set po_m = po.matches or {} %}
+<div class="card" style="margin-bottom: 24px;">
+  <h2 style="margin: 0 0 6px 0; font-size: 1.25em;">👑 {{ po_heading|default('Playoffs 8 Đội (Single Elimination)') }}</h2>
+  <div style="font-size: 0.85em; color: var(--dim); margin-bottom: 14px;">
+    Nhánh cố định theo hạng Swiss (#1 vs #8, #4 vs #5, #2 vs #7, #3 vs #6) • Tứ kết &amp; Bán kết BO3, Chung kết Tổng BO5 • Thua 1 trận là bị loại, không đấu tranh hạng 3 (đồng hạng 3-4).
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px;">
+    {% for m_id, m_title in [
+      ('quarterfinal_1', 'Tứ kết 1 (#1 vs #8 · BO3)'),
+      ('quarterfinal_2', 'Tứ kết 2 (#4 vs #5 · BO3)'),
+      ('quarterfinal_3', 'Tứ kết 3 (#2 vs #7 · BO3)'),
+      ('quarterfinal_4', 'Tứ kết 4 (#3 vs #6 · BO3)'),
+      ('semifinal_1', 'Bán kết 1 (W QF1 vs W QF2 · BO3)'),
+      ('semifinal_2', 'Bán kết 2 (W QF3 vs W QF4 · BO3)'),
+      ('grand_final', '🏆 Chung kết Tổng (BO5)'),
+    ] %}
+    {% set pm = po_m.get(m_id) %}
+    {% if pm %}
+    {% set ready = pm.team_a and pm.team_b and not is_confirmed %}
+    <div style="background: var(--bg); border: 1px solid {% if m_id == 'grand_final' %}#eab308{% else %}var(--border){% endif %}; border-radius: 8px; padding: 10px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.78em; color: var(--dim); margin-bottom: 6px;">
+        <strong>{{ m_title }}</strong>
+        {% if ready %}
+        <span style="display: flex; gap: 4px;">
+          <button type="button" onclick="v2RollMatch('{{ pm.id }}')" style="background: none; border: 1px solid var(--border); color: var(--text); border-radius: 4px; padding: 1px 6px; cursor: pointer;">🎲</button>
+          <button type="button" onclick="openV2ManualModal('{{ pm.id }}', '{{ m_title }}', {{ pm.team_a.id }}, '{{ pm.team_a.short_code }}', '{{ pm.team_a.name|replace('\'', '\\\'') }}', {{ pm.team_b.id }}, '{{ pm.team_b.short_code }}', '{{ pm.team_b.name|replace('\'', '\\\'') }}', {{ pm.bo or 3 }})" style="background: none; border: 1px solid var(--border); color: var(--text); border-radius: 4px; padding: 1px 6px; cursor: pointer;">✏️</button>
+        </span>
+        {% endif %}
+      </div>
+      <div style="display: flex; justify-content: space-between; padding: 3px 0; {% if pm.winner_id and pm.team_a and pm.winner_id == pm.team_a.id %}color: #4ade80; font-weight: 800;{% endif %}">
+        <span>{{ pm.team_a.short_code ~ ' · ' ~ pm.team_a.name if pm.team_a else 'TBD' }}</span>
+        <strong>{{ pm.team_a_score if pm.status == 'completed' else '-' }}</strong>
+      </div>
+      <div style="display: flex; justify-content: space-between; padding: 3px 0; {% if pm.winner_id and pm.team_b and pm.winner_id == pm.team_b.id %}color: #4ade80; font-weight: 800;{% endif %}">
+        <span>{{ pm.team_b.short_code ~ ' · ' ~ pm.team_b.name if pm.team_b else 'TBD' }}</span>
+        <strong>{{ pm.team_b_score if pm.status == 'completed' else '-' }}</strong>
+      </div>
+    </div>
+    {% endif %}
+    {% endfor %}
+  </div>
+</div>

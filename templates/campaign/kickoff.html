@@ -3,7 +3,7 @@
 {% block content %}
 
 {% set cur_year = stage.year if stage else campaign.current_year %}
-{% set major_host = season_hosts.major if season_hosts else None %}
+{% set major_host = season_hosts.master if season_hosts else (season_hosts.major if season_hosts else None) %}
 {% set major_city = major_host.city_name if major_host else 'Tokyo' %}
 {% set all_regions = ['pacific', 'americas', 'emea', 'china'] %}
 {% set all_ko_locked = (stage and stage.status == 'completed') or (kickoff_data and kickoff_data.regional_results and kickoff_data.regional_results.values() | selectattr('is_confirmed', 'defined') | selectattr('is_confirmed') | list | length == 4) %}
@@ -15,7 +15,7 @@
     </div>
     <h1 style="font-size: 1.8em; margin: 4px 0;">VCT Kickoff (12 Đội / Khu Vực) • {{ cur_year }}</h1>
     <div style="font-size: 0.9em; color: var(--dim);">
-      Thể thức: Nhánh thắng & Nhánh thua (Double Elimination 22 trận) • Chọn <strong>Top 2 đội</strong> tham dự VCT Major {{ major_city }}.
+      Thể thức: Nhánh 3 mạng Triple Elimination (30 trận — Upper / Mid / Lower) • Chọn <strong>Top 3 đội</strong> tham dự VCT Masters {{ major_city }}.
     </div>
   </div>
   <div style="display: flex; gap: 10px; align-items: center;">
@@ -78,7 +78,7 @@
   {% set review_target_name = 'VCT Kickoff ' ~ r_slug|upper %}
   {% set is_confirmed = is_reg_locked %}
   {% set matches_completed = reg_res.matches_completed if reg_res else False %}
-  {% set all_completed_advance_url = ('/campaign/' ~ campaign.id ~ '/stage/major' if (stage and stage.status == 'completed') else None) %}
+  {% set all_completed_advance_url = ('/campaign/' ~ campaign.id ~ '/stage/master' if (stage and stage.status == 'completed') else None) %}
   {% include 'campaign/_stage_confirmation_bar.html' %}
 
   {% if reg_res %}
@@ -90,7 +90,7 @@
           🏆 KẾT QUẢ VCT KICKOFF {{ r_slug|upper }} {{ cur_year }}
         </h2>
         <p style="color: var(--dim); font-size: 0.9em; margin-top: 2px;">
-          Top 2 đội giành vé đại diện khu vực tham dự <strong>VCT Major {{ major_city }}</strong> và cộng điểm Championship Points (CP).
+          Top 3 đội giành vé đại diện khu vực tham dự <strong>VCT Masters {{ major_city }}</strong> (Hạt giống #1 vào thẳng Playoffs; #2 &amp; #3 vào Swiss Stage) &bull; VCT Global Elo (K=16 · Placement Bonus Top 4: +3.20 / +1.92 / +0.96 / +0.48).
         </p>
       </div>
       <div>
@@ -119,7 +119,7 @@
             <th style="width: 80px;">Thứ hạng</th>
             <th class="team-col">Đội tuyển</th>
             <th>Giành quyền tham dự</th>
-            <th style="text-align: center; color: var(--yellow);">Điểm CP (Championship Points)</th>
+            <th style="text-align: center; color: var(--yellow);">Thưởng Placement Elo</th>
           </tr>
         </thead>
         <tbody>
@@ -134,8 +134,10 @@
               <span class="badge" style="background: #cd7f32; color: #fff; font-weight: 800;">3rd 🥉</span>
               {% elif s.rank == 4 %}
               <span class="badge" style="background: var(--surface); color: #fff;">4th</span>
+              {% elif s.rank in [5, 6] %}
+              <span class="badge" style="background: var(--surface); color: var(--dim);">{{ s.rank }}th</span>
               {% else %}
-              <span style="color: var(--dim);">{{ s.rank }}-{{ s.rank + 1 if s.rank in [5, 7, 9] else s.rank }}</span>
+              <span style="color: var(--dim);">{{ s.rank }}-{{ s.rank + 1 if s.rank in [7, 9, 11] else s.rank }}</span>
               {% endif %}
             </td>
             <td>
@@ -157,17 +159,18 @@
             <td>
               {% if s.major_qualified %}
               <span class="badge" style="background: rgba(34, 197, 94, 0.2); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.4); font-weight: bold;">
-                ★ VCT Major (Hạt giống {{ s.major_seed }})
+                ★ VCT Masters (Seed #{{ s.major_seed }} • {{ 'Playoffs' if s.major_seed == 1 else 'Swiss' }})
               </span>
               {% else %}
-              <span style="color: var(--dim);">{{ s.title or '—' }}</span>
+              <span style="color: var(--dim);">{{ s.title or s.elimination_stage or '—' }}</span>
               {% endif %}
             </td>
-            <td style="text-align: center; font-size: 1.2em; font-weight: 800; color: var(--yellow);">
-              {% if s.championship_points > 0 %}
-                +{{ s.championship_points }}
+            <td style="text-align: center; font-size: 1.05em; font-weight: 800; color: var(--yellow);">
+              {% set elo_b = s.elo_bonus if s.elo_bonus is defined else ({1: 3.20, 2: 1.92, 3: 0.96, 4: 0.48}.get(s.rank, 0.0)) %}
+              {% if elo_b > 0 %}
+                +{{ "%.2f"|format(elo_b) }} Elo
               {% else %}
-                <span style="color: var(--dim); font-size: 0.8em;">0</span>
+                <span style="color: var(--dim); font-size: 0.8em;">—</span>
               {% endif %}
             </td>
           </tr>
@@ -178,29 +181,28 @@
     {% endif %}
   </div>
 
-  <!-- Double Elimination Bracket Layout (22 Matches) -->
+  <!-- Triple Elimination Bracket Layout (30 Matches) -->
   <div class="card bracket-card" style="margin-bottom: 24px;">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
       <div>
-        <h2 style="color: var(--accent); margin: 0; font-size: 1.25em;">Cây Nhánh Đấu Double Elimination (22 trận)</h2>
+        <h2 style="color: var(--accent); margin: 0; font-size: 1.25em;">Cây Nhánh Đấu Triple Elimination (30 trận)</h2>
         <p style="font-size: 0.85em; color: var(--dim); margin-top: 2px;">
-          Định dạng chuẩn VCT {{ campaign.current_year }} • Top 2 đội (Nhà Vô Địch & Á Quân) giành vé tham dự VCT Major {{ major_city }}.
+          Định dạng chuẩn VCT {{ campaign.current_year }} • Không có Grand Final tổng: 3 nhà vô địch Upper / Mid / Lower giành 3 vé tham dự VCT Masters {{ major_city }}.
         </p>
       </div>
       <div>
         {% set completed_count = (reg_res.completed_dict|length if reg_res.completed_dict else 0) %}
         <span class="badge" style="background: rgba(34, 197, 94, 0.2); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.4);">
-          {{ completed_count }}/22 Trận Đã Đấu
+          {{ completed_count }}/30 Trận Đã Đấu
         </span>
       </div>
     </div>
 
-    <div class="playoff-tree is-12team" id="playoff-tree-{{ r_slug }}">
-      <!-- UPPER BRACKET -->
+    <div class="playoff-tree is-12team is-triple-elim" id="playoff-tree-{{ r_slug }}">
+      <!-- 1. UPPER BRACKET (11 matches) -->
       <div class="upper-bracket">
         <div class="bracket-label">Upper Bracket</div>
         <div class="bracket-rounds">
-          <!-- Upper Round 1 -->
           <div class="bracket-column">
             <div class="round-header"><span>Upper R1</span></div>
             <div class="round-matches">
@@ -212,9 +214,8 @@
             </div>
           </div>
 
-          <!-- Upper Quarterfinals -->
           <div class="bracket-column">
-            <div class="round-header"><span>Upper Quarters</span></div>
+            <div class="round-header"><span>UB Quarterfinals</span></div>
             <div class="round-matches">
               {% for m in reg_res.matches %}
               {% if m.match_code in ['UB_QF_M1', 'UB_QF_M2', 'UB_QF_M3', 'UB_QF_M4'] %}
@@ -224,9 +225,8 @@
             </div>
           </div>
 
-          <!-- Upper Semifinals -->
           <div class="bracket-column">
-            <div class="round-header"><span>Upper Semis</span></div>
+            <div class="round-header"><span>UB Semifinals</span></div>
             <div class="round-matches">
               {% for m in reg_res.matches %}
               {% if m.match_code in ['UB_SF_M1', 'UB_SF_M2'] %}
@@ -236,9 +236,8 @@
             </div>
           </div>
 
-          <!-- Upper Final -->
           <div class="bracket-column">
-            <div class="round-header"><span>Upper Final</span></div>
+            <div class="round-header"><span>UB Final (BO5)</span></div>
             <div class="round-matches">
               {% for m in reg_res.matches %}
               {% if m.match_code == 'UB_Final' %}
@@ -248,27 +247,126 @@
             </div>
           </div>
         </div>
+
+        {% set q1 = reg_res.champion %}
+        <div class="bracket-column qualified-slot-column">
+          <div class="round-header" style="color: #fbbf24;"><span>Qualified #1</span></div>
+          <div class="round-matches">
+            <div class="qualified-slot-box seed-1">
+              <div style="font-size: 0.72em; color: #fbbf24; font-weight: 800; text-transform: uppercase;">🥇 Seed #1 • Playoffs</div>
+              {% if q1 %}
+              <div style="display: flex; align-items: center; gap: 8px; margin-top: 2px;">
+                {% set q1_logo = q1.logo_url or (clubs_by_id[q1.id|int].logo_url if (clubs_by_id and q1.id and q1.id|int in clubs_by_id) else '') %}
+                {% if q1_logo %}<img class="team-logo-sm" src="{{ q1_logo }}" alt="" onerror="this.style.display='none'">{% endif %}
+                <strong style="color: #fff; font-size: 0.95em;">{{ q1.short_code or q1.name }}</strong>
+              </div>
+              <div style="font-size: 0.75em; color: #fde68a;">Vé VCT Masters</div>
+              {% else %}
+              <div style="color: var(--dim); font-style: italic; font-size: 0.82em;">Thắng UB Final</div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
       </div>
 
-      <!-- LOWER BRACKET -->
-      <div class="lower-bracket">
-        <div class="bracket-label">Lower Bracket</div>
+      <!-- 2. MID BRACKET (10 matches) -->
+      <div class="mid-bracket">
+        <div class="bracket-label" style="border-color: #38bdf8; color: #38bdf8;">Mid Bracket</div>
         <div class="bracket-rounds">
-          <!-- Lower Round 1 -->
           <div class="bracket-column">
-            <div class="round-header"><span>Lower R1</span></div>
+            <div class="round-header"><span>Mid Round 1</span></div>
             <div class="round-matches">
               {% for m in reg_res.matches %}
-              {% if m.match_code in ['LB_R1_M1', 'LB_R1_M2', 'LB_R1_M3', 'LB_R1_M4'] %}
+              {% if m.match_code in ['MB_R1_M1', 'MB_R1_M2', 'MB_R1_M3', 'MB_R1_M4'] %}
               <div class="match-box-wrapper">{% include 'campaign/_kickoff_match_card.html' %}</div>
               {% endif %}
               {% endfor %}
             </div>
           </div>
 
-          <!-- Lower Round 2 -->
           <div class="bracket-column">
-            <div class="round-header"><span>Lower R2</span></div>
+            <div class="round-header"><span>Mid Round 2</span></div>
+            <div class="round-matches">
+              {% for m in reg_res.matches %}
+              {% if m.match_code in ['MB_R2_M1', 'MB_R2_M2'] %}
+              <div class="match-box-wrapper">{% include 'campaign/_kickoff_match_card.html' %}</div>
+              {% endif %}
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="bracket-column">
+            <div class="round-header"><span>Mid Quarters</span></div>
+            <div class="round-matches">
+              {% for m in reg_res.matches %}
+              {% if m.match_code in ['MB_QF_M1', 'MB_QF_M2'] %}
+              <div class="match-box-wrapper">{% include 'campaign/_kickoff_match_card.html' %}</div>
+              {% endif %}
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="bracket-column">
+            <div class="round-header"><span>Mid Semifinal</span></div>
+            <div class="round-matches">
+              {% for m in reg_res.matches %}
+              {% if m.match_code == 'MB_SF' %}
+              <div class="match-box-wrapper">{% include 'campaign/_kickoff_match_card.html' %}</div>
+              {% endif %}
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="bracket-column">
+            <div class="round-header"><span>Mid Final (BO5)</span></div>
+            <div class="round-matches">
+              {% for m in reg_res.matches %}
+              {% if m.match_code == 'MB_Final' %}
+              <div class="match-box-wrapper">{% include 'campaign/_kickoff_match_card.html' %}</div>
+              {% endif %}
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+
+        {% set q2 = reg_res.runner_up %}
+        <div class="bracket-column qualified-slot-column">
+          <div class="round-header" style="color: #38bdf8;"><span>Qualified #2</span></div>
+          <div class="round-matches">
+            <div class="qualified-slot-box seed-2">
+              <div style="font-size: 0.72em; color: #38bdf8; font-weight: 800; text-transform: uppercase;">🥈 Seed #2 • Swiss</div>
+              {% if q2 %}
+              <div style="display: flex; align-items: center; gap: 8px; margin-top: 2px;">
+                {% set q2_logo = q2.logo_url or (clubs_by_id[q2.id|int].logo_url if (clubs_by_id and q2.id and q2.id|int in clubs_by_id) else '') %}
+                {% if q2_logo %}<img class="team-logo-sm" src="{{ q2_logo }}" alt="" onerror="this.style.display='none'">{% endif %}
+                <strong style="color: #fff; font-size: 0.95em;">{{ q2.short_code or q2.name }}</strong>
+              </div>
+              <div style="font-size: 0.75em; color: #bae6fd;">Vé VCT Masters</div>
+              {% else %}
+              <div style="color: var(--dim); font-style: italic; font-size: 0.82em;">Thắng Mid Final</div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. LOWER BRACKET (9 matches) -->
+      <div class="lower-bracket">
+        <div class="bracket-label">Lower Bracket</div>
+        <div class="bracket-rounds">
+          <div class="bracket-column">
+            <div class="round-header"><span>Lower Round 1</span></div>
+            <div class="round-matches">
+              {% for m in reg_res.matches %}
+              {% if m.match_code in ['LB_R1_M1', 'LB_R1_M2'] %}
+              <div class="match-box-wrapper">{% include 'campaign/_kickoff_match_card.html' %}</div>
+              {% endif %}
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="bracket-column">
+            <div class="round-header"><span>Lower Round 2</span></div>
             <div class="round-matches">
               {% for m in reg_res.matches %}
               {% if m.match_code in ['LB_R2_M1', 'LB_R2_M2'] %}
@@ -278,9 +376,8 @@
             </div>
           </div>
 
-          <!-- Lower Quarterfinals -->
           <div class="bracket-column">
-            <div class="round-header"><span>Lower Quarters</span></div>
+            <div class="round-header"><span>Lower Round 3</span></div>
             <div class="round-matches">
               {% for m in reg_res.matches %}
               {% if m.match_code in ['LB_R3_M1', 'LB_R3_M2'] %}
@@ -290,21 +387,30 @@
             </div>
           </div>
 
-          <!-- Lower Semifinal -->
           <div class="bracket-column">
-            <div class="round-header"><span>Lower Semi</span></div>
+            <div class="round-header"><span>LB Quarterfinal</span></div>
             <div class="round-matches">
               {% for m in reg_res.matches %}
-              {% if m.match_code == 'LB_Semi' %}
+              {% if m.match_code == 'LB_QF' %}
               <div class="match-box-wrapper">{% include 'campaign/_kickoff_match_card.html' %}</div>
               {% endif %}
               {% endfor %}
             </div>
           </div>
 
-          <!-- Lower Final -->
           <div class="bracket-column">
-            <div class="round-header"><span>Lower Final (BO5)</span></div>
+            <div class="round-header"><span>LB Semifinal</span></div>
+            <div class="round-matches">
+              {% for m in reg_res.matches %}
+              {% if m.match_code == 'LB_SF' %}
+              <div class="match-box-wrapper">{% include 'campaign/_kickoff_match_card.html' %}</div>
+              {% endif %}
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="bracket-column">
+            <div class="round-header"><span>LB Final (BO5)</span></div>
             <div class="round-matches">
               {% for m in reg_res.matches %}
               {% if m.match_code == 'LB_Final' %}
@@ -315,15 +421,23 @@
           </div>
         </div>
 
-        <!-- Grand Final Column -->
-        <div class="bracket-column grand-final-column">
-          <div class="round-header"><span>Grand Final (BO5)</span></div>
+        {% set q3 = reg_res.third_place %}
+        <div class="bracket-column qualified-slot-column">
+          <div class="round-header" style="color: #4ade80;"><span>Qualified #3</span></div>
           <div class="round-matches">
-            {% for m in reg_res.matches %}
-            {% if m.match_code == 'Grand_Final' %}
-            <div class="match-box-wrapper">{% include 'campaign/_kickoff_match_card.html' %}</div>
-            {% endif %}
-            {% endfor %}
+            <div class="qualified-slot-box seed-3">
+              <div style="font-size: 0.72em; color: #4ade80; font-weight: 800; text-transform: uppercase;">🥉 Seed #3 • Swiss</div>
+              {% if q3 %}
+              <div style="display: flex; align-items: center; gap: 8px; margin-top: 2px;">
+                {% set q3_logo = q3.logo_url or (clubs_by_id[q3.id|int].logo_url if (clubs_by_id and q3.id and q3.id|int in clubs_by_id) else '') %}
+                {% if q3_logo %}<img class="team-logo-sm" src="{{ q3_logo }}" alt="" onerror="this.style.display='none'">{% endif %}
+                <strong style="color: #fff; font-size: 0.95em;">{{ q3.short_code or q3.name }}</strong>
+              </div>
+              <div style="font-size: 0.75em; color: #bbf7d0;">Vé VCT Masters</div>
+              {% else %}
+              <div style="color: var(--dim); font-style: italic; font-size: 0.82em;">Thắng LB Final</div>
+              {% endif %}
+            </div>
           </div>
         </div>
       </div>
@@ -521,7 +635,7 @@ async function simSelectedKoRegion() {
 }
 
 async function simAllKoRegions() {
-  if (!confirm("Bạn có chắc muốn mô phỏng toàn bộ 4 khu vực VCT Kickoff (chọn 8 đội đi Major)?")) return;
+  if (!confirm("Bạn có chắc muốn mô phỏng toàn bộ 4 khu vực VCT Kickoff (chọn 12 đội đi VCT Masters)?")) return;
 
   const btn = document.getElementById('btn-sim-all');
   btn.disabled = true;

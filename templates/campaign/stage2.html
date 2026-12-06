@@ -3,8 +3,10 @@
 {% block content %}
 {% set champ_host = season_hosts.champion if season_hosts else None %}
 {% set master_host = season_hosts.master if season_hosts else None %}
+{% set gauntlet_host = season_hosts.gauntlet if season_hosts else None %}
 {% set champ_city = champ_host.city_name if champ_host else 'Seoul' %}
-{% set master_city = master_host.city_name if master_host else 'Madrid' %}
+{% set master_city = master_host.city_name if master_host else 'Tokyo' %}
+{% set gauntlet_city = gauntlet_host.city_name if gauntlet_host else 'Madrid' %}
 
 <div class="campaign-container">
   <!-- Breadcrumb & Top Bar -->
@@ -27,6 +29,9 @@
       </button>
       <a href="/campaign/{{ campaign.id }}/stage/ewc" class="btn-sm" style="text-decoration: none; padding: 8px 12px; background: rgba(234, 179, 8, 0.15); color: #fbbf24; border: 1px solid rgba(234, 179, 8, 0.4); border-radius: 6px;">
         Xem lại Esports World Cup
+      </a>
+      <a href="/campaign/{{ campaign.id }}/stage/gauntlet" class="btn-sm" style="text-decoration: none; padding: 8px 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px;">
+        Xem lại VCT Gauntlet {{ gauntlet_city }}
       </a>
       <a href="/campaign/{{ campaign.id }}/stage/master" class="btn-sm" style="text-decoration: none; padding: 8px 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px;">
         Xem lại VCT Masters {{ master_city }}
@@ -130,7 +135,7 @@
     <div style="display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 12px;">
       <div style="background: var(--surface); border: 1px solid rgba(234, 179, 8, 0.4); border-radius: 6px; padding: 14px;">
         <div style="font-size: 0.85em; color: #fbbf24; font-weight: bold; text-transform: uppercase; margin-bottom: 10px;">
-          {{ champ_host.flag if champ_host else '🏆' }} 4 Vé Tham Dự VALORANT Champions {{ champ_city }} ({{ active_region|upper }}):
+          {{ champ_host.flag if champ_host else '🏆' }} Suất Tham Dự VALORANT Champions {{ champ_city }} Từ Khu Vực ({{ active_region|upper }}):
         </div>
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px;">
           {% for q in cur_reg.champions_qualifiers %}
@@ -391,15 +396,14 @@
       </div>
     </div>
 
-    <!-- RIGHT COLUMN: Standings & Championship Points -->
+    <!-- RIGHT COLUMN: Regional VCT Global Elo Standings -->
     <div>
-      <!-- VCT 2026 CP Leaderboard for Current Region -->
       <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px; margin-bottom: 16px;">
         <h3 style="margin: 0 0 4px 0; font-size: 1.05em; color: #fff;">
-          🏆 BXH Championship Points {{ active_region|upper }}
+          ⚡ VCT Global Elo {{ active_region|upper }}
         </h3>
         <div style="font-size: 0.75em; color: var(--dim); margin-bottom: 10px;">
-          Tích lũy qua Kickoff, Major, Stage 1, Stage 2 (1 CP/thắng + Playoffs)
+          Xếp hạng Global Elo xét 2 vé Champions Stage 3 + 1 vé Stage 1 + Top 12 At-large
         </div>
 
         <table style="width: 100%; border-collapse: collapse; font-size: 0.8em;">
@@ -407,23 +411,23 @@
             <tr style="border-bottom: 1px solid var(--border); color: var(--dim);">
               <th style="text-align: left; padding: 6px 4px;">#</th>
               <th style="text-align: left; padding: 6px 4px;">Đội</th>
-              <th style="text-align: center; padding: 6px 4px;">S2 W</th>
-              <th style="text-align: right; padding: 6px 4px;">Tổng CP</th>
+              <th style="text-align: center; padding: 6px 4px;">W-L</th>
+              <th style="text-align: right; padding: 6px 4px;">Global Elo</th>
             </tr>
           </thead>
           <tbody>
             {% for t in cp_leaderboards[active_region] %}
-            <tr style="border-bottom: 1px solid rgba(255,255,255,0.05); {% if loop.index <= 2 %}background: rgba(34, 197, 94, 0.08); font-weight: bold;{% endif %}">
+            <tr style="border-bottom: 1px solid rgba(255,255,255,0.05); {% if loop.index <= 2 %}background: rgba(251, 191, 36, 0.08); font-weight: bold;{% elif loop.index == 3 %}background: rgba(59, 130, 246, 0.06);{% endif %}">
               <td style="padding: 6px 4px; color: var(--dim);">{{ loop.index }}</td>
               <td style="padding: 6px 4px;">
                 <span style="color: #fff; font-weight: bold;">{{ t.short_code }}</span>
-                {% if t.stage2_rank %}
-                  <span style="font-size: 0.7em; color: var(--yellow); margin-left: 2px;">(S2 #{{ t.stage2_rank }})</span>
+                {% if t.global_rank %}
+                  <span style="font-size: 0.7em; color: #38bdf8; margin-left: 2px;">(TG #{{ t.global_rank }})</span>
                 {% endif %}
               </td>
-              <td style="text-align: center; padding: 6px 4px; color: var(--dim);">{{ t.regular_season_wins or 0 }}</td>
+              <td style="text-align: center; padding: 6px 4px; color: var(--dim);">{{ t.season_wins or 0 }}-{{ t.season_losses or 0 }}</td>
               <td style="text-align: right; padding: 6px 4px; font-weight: 800; color: #fbbf24; font-size: 1.05em;">
-                {{ t.championship_points }}
+                {{ '%.1f'|format(t.global_elo or t.power_score or 1500.0) }}
               </td>
             </tr>
             {% endfor %}
@@ -433,17 +437,12 @@
 
       <!-- Stage 2 Rules Summary -->
       <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px; font-size: 0.8em; color: var(--dim);">
-        <h4 style="color: #fff; margin: 0 0 6px 0; font-size: 0.95em;">📌 Quy chuẩn VCT 2026 Stage 2:</h4>
+        <h4 style="color: #fff; margin: 0 0 6px 0; font-size: 0.95em;">📌 Phân bổ Suất Champions (32 Đội):</h4>
         <ul style="padding-left: 16px; margin: 0; line-height: 1.5;">
-          <li><strong>Vòng bảng:</strong> 1 điểm CP cho mỗi trận thắng. Top 4 mỗi bảng vào Playoffs.</li>
-          <li><strong>Playoffs:</strong>
-            <br>• Vô địch: <strong>+7 CP</strong> (Vé Champions {{ champ_city }} Seed 1)
-            <br>• Á quân: <strong>+5 CP</strong> (Vé Champions {{ champ_city }} Seed 2)
-            <br>• Hạng 3: <strong>+4 CP</strong>
-            <br>• Hạng 4: <strong>+3 CP</strong>
-            <br>• Hạng 5-8: <strong>+0 CP</strong>
-          </li>
-          <li><strong>Tiêu chí Tiebreaker Vòng bảng:</strong> Head-to-Head Trận ➔ Head-to-Head Map ➔ Head-to-Head Round ➔ Hiệu số Map tổng ➔ Hiệu số Round tổng.</li>
+          <li><strong>Champions Stage 3 (8 đội):</strong> Top 2 Global Elo mỗi khu vực sau Stage 2.</li>
+          <li><strong>Champions Stage 2 (8 đội):</strong> Vô địch &amp; Á quân Stage 2 khu vực (chuyển xuống nếu đã có vé Stage 3).</li>
+          <li><strong>Champions Stage 1 (4 + 12 đội):</strong> 1 đội Elo kế tiếp mỗi khu vực + 12 đội Global Elo cao nhất toàn thế giới (không giới hạn khu vực).</li>
+          <li><strong>Global Elo (K=16):</strong> Cộng/trừ theo từng series + Placement Bonus (1st +3.20 · 2nd +1.92 · 3-4 +0.96 · 5-8 +0.48).</li>
         </ul>
       </div>
     </div>
@@ -610,7 +609,7 @@ async function simStage2Region() {
 }
 
 async function simStage2All() {
-  if (!confirm("Bạn có chắc muốn mô phỏng toàn bộ 4 khu vực Stage 2 (chọn 16 đội đi Champions Paris)?")) return;
+  if (!confirm("Bạn có chắc muốn mô phỏng toàn bộ 4 khu vực Stage 2 (chọn đủ 32 đội đi VALORANT Champions)?")) return;
 
   const btn = document.getElementById('btn-sim-all');
   btn.disabled = true;

@@ -684,13 +684,20 @@ def advance_stage1_region(state: Dict[str, Any]) -> bool:
         state['third_place'] = third
         state['fourth_place'] = fourth
 
-        # Masters London / Toronto: Top 3
-        # Champion skips Masters Swiss stage!
+        # Masters London / Toronto: Top 3 (legacy) + VCT Gauntlet: Top 4
         state['masters_qualifiers'] = [
             {'team': champ, 'regional_seed': 1, 'title': f"{state['region'].upper()} Stage 1 Champion (Direct Playoffs Bye)"},
             {'team': runner, 'regional_seed': 2, 'title': f"{state['region'].upper()} Stage 1 Runner-up (Masters Swiss)"},
             {'team': third, 'regional_seed': 3, 'title': f"{state['region'].upper()} Stage 1 3rd Place (Masters Swiss)"},
         ]
+        gauntlet_q = [
+            {'team': champ, 'regional_seed': 1, 'title': f"{state['region'].upper()} Stage 1 Champion (Gauntlet Swiss Stage 3 Bye)"},
+            {'team': runner, 'regional_seed': 2, 'title': f"{state['region'].upper()} Stage 1 Runner-up (Gauntlet Swiss Stage 2 Bye)"},
+            {'team': third, 'regional_seed': 3, 'title': f"{state['region'].upper()} Stage 1 3rd Place (Gauntlet Swiss Stage 1)"},
+        ]
+        if fourth:
+            gauntlet_q.append({'team': fourth, 'regional_seed': 4, 'title': f"{state['region'].upper()} Stage 1 4th Place (Gauntlet Swiss Stage 1)"})
+        state['gauntlet_qualifiers'] = gauntlet_q
 
         # Direct EWC Qualifiers: Top 2 (Champion & Runner-up)
         state['ewc_direct_qualifiers'] = [

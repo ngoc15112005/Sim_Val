@@ -1,31 +1,32 @@
 """
-engine/format/kickoff.py — VCT Kickoff 2025 Format Engine
+engine/format/kickoff.py — VCT Kickoff 2026 Triple Elimination Format Engine
 
 Format Specification:
 - 12 teams per region (8 Partner teams + 4 Open Qualifier teams)
-- Double-Elimination Bracket with 4 Byes:
-  * 4 teams receive direct byes into Upper Bracket Quarterfinals (Round 2):
-    - Year 1: Top 4 Partner teams with highest Story Rating.
-    - Year 2+: 4 teams that qualified for Champions the previous year.
-  * 8 teams play in Upper Round 1:
-    - 4 remaining Partner teams vs 4 Open Qualifier teams (Defend the throne match-ups).
-- Match structure (Exactly 22 matches per region):
+- Triple-Elimination Bracket (Lose 3 matches = Eliminated; NO overall Grand Final)
+  * 4 Champions / Top Partner seeds receive direct byes into Upper Bracket Quarterfinals
+  * 8 remaining teams play Upper Round 1 (Seeds 5-8 vs Seeds 9-12)
+- Match structure (Exactly 30 matches per region):
   * Upper Bracket (11 matches):
     - Upper R1: 4 matches (BO3)
     - Upper Quarterfinals: 4 matches (BO3) (4 Bye teams vs 4 Upper R1 winners)
     - Upper Semifinals: 2 matches (BO3)
-    - Upper Final: 1 match (BO3) -> Winner to Grand Final & secures Major spot #1!
-  * Lower Bracket (10 matches):
-    - Lower R1: 4 matches (BO3) (4 losers from Upper R1 vs 4 losers from Upper QF). Losers out (Rank 9-12).
-    - Lower R2: 2 matches (BO3) (4 winners from Lower R1 play each other). Losers out (Rank 7-8).
-    - Lower R3 (Quarterfinals): 2 matches (BO3) (2 winners Lower R2 vs 2 losers Upper SF). Losers out (Rank 5-6).
-    - Lower Semifinal: 1 match (BO3). Loser finishes 4th place (+1 CP). Winner to Lower Final.
-    - Lower Final: 1 match (BO5). Loser finishes 3rd place (+1 CP). Winner to Grand Final & secures Major spot #2!
-  * Grand Final: 1 match (BO5)
-    - Winner: Kickoff Champion (+3 CP, Major Regional Seed 1)
-    - Loser: Kickoff Runner-up (+2 CP, Major Regional Seed 2)
+    - Upper Final: 1 match (BO5) -> Winner: 1st Place (+4 CP, Masters 1 Seed #1 -> Direct Playoffs). Loser drops to Mid Final.
+  * Mid Bracket (10 matches):
+    - Mid R1: 4 matches (BO3) (Cross-paired L(UB QF) vs L(UB R1) to avoid rematches)
+    - Mid R2: 2 matches (BO3)
+    - Mid Quarterfinals: 2 matches (BO3) (L(UB SF) vs W(Mid R2))
+    - Mid Semifinal: 1 match (BO3)
+    - Mid Final: 1 match (BO5) (L(UB Final) vs W(Mid SF)) -> Winner: 2nd Place (+3 CP, Masters 1 Seed #2). Loser drops to LB Final.
+  * Lower Bracket (9 matches):
+    - Lower R1: 2 matches (BO3) (Losers out: Rank 11-12 -> OQ Stage 1)
+    - Lower R2: 2 matches (BO3) (Cross-paired L(Mid R2) vs W(LB R1); Losers out: Rank 9-10 -> OQ Stage 1)
+    - Lower R3: 2 matches (BO3) (L(Mid QF) vs W(LB R2); Losers out: Rank 7-8 -> safe Stage 1)
+    - Lower Quarterfinal: 1 match (BO3) (Loser out: Rank 6 -> safe Stage 1)
+    - Lower Semifinal: 1 match (BO3) (L(Mid SF) vs W(LB QF); Loser out: Rank 5 -> safe Stage 1)
+    - Lower Final: 1 match (BO5) (L(Mid Final) vs W(LB SF)) -> Winner: 3rd Place (+2 CP, Masters 1 Seed #3); Loser: 4th Place (+1 CP, safe Stage 1).
 
-Total: 22 matches per region (88 matches for 4 regions).
+Total: 30 matches per region (120 matches for 4 regions).
 """
 
 import random
@@ -35,16 +36,19 @@ from engine.points import get_stage_points
 
 def kickoff_config() -> Dict[str, Any]:
     return {
+        'format': 'Triple Elimination',
         'team_count': 12,
         'partner_count': 8,
         'open_qualifier_count': 4,
         'byes_count': 4,
         'upper_r1_teams': 8,
         'upper_matches': 11,
-        'lower_matches': 10,
-        'grand_final_matches': 1,
-        'total_matches': 22,
-        'major_qualifiers': 2,
+        'mid_matches': 10,
+        'lower_matches': 9,
+        'grand_final_matches': 0,
+        'total_matches': 30,
+        'major_qualifiers': 3,
+        'stage1_safe_teams': 8,
     }
 
 
@@ -141,60 +145,30 @@ def seed_kickoff_participants(participants: List[Dict[str, Any]]) -> Dict[str, A
 
 
 def get_kickoff_bracket_templates() -> List[Dict[str, Any]]:
-    """Generate the 22 match templates for the 12-team Double Elimination bracket.
-    
-    Structure:
-    - Upper R1: 4 matches (BO3)
-      * UB_R1_M1: Seed 5 (Partner) vs Seed 12 (OQ 4)
-      * UB_R1_M2: Seed 6 (Partner) vs Seed 11 (OQ 3)
-      * UB_R1_M3: Seed 7 (Partner) vs Seed 10 (OQ 2)
-      * UB_R1_M4: Seed 8 (Partner) vs Seed 9  (OQ 1)
-    
-    - Upper QF: 4 matches (BO3)
-      * UB_QF_M1: Seed 1 (Bye 1) vs Winner UB_R1_M1
-      * UB_QF_M2: Seed 4 (Bye 4) vs Winner UB_R1_M2
-      * UB_QF_M3: Seed 2 (Bye 2) vs Winner UB_R1_M3
-      * UB_QF_M4: Seed 3 (Bye 3) vs Winner UB_R1_M4
-    
-    - Upper SF: 2 matches (BO3)
-      * UB_SF_M1: Winner UB_QF_M1 vs Winner UB_QF_M2
-      * UB_SF_M2: Winner UB_QF_M3 vs Winner UB_QF_M4
-      
-    - Upper Final: 1 match (BO3)
-      * UB_Final: Winner UB_SF_M1 vs Winner UB_SF_M2
-      (Winner to Grand Final & secures Major spot #1; Loser to LB Final)
-      
-    - Lower R1: 4 matches (BO3) - Cross-paired to prevent rematches
-      * LB_R1_M1: Loser UB_R1_M1 vs Loser UB_QF_M2
-      * LB_R1_M2: Loser UB_R1_M2 vs Loser UB_QF_M1
-      * LB_R1_M3: Loser UB_R1_M3 vs Loser UB_QF_M4
-      * LB_R1_M4: Loser UB_R1_M4 vs Loser UB_QF_M3
-      (Losers eliminated, Rank 9-12)
-      
-    - Lower R2: 2 matches (BO3)
-      * LB_R2_M1: Winner LB_R1_M1 vs Winner LB_R1_M2
-      * LB_R2_M2: Winner LB_R1_M3 vs Winner LB_R1_M4
-      (Losers eliminated, Rank 7-8)
-      
-    - Lower R3 (Quarterfinals): 2 matches (BO3) - Cross-paired
-      * LB_R3_M1: Winner LB_R2_M1 vs Loser UB_SF_M2
-      * LB_R3_M2: Winner LB_R2_M2 vs Loser UB_SF_M1
-      (Losers eliminated, Rank 5-6)
-      
-    - Lower Semifinal: 1 match (BO3)
-      * LB_Semi: Winner LB_R3_M1 vs Winner LB_R3_M2
-      (Loser eliminated, Rank 4, +1 CP; Winner to LB Final)
-      
-    - Lower Final: 1 match (BO5)
-      * LB_Final: Winner LB_Semi vs Loser UB_Final
-      (Loser eliminated, Rank 3, +1 CP; Winner to Grand Final & secures Major spot #2!)
-      
-    - Grand Final: 1 match (BO5)
-      * Grand_Final: Winner UB_Final vs Winner LB_Final
-      (Winner: Champion, +3 CP, Major Seed 1; Loser: Runner-up, +2 CP, Major Seed 2)
+    """Generate the 30 match templates for the 12-team VCT 2026 Triple Elimination bracket.
+
+    Structure (30 matches total, NO Grand Final):
+    - Upper Bracket (11 matches):
+      * UB_R1_M1..M4 (BO3): Seeds 5v12, 6v11, 7v10, 8v9
+      * UB_QF_M1..M4 (BO3): Seed 1 vs W(R1_1), 4 vs W(R1_2), 2 vs W(R1_3), 3 vs W(R1_4)
+      * UB_SF_M1..M2 (BO3): W(QF1)vW(QF2), W(QF3)vW(QF4)
+      * UB_Final (BO5): W(SF1)vW(SF2) -> Winner: Rank 1 (+4 CP, Masters 1 Seed #1)
+    - Mid Bracket (10 matches):
+      * MB_R1_M1..M4 (BO3): Cross mirror L(QF4)vL(R1_1), L(QF3)vL(R1_2), L(QF2)vL(R1_3), L(QF1)vL(R1_4)
+      * MB_R2_M1..M2 (BO3): W(MR1_1)vW(MR1_2), W(MR1_3)vW(MR1_4)
+      * MB_QF_M1..M2 (BO3): L(UB_SF1)vW(MR2_1), L(UB_SF2)vW(MR2_2)
+      * MB_SF (BO3): W(MQF1)vW(MQF2)
+      * MB_Final (BO5): L(UB_Final)vW(MB_SF) -> Winner: Rank 2 (+3 CP, Masters 1 Seed #2)
+    - Lower Bracket (9 matches):
+      * LB_R1_M1..M2 (BO3): L(MR1_1)vL(MR1_2), L(MR1_3)vL(MR1_4) [Losers: 11-12th -> OQ S1]
+      * LB_R2_M1..M2 (BO3): Cross L(MR2_2)vW(LR1_1), L(MR2_1)vW(LR1_2) [Losers: 9-10th -> OQ S1]
+      * LB_R3_M1..M2 (BO3): L(MQF1)vW(LR2_1), L(MQF2)vW(LR2_2) [Losers: 7-8th -> Safe S1]
+      * LB_QF (BO3): W(LR3_1)vW(LR3_2) [Loser: 6th -> Safe S1]
+      * LB_SF (BO3): L(MB_SF)vW(LB_QF) [Loser: 5th -> Safe S1]
+      * LB_Final (BO5): L(MB_Final)vW(LB_SF) -> Winner: Rank 3 (+2 CP, Masters 1 Seed #3), Loser: Rank 4 (+1 CP, Safe S1)
     """
     return [
-        # ── Upper Round 1 (4 matches, BO3) ──
+        # ── Upper Bracket Round 1 (4 matches, BO3) ──
         {
             'match_code': 'UB_R1_M1',
             'round_type': 'upper',
@@ -290,131 +264,220 @@ def get_kickoff_bracket_templates() -> List[Dict[str, Any]]:
             'bo': 3,
         },
 
-        # ── Upper Final (1 match, BO3) ──
+        # ── Upper Final (1 match, BO5) ──
         {
             'match_code': 'UB_Final',
             'round_type': 'upper',
             'round_name': 'upper_final',
-            'label': 'Chung kết Nhánh thắng (Tranh vé Major 1)',
+            'label': 'Chung kết Nhánh thắng (Tranh vé Masters 1 #1)',
             'team_a_source': {'type': 'winner_of', 'value': 'upper_sf_m1'},
             'team_b_source': {'type': 'winner_of', 'value': 'upper_sf_m2'},
-            'bo': 3,
-            'is_major_decider': 1,  # Winner earns Major qualification spot #1
+            'bo': 5,
+            'is_major_decider': 1,
         },
 
-        # ── Lower Round 1 (4 matches, BO3) ──
+        # ── Mid Bracket Round 1 (4 matches, BO3 — cross-paired to prevent rematches) ──
+        {
+            'match_code': 'MB_R1_M1',
+            'round_type': 'mid',
+            'round_name': 'mid_r1_m1',
+            'label': 'Vòng 1 Nhánh giữa 1',
+            'team_a_source': {'type': 'loser_of', 'value': 'upper_qf_m4'},
+            'team_b_source': {'type': 'loser_of', 'value': 'upper_r1_m1'},
+            'bo': 3,
+        },
+        {
+            'match_code': 'MB_R1_M2',
+            'round_type': 'mid',
+            'round_name': 'mid_r1_m2',
+            'label': 'Vòng 1 Nhánh giữa 2',
+            'team_a_source': {'type': 'loser_of', 'value': 'upper_qf_m3'},
+            'team_b_source': {'type': 'loser_of', 'value': 'upper_r1_m2'},
+            'bo': 3,
+        },
+        {
+            'match_code': 'MB_R1_M3',
+            'round_type': 'mid',
+            'round_name': 'mid_r1_m3',
+            'label': 'Vòng 1 Nhánh giữa 3',
+            'team_a_source': {'type': 'loser_of', 'value': 'upper_qf_m2'},
+            'team_b_source': {'type': 'loser_of', 'value': 'upper_r1_m3'},
+            'bo': 3,
+        },
+        {
+            'match_code': 'MB_R1_M4',
+            'round_type': 'mid',
+            'round_name': 'mid_r1_m4',
+            'label': 'Vòng 1 Nhánh giữa 4',
+            'team_a_source': {'type': 'loser_of', 'value': 'upper_qf_m1'},
+            'team_b_source': {'type': 'loser_of', 'value': 'upper_r1_m4'},
+            'bo': 3,
+        },
+
+        # ── Mid Bracket Round 2 (2 matches, BO3) ──
+        {
+            'match_code': 'MB_R2_M1',
+            'round_type': 'mid',
+            'round_name': 'mid_r2_m1',
+            'label': 'Vòng 2 Nhánh giữa 1',
+            'team_a_source': {'type': 'winner_of', 'value': 'mid_r1_m1'},
+            'team_b_source': {'type': 'winner_of', 'value': 'mid_r1_m2'},
+            'bo': 3,
+        },
+        {
+            'match_code': 'MB_R2_M2',
+            'round_type': 'mid',
+            'round_name': 'mid_r2_m2',
+            'label': 'Vòng 2 Nhánh giữa 2',
+            'team_a_source': {'type': 'winner_of', 'value': 'mid_r1_m3'},
+            'team_b_source': {'type': 'winner_of', 'value': 'mid_r1_m4'},
+            'bo': 3,
+        },
+
+        # ── Mid Bracket Quarterfinals (2 matches, BO3) ──
+        {
+            'match_code': 'MB_QF_M1',
+            'round_type': 'mid',
+            'round_name': 'mid_qf_m1',
+            'label': 'Tứ kết Nhánh giữa 1',
+            'team_a_source': {'type': 'loser_of', 'value': 'upper_sf_m1'},
+            'team_b_source': {'type': 'winner_of', 'value': 'mid_r2_m1'},
+            'bo': 3,
+        },
+        {
+            'match_code': 'MB_QF_M2',
+            'round_type': 'mid',
+            'round_name': 'mid_qf_m2',
+            'label': 'Tứ kết Nhánh giữa 2',
+            'team_a_source': {'type': 'loser_of', 'value': 'upper_sf_m2'},
+            'team_b_source': {'type': 'winner_of', 'value': 'mid_r2_m2'},
+            'bo': 3,
+        },
+
+        # ── Mid Bracket Semifinal (1 match, BO3) ──
+        {
+            'match_code': 'MB_SF',
+            'round_type': 'mid',
+            'round_name': 'mid_semifinal',
+            'label': 'Bán kết Nhánh giữa',
+            'team_a_source': {'type': 'winner_of', 'value': 'mid_qf_m1'},
+            'team_b_source': {'type': 'winner_of', 'value': 'mid_qf_m2'},
+            'bo': 3,
+        },
+
+        # ── Mid Bracket Final (1 match, BO5) ──
+        {
+            'match_code': 'MB_Final',
+            'round_type': 'mid',
+            'round_name': 'mid_final',
+            'label': 'Chung kết Nhánh giữa (Tranh vé Masters 1 #2)',
+            'team_a_source': {'type': 'loser_of', 'value': 'upper_final'},
+            'team_b_source': {'type': 'winner_of', 'value': 'mid_semifinal'},
+            'bo': 5,
+            'is_major_decider': 2,
+        },
+
+        # ── Lower Bracket Round 1 (2 matches, BO3 — Losers Rank 11-12) ──
         {
             'match_code': 'LB_R1_M1',
             'round_type': 'lower',
             'round_name': 'lower_r1_m1',
             'label': 'Vòng 1 Nhánh thua 1',
-            'team_a_source': {'type': 'loser_of', 'value': 'upper_r1_m1'},
-            'team_b_source': {'type': 'loser_of', 'value': 'upper_qf_m2'},
+            'team_a_source': {'type': 'loser_of', 'value': 'mid_r1_m1'},
+            'team_b_source': {'type': 'loser_of', 'value': 'mid_r1_m2'},
             'bo': 3,
+            'loser_standing_rank': 11,
         },
         {
             'match_code': 'LB_R1_M2',
             'round_type': 'lower',
             'round_name': 'lower_r1_m2',
             'label': 'Vòng 1 Nhánh thua 2',
-            'team_a_source': {'type': 'loser_of', 'value': 'upper_r1_m2'},
-            'team_b_source': {'type': 'loser_of', 'value': 'upper_qf_m1'},
+            'team_a_source': {'type': 'loser_of', 'value': 'mid_r1_m3'},
+            'team_b_source': {'type': 'loser_of', 'value': 'mid_r1_m4'},
             'bo': 3,
-        },
-        {
-            'match_code': 'LB_R1_M3',
-            'round_type': 'lower',
-            'round_name': 'lower_r1_m3',
-            'label': 'Vòng 1 Nhánh thua 3',
-            'team_a_source': {'type': 'loser_of', 'value': 'upper_r1_m3'},
-            'team_b_source': {'type': 'loser_of', 'value': 'upper_qf_m4'},
-            'bo': 3,
-        },
-        {
-            'match_code': 'LB_R1_M4',
-            'round_type': 'lower',
-            'round_name': 'lower_r1_m4',
-            'label': 'Vòng 1 Nhánh thua 4',
-            'team_a_source': {'type': 'loser_of', 'value': 'upper_r1_m4'},
-            'team_b_source': {'type': 'loser_of', 'value': 'upper_qf_m3'},
-            'bo': 3,
+            'loser_standing_rank': 11,
         },
 
-        # ── Lower Round 2 (2 matches, BO3) ──
+        # ── Lower Bracket Round 2 (2 matches, BO3 — Cross-paired, Losers Rank 9-10) ──
         {
             'match_code': 'LB_R2_M1',
             'round_type': 'lower',
             'round_name': 'lower_r2_m1',
             'label': 'Vòng 2 Nhánh thua 1',
-            'team_a_source': {'type': 'winner_of', 'value': 'lower_r1_m1'},
-            'team_b_source': {'type': 'winner_of', 'value': 'lower_r1_m2'},
+            'team_a_source': {'type': 'loser_of', 'value': 'mid_r2_m2'},
+            'team_b_source': {'type': 'winner_of', 'value': 'lower_r1_m1'},
             'bo': 3,
+            'loser_standing_rank': 9,
         },
         {
             'match_code': 'LB_R2_M2',
             'round_type': 'lower',
             'round_name': 'lower_r2_m2',
             'label': 'Vòng 2 Nhánh thua 2',
-            'team_a_source': {'type': 'winner_of', 'value': 'lower_r1_m3'},
-            'team_b_source': {'type': 'winner_of', 'value': 'lower_r1_m4'},
+            'team_a_source': {'type': 'loser_of', 'value': 'mid_r2_m1'},
+            'team_b_source': {'type': 'winner_of', 'value': 'lower_r1_m2'},
             'bo': 3,
+            'loser_standing_rank': 9,
         },
 
-        # ── Lower Round 3 (Lower Quarterfinals - 2 matches, BO3) ──
+        # ── Lower Bracket Round 3 (2 matches, BO3 — Losers Rank 7-8) ──
         {
             'match_code': 'LB_R3_M1',
             'round_type': 'lower',
             'round_name': 'lower_r3_m1',
-            'label': 'Tứ kết Nhánh thua 1',
-            'team_a_source': {'type': 'winner_of', 'value': 'lower_r2_m1'},
-            'team_b_source': {'type': 'loser_of', 'value': 'upper_sf_m2'},
+            'label': 'Vòng 3 Nhánh thua 1',
+            'team_a_source': {'type': 'loser_of', 'value': 'mid_qf_m1'},
+            'team_b_source': {'type': 'winner_of', 'value': 'lower_r2_m1'},
             'bo': 3,
+            'loser_standing_rank': 7,
         },
         {
             'match_code': 'LB_R3_M2',
             'round_type': 'lower',
             'round_name': 'lower_r3_m2',
-            'label': 'Tứ kết Nhánh thua 2',
-            'team_a_source': {'type': 'winner_of', 'value': 'lower_r2_m2'},
-            'team_b_source': {'type': 'loser_of', 'value': 'upper_sf_m1'},
+            'label': 'Vòng 3 Nhánh thua 2',
+            'team_a_source': {'type': 'loser_of', 'value': 'mid_qf_m2'},
+            'team_b_source': {'type': 'winner_of', 'value': 'lower_r2_m2'},
             'bo': 3,
+            'loser_standing_rank': 7,
         },
 
-        # ── Lower Semifinal (1 match, BO3) ──
+        # ── Lower Bracket Quarterfinal (1 match, BO3 — Loser Rank 6) ──
         {
-            'match_code': 'LB_Semi',
+            'match_code': 'LB_QF',
             'round_type': 'lower',
-            'round_name': 'lower_semifinal',
-            'label': 'Bán kết Nhánh thua (Tranh vé vào Chung kết nhánh thua)',
+            'round_name': 'lower_qf',
+            'label': 'Tứ kết Nhánh thua',
             'team_a_source': {'type': 'winner_of', 'value': 'lower_r3_m1'},
             'team_b_source': {'type': 'winner_of', 'value': 'lower_r3_m2'},
             'bo': 3,
-            'loser_standing_rank': 4,  # Loser is Rank 4 (+1 CP)
+            'loser_standing_rank': 6,
         },
 
-        # ── Lower Final (1 match, BO5) ──
+        # ── Lower Bracket Semifinal (1 match, BO3 — Loser Rank 5) ──
+        {
+            'match_code': 'LB_SF',
+            'round_type': 'lower',
+            'round_name': 'lower_semifinal',
+            'label': 'Bán kết Nhánh thua',
+            'team_a_source': {'type': 'loser_of', 'value': 'mid_semifinal'},
+            'team_b_source': {'type': 'winner_of', 'value': 'lower_qf'},
+            'bo': 3,
+            'loser_standing_rank': 5,
+        },
+
+        # ── Lower Bracket Final (1 match, BO5 — Winner: Rank 3, Loser: Rank 4) ──
         {
             'match_code': 'LB_Final',
             'round_type': 'lower',
             'round_name': 'lower_final',
-            'label': 'Chung kết Nhánh thua (Tranh vé Major 2 & Vé Chung kết tổng)',
-            'team_a_source': {'type': 'winner_of', 'value': 'lower_semifinal'},
-            'team_b_source': {'type': 'loser_of', 'value': 'upper_final'},
+            'label': 'Chung kết Nhánh thua (Tranh vé Masters 1 #3)',
+            'team_a_source': {'type': 'loser_of', 'value': 'mid_final'},
+            'team_b_source': {'type': 'winner_of', 'value': 'lower_semifinal'},
             'bo': 5,
-            'loser_standing_rank': 3,  # Loser is Rank 3 (+1 CP)
-            'is_major_decider': 2,    # Winner earns Major qualification spot #2
-        },
-
-        # ── Grand Final (1 match, BO5) ──
-        {
-            'match_code': 'Grand_Final',
-            'round_type': 'grand',
-            'round_name': 'grand_final',
-            'label': 'Chung kết Tổng (Phân định Vô địch VCT Kickoff & Hạt giống 1 Major)',
-            'team_a_source': {'type': 'winner_of', 'value': 'upper_final'},
-            'team_b_source': {'type': 'winner_of', 'value': 'lower_final'},
-            'bo': 5,
-            'is_championship_match': True,
+            'loser_standing_rank': 4,
+            'is_major_decider': 3,
         },
     ]
 
@@ -588,10 +651,10 @@ def _get_kickoff_source_label(src: Dict[str, Any]) -> str:
         return f"Hạt giống #{sval}"
 
     code_labels = {
-        'upper_r1_m1': 'Thắng UB R1 - Trận 1',
-        'upper_r1_m2': 'Thắng UB R1 - Trận 2',
-        'upper_r1_m3': 'Thắng UB R1 - Trận 3',
-        'upper_r1_m4': 'Thắng UB R1 - Trận 4',
+        'upper_r1_m1': 'Thắng UB R1 - 1',
+        'upper_r1_m2': 'Thắng UB R1 - 2',
+        'upper_r1_m3': 'Thắng UB R1 - 3',
+        'upper_r1_m4': 'Thắng UB R1 - 4',
         'upper_qf_m1': 'Thắng Tứ kết NT 1',
         'upper_qf_m2': 'Thắng Tứ kết NT 2',
         'upper_qf_m3': 'Thắng Tứ kết NT 3',
@@ -599,22 +662,31 @@ def _get_kickoff_source_label(src: Dict[str, Any]) -> str:
         'upper_sf_m1': 'Thắng Bán kết NT 1',
         'upper_sf_m2': 'Thắng Bán kết NT 2',
         'upper_final': 'Thắng Chung kết NT',
-        'lower_r1_m1': 'Thắng Vòng 1 Nhánh thua 1',
-        'lower_r1_m2': 'Thắng Vòng 1 Nhánh thua 2',
-        'lower_r1_m3': 'Thắng Vòng 1 Nhánh thua 3',
-        'lower_r1_m4': 'Thắng Vòng 1 Nhánh thua 4',
-        'lower_r2_m1': 'Thắng Vòng 2 Nhánh thua 1',
-        'lower_r2_m2': 'Thắng Vòng 2 Nhánh thua 2',
-        'lower_r3_m1': 'Thắng Tứ kết Nhánh thua 1',
-        'lower_r3_m2': 'Thắng Tứ kết Nhánh thua 2',
-        'lower_semifinal': 'Thắng Bán kết Nhánh thua',
-        'lower_final': 'Thắng Chung kết Nhánh thua',
+        'mid_r1_m1': 'Thắng Mid R1 - 1',
+        'mid_r1_m2': 'Thắng Mid R1 - 2',
+        'mid_r1_m3': 'Thắng Mid R1 - 3',
+        'mid_r1_m4': 'Thắng Mid R1 - 4',
+        'mid_r2_m1': 'Thắng Mid R2 - 1',
+        'mid_r2_m2': 'Thắng Mid R2 - 2',
+        'mid_qf_m1': 'Thắng Tứ kết NG 1',
+        'mid_qf_m2': 'Thắng Tứ kết NG 2',
+        'mid_semifinal': 'Thắng Bán kết NG',
+        'mid_final': 'Thắng Chung kết NG',
+        'lower_r1_m1': 'Thắng Vòng 1 LB 1',
+        'lower_r1_m2': 'Thắng Vòng 1 LB 2',
+        'lower_r2_m1': 'Thắng Vòng 2 LB 1',
+        'lower_r2_m2': 'Thắng Vòng 2 LB 2',
+        'lower_r3_m1': 'Thắng Vòng 3 LB 1',
+        'lower_r3_m2': 'Thắng Vòng 3 LB 2',
+        'lower_qf': 'Thắng Tứ kết LB',
+        'lower_semifinal': 'Thắng Bán kết LB',
+        'lower_final': 'Thắng Chung kết LB',
     }
     loser_labels = {
-        'upper_r1_m1': 'Thua UB R1 - Trận 1',
-        'upper_r1_m2': 'Thua UB R1 - Trận 2',
-        'upper_r1_m3': 'Thua UB R1 - Trận 3',
-        'upper_r1_m4': 'Thua UB R1 - Trận 4',
+        'upper_r1_m1': 'Thua UB R1 - 1',
+        'upper_r1_m2': 'Thua UB R1 - 2',
+        'upper_r1_m3': 'Thua UB R1 - 3',
+        'upper_r1_m4': 'Thua UB R1 - 4',
         'upper_qf_m1': 'Thua Tứ kết NT 1',
         'upper_qf_m2': 'Thua Tứ kết NT 2',
         'upper_qf_m3': 'Thua Tứ kết NT 3',
@@ -622,6 +694,16 @@ def _get_kickoff_source_label(src: Dict[str, Any]) -> str:
         'upper_sf_m1': 'Thua Bán kết NT 1',
         'upper_sf_m2': 'Thua Bán kết NT 2',
         'upper_final': 'Thua Chung kết NT',
+        'mid_r1_m1': 'Thua Mid R1 - 1',
+        'mid_r1_m2': 'Thua Mid R1 - 2',
+        'mid_r1_m3': 'Thua Mid R1 - 3',
+        'mid_r1_m4': 'Thua Mid R1 - 4',
+        'mid_r2_m1': 'Thua Mid R2 - 1',
+        'mid_r2_m2': 'Thua Mid R2 - 2',
+        'mid_qf_m1': 'Thua Tứ kết NG 1',
+        'mid_qf_m2': 'Thua Tứ kết NG 2',
+        'mid_semifinal': 'Thua Bán kết NG',
+        'mid_final': 'Thua Chung kết NG',
     }
     if stype == 'winner_of':
         return code_labels.get(sval, f"Thắng {sval}")
@@ -676,7 +758,7 @@ def _resolve_kickoff_slots_for_region(region_data: Dict[str, Any]):
 
 
 def init_kickoff_region_state(region_slug: str, participants: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Initialize state for VCT Kickoff double-elimination bracket (22 matches)."""
+    """Initialize state for VCT Kickoff 2026 Triple Elimination bracket (30 matches)."""
     if len(participants) != 12:
         raise ValueError(f"Kickoff requires exactly 12 teams, received {len(participants)}")
 
@@ -740,130 +822,189 @@ def init_kickoff_region_state(region_slug: str, participants: List[Dict[str, Any
     return region_data
 
 
+def _count_kickoff_wl(matches: List[Dict[str, Any]]) -> Dict[int, Tuple[int, int]]:
+    """Compute (wins, losses) across all completed Kickoff matches for each club_id."""
+    stats: Dict[int, List[int]] = {}
+    for m in matches:
+        if m.get('status') != 'completed':
+            continue
+        w_id = m.get('winner_id')
+        l_id = m.get('loser_id')
+        if w_id is not None:
+            stats.setdefault(w_id, [0, 0])[0] += 1
+        if l_id is not None:
+            stats.setdefault(l_id, [0, 0])[1] += 1
+    return {cid: (v[0], v[1]) for cid, v in stats.items()}
+
+
+def _cascade_reset_kickoff_downstream(matches: List[Dict[str, Any]], root_round_name: str):
+    """Recursively clear completed downstream matches that depend on root_round_name."""
+    queue = [root_round_name]
+    visited = set()
+    while queue:
+        curr = queue.pop(0)
+        if curr in visited:
+            continue
+        visited.add(curr)
+        for m in matches:
+            src_a = m.get('team_a_source', {}).get('value')
+            src_b = m.get('team_b_source', {}).get('value')
+            if src_a == curr or src_b == curr:
+                if m.get('status') == 'completed':
+                    m.update({
+                        'status': 'pending',
+                        'team_a_score': 0,
+                        'team_b_score': 0,
+                        'winner_id': None,
+                        'loser_id': None,
+                        'winner': None,
+                        'loser': None,
+                        'maps': [],
+                        'is_manual': False,
+                    })
+                    queue.append(m['round_name'])
+
+
 def advance_kickoff_region(region_data: Dict[str, Any]) -> bool:
-    """Advance the Kickoff tournament state:
+    """Advance the VCT 2026 Triple Elimination Kickoff tournament state:
     - Resolves placeholder slots in downstream matches
-    - Computes real-time standings
-    - Determines Major qualifiers and final CP awards when Grand Final finishes.
+    - Computes real-time standings (Ranks 1..12)
+    - Awards Top 3 Masters 1 qualifiers (UB Final = #1, Mid Final = #2, LB Final = #3)
+      and finalizes when all 30 matches complete.
     """
     matches = region_data.get('matches', [])
     completed_dict = {m['round_name']: m for m in matches if m['status'] == 'completed'}
     region_data['completed_dict'] = completed_dict
 
     _resolve_kickoff_slots_for_region(region_data)
+    wl_map = _count_kickoff_wl(matches)
 
-    standings = []
-    # If Grand Final is completed:
-    if 'grand_final' in completed_dict:
-        gf = completed_dict['grand_final']
-        lb_final = completed_dict.get('lower_final')
-        lb_semi = completed_dict.get('lower_semifinal')
+    def _make_standing(rank: int, team: Dict[str, Any], title: str, elim_stage: str,
+                       major_seed: Optional[int] = None) -> Dict[str, Any]:
+        cid = team['id']
+        w, l = wl_map.get(cid, (0, 0))
+        return {
+            'rank': rank,
+            'team': team,
+            'club_id': cid,
+            'title': title,
+            'elimination_stage': elim_stage,
+            'major_qualified': major_seed is not None,
+            'major_seed': major_seed,
+            'championship_points': get_stage_points('kickoff', rank=rank),
+            'matches_won': w,
+            'matches_lost': l,
+        }
 
-        champion = gf['winner']
-        runner_up = gf['loser']
-        third_place = lb_final['loser'] if lb_final else None
-        fourth_place = lb_semi['loser'] if lb_semi else None
+    standings: List[Dict[str, Any]] = []
 
-        standings.append({
-            'rank': 1, 'team': champion, 'club_id': champion['id'],
-            'title': 'Vô địch Kickoff', 'major_qualified': True, 'major_seed': 1,
-            'championship_points': get_stage_points('kickoff', rank=1),  # 3 CP
-        })
-        standings.append({
-            'rank': 2, 'team': runner_up, 'club_id': runner_up['id'],
-            'title': 'Á quân Kickoff', 'major_qualified': True, 'major_seed': 2,
-            'championship_points': get_stage_points('kickoff', rank=2),  # 2 CP
-        })
-        if third_place:
-            standings.append({
-                'rank': 3, 'team': third_place, 'club_id': third_place['id'],
-                'title': 'Hạng 3 (Thua Chung kết Nhánh thua)', 'major_qualified': False, 'major_seed': None,
-                'championship_points': get_stage_points('kickoff', rank=3),  # 1 CP
-            })
-        if fourth_place:
-            standings.append({
-                'rank': 4, 'team': fourth_place, 'club_id': fourth_place['id'],
-                'title': 'Hạng 4 (Thua Bán kết Nhánh thua)', 'major_qualified': False, 'major_seed': None,
-                'championship_points': get_stage_points('kickoff', rank=4),  # 1 CP
-            })
+    if 'upper_final' in completed_dict:
+        t = completed_dict['upper_final']['winner']
+        standings.append(_make_standing(
+            1, t, 'Vô địch Nhánh thắng (Vé Masters 1 #1)',
+            'Vô địch Nhánh thắng (Masters 1 — Playoffs)', major_seed=1
+        ))
 
-        for r_name in ['lower_r3_m1', 'lower_r3_m2']:
-            if r_name in completed_dict:
-                t = completed_dict[r_name]['loser']
-                standings.append({
-                    'rank': 5, 'team': t, 'club_id': t['id'],
-                    'title': 'Top 5-6 (Thua Tứ kết Nhánh thua)', 'major_qualified': False, 'major_seed': None,
-                    'championship_points': 0,
-                })
+    if 'mid_final' in completed_dict:
+        t = completed_dict['mid_final']['winner']
+        standings.append(_make_standing(
+            2, t, 'Vô địch Nhánh giữa (Vé Masters 1 #2)',
+            'Vô địch Nhánh giữa (Masters 1 — Swiss)', major_seed=2
+        ))
 
-        for r_name in ['lower_r2_m1', 'lower_r2_m2']:
-            if r_name in completed_dict:
-                t = completed_dict[r_name]['loser']
-                standings.append({
-                    'rank': 7, 'team': t, 'club_id': t['id'],
-                    'title': 'Top 7-8 (Thua Vòng 2 Nhánh thua)', 'major_qualified': False, 'major_seed': None,
-                    'championship_points': 0,
-                })
+    if 'lower_final' in completed_dict:
+        lf = completed_dict['lower_final']
+        standings.append(_make_standing(
+            3, lf['winner'], 'Vô địch Nhánh thua (Vé Masters 1 #3)',
+            'Vô địch Nhánh thua (Masters 1 — Swiss)', major_seed=3
+        ))
+        standings.append(_make_standing(
+            4, lf['loser'], 'Hạng 4 (Thua Chung kết Nhánh thua)',
+            'Hạng 4 (Chung kết Nhánh thua)'
+        ))
 
-        for r_name in ['lower_r1_m1', 'lower_r1_m2', 'lower_r1_m3', 'lower_r1_m4']:
-            if r_name in completed_dict:
-                t = completed_dict[r_name]['loser']
-                standings.append({
-                    'rank': 9, 'team': t, 'club_id': t['id'],
-                    'title': 'Top 9-12 (Thua Vòng 1 Nhánh thua)', 'major_qualified': False, 'major_seed': None,
-                    'championship_points': 0,
-                })
+    if 'lower_semifinal' in completed_dict:
+        standings.append(_make_standing(
+            5, completed_dict['lower_semifinal']['loser'],
+            'Hạng 5 (Thua Bán kết Nhánh thua)',
+            'Hạng 5 (Bán kết Nhánh thua)'
+        ))
 
-        region_data['standings'] = standings
-        region_data['champion'] = champion
-        region_data['runner_up'] = runner_up
-        region_data['major_qualifiers'] = [champion, runner_up]
+    if 'lower_qf' in completed_dict:
+        standings.append(_make_standing(
+            6, completed_dict['lower_qf']['loser'],
+            'Hạng 6 (Thua Tứ kết Nhánh thua)',
+            'Hạng 6 (Tứ kết Nhánh thua)'
+        ))
+
+    for r_name in ('lower_r3_m1', 'lower_r3_m2'):
+        if r_name in completed_dict:
+            standings.append(_make_standing(
+                7, completed_dict[r_name]['loser'],
+                'Top 7-8 (Thua Vòng 3 Nhánh thua)',
+                'Hạng 7-8 (Vòng 3 Nhánh thua)'
+            ))
+
+    for r_name in ('lower_r2_m1', 'lower_r2_m2'):
+        if r_name in completed_dict:
+            standings.append(_make_standing(
+                9, completed_dict[r_name]['loser'],
+                'Top 9-10 (Xuống OQ Stage 1)',
+                'Hạng 9-10 (Rớt OQ Stage 1)'
+            ))
+
+    for r_name in ('lower_r1_m1', 'lower_r1_m2'):
+        if r_name in completed_dict:
+            standings.append(_make_standing(
+                11, completed_dict[r_name]['loser'],
+                'Top 11-12 (Xuống OQ Stage 1)',
+                'Hạng 11-12 (Rớt OQ Stage 1)'
+            ))
+
+    standings.sort(key=lambda s: s['rank'])
+    region_data['standings'] = standings
+
+    all_done = (
+        len(matches) >= 30
+        and all(m.get('status') == 'completed' for m in matches)
+        and 'upper_final' in completed_dict
+        and 'mid_final' in completed_dict
+        and 'lower_final' in completed_dict
+    )
+
+    if all_done:
+        q1 = dict(completed_dict['upper_final']['winner'])
+        q1['regional_seed'] = 1
+        q2 = dict(completed_dict['mid_final']['winner'])
+        q2['regional_seed'] = 2
+        q3 = dict(completed_dict['lower_final']['winner'])
+        q3['regional_seed'] = 3
+
+        region_data['champion'] = q1
+        region_data['runner_up'] = q2
+        region_data['third_place'] = q3
+        region_data['major_qualifiers'] = [q1, q2, q3]
+        region_data['master_qualifiers'] = [q1, q2, q3]
         region_data['matches_completed'] = True
         region_data['status'] = 'completed'
         region_data['total_matches_count'] = len(matches)
         return True
 
-    # Standings in progress
-    for r_name in ['lower_r1_m1', 'lower_r1_m2', 'lower_r1_m3', 'lower_r1_m4']:
-        if r_name in completed_dict:
-            t = completed_dict[r_name]['loser']
-            standings.append({
-                'rank': 9, 'team': t, 'club_id': t['id'],
-                'title': 'Top 9-12 (Đã bị loại)', 'major_qualified': False, 'major_seed': None,
-                'championship_points': 0,
-            })
-    for r_name in ['lower_r2_m1', 'lower_r2_m2']:
-        if r_name in completed_dict:
-            t = completed_dict[r_name]['loser']
-            standings.append({
-                'rank': 7, 'team': t, 'club_id': t['id'],
-                'title': 'Top 7-8 (Đã bị loại)', 'major_qualified': False, 'major_seed': None,
-                'championship_points': 0,
-            })
-    for r_name in ['lower_r3_m1', 'lower_r3_m2']:
-        if r_name in completed_dict:
-            t = completed_dict[r_name]['loser']
-            standings.append({
-                'rank': 5, 'team': t, 'club_id': t['id'],
-                'title': 'Top 5-6 (Đã bị loại)', 'major_qualified': False, 'major_seed': None,
-                'championship_points': 0,
-            })
-    if 'lower_semifinal' in completed_dict:
-        t = completed_dict['lower_semifinal']['loser']
-        standings.append({
-            'rank': 4, 'team': t, 'club_id': t['id'],
-            'title': 'Hạng 4 (Đã bị loại)', 'major_qualified': False, 'major_seed': None,
-            'championship_points': get_stage_points('kickoff', rank=4),
-        })
-    if 'lower_final' in completed_dict:
-        t = completed_dict['lower_final']['loser']
-        standings.append({
-            'rank': 3, 'team': t, 'club_id': t['id'],
-            'title': 'Hạng 3 (Đã bị loại)', 'major_qualified': False, 'major_seed': None,
-            'championship_points': get_stage_points('kickoff', rank=3),
-        })
-
-    region_data['standings'] = standings
+    region_data['status'] = 'in_progress'
+    region_data['matches_completed'] = False
+    region_data['champion'] = completed_dict['upper_final']['winner'] if 'upper_final' in completed_dict else None
+    region_data['runner_up'] = completed_dict['mid_final']['winner'] if 'mid_final' in completed_dict else None
+    region_data['third_place'] = completed_dict['lower_final']['winner'] if 'lower_final' in completed_dict else None
+    partial_q = []
+    if region_data['champion']:
+        c1 = dict(region_data['champion']); c1['regional_seed'] = 1; partial_q.append(c1)
+    if region_data['runner_up']:
+        c2 = dict(region_data['runner_up']); c2['regional_seed'] = 2; partial_q.append(c2)
+    if region_data['third_place']:
+        c3 = dict(region_data['third_place']); c3['regional_seed'] = 3; partial_q.append(c3)
+    region_data['major_qualifiers'] = partial_q
+    region_data['master_qualifiers'] = partial_q
+    region_data['total_matches_count'] = len(completed_dict)
     return False
 
 
@@ -871,7 +1012,8 @@ def resolve_kickoff_match(region_data: Dict[str, Any], match_id_or_round_name: s
                           winner_id: Optional[int] = None,
                           maps: Optional[List[Dict[str, Any]]] = None,
                           rating_lookup: Optional[Dict[int, int]] = None,
-                          form_lookup: Optional[Dict[int, int]] = None) -> Dict[str, Any]:
+                          form_lookup: Optional[Dict[int, int]] = None,
+                          cascade: bool = False) -> Dict[str, Any]:
     """Resolve a Kickoff match by either manual score or simulation roll."""
     matches = region_data.get('matches', [])
     match_obj = None
@@ -889,7 +1031,7 @@ def resolve_kickoff_match(region_data: Dict[str, Any], match_id_or_round_name: s
     if region_data.get('is_confirmed'):
         raise ValueError("Không thể chỉnh sửa trận đấu vì kết quả giải đấu Kickoff của khu vực này đã được xác nhận và khóa chính thức!")
 
-    # Guard against invalid edits if downstream matches are completed
+    # Guard against invalid edits if downstream matches are completed (unless cascade=True)
     if match_obj.get('status') == 'completed':
         r_name = match_obj['round_name']
         downstream = [
@@ -897,7 +1039,10 @@ def resolve_kickoff_match(region_data: Dict[str, Any], match_id_or_round_name: s
             if m.get('team_a_source', {}).get('value') == r_name or m.get('team_b_source', {}).get('value') == r_name
         ]
         if any(m.get('status') == 'completed' for m in downstream):
-            raise ValueError("Không thể sửa trận đấu này vì trận đấu nhánh tiếp theo đã hoàn thành!")
+            if cascade:
+                _cascade_reset_kickoff_downstream(matches, r_name)
+            else:
+                raise ValueError("Không thể sửa trận đấu này vì trận đấu nhánh tiếp theo đã hoàn thành!")
 
     t_a = match_obj['team_a']
     t_b = match_obj['team_b']
@@ -1005,7 +1150,7 @@ def simulate_kickoff_tournament(region_slug: str, participants: List[Dict[str, A
                                 rating_lookup: Optional[Dict[int, int]] = None,
                                 form_lookup: Optional[Dict[int, int]] = None,
                                 manual_overrides: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Execute complete 22-match VCT Kickoff double-elimination tournament."""
+    """Execute complete 30-match VCT Kickoff 2026 Triple Elimination tournament."""
     state = init_kickoff_region_state(region_slug, participants)
     overrides = manual_overrides or {}
 

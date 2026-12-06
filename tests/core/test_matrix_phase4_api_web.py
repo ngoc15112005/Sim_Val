@@ -215,8 +215,9 @@ class TestMatrixPhase4ApiWeb(unittest.TestCase):
 
     def test_tc_u03_standalone_tournament_view_renders(self):
         """TC-U03: /tournament/<tour_id> renders without crashes on pending matches."""
-        clubs = Club.query.limit(8).all()
-        tour = create_tournament('major', 'View TBD Test', selected_club_ids=[c.id for c in clubs])
+        clubs = Club.query.limit(12).all()
+        rseeds = [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
+        tour = create_tournament('major', 'View TBD Test', selected_club_ids=[c.id for c in clubs], regional_seeds=rseeds)
         generate_bracket(tour)
         db.session.commit()
 
@@ -238,8 +239,9 @@ class TestMatrixPhase4ApiWeb(unittest.TestCase):
 
     def test_tc_x01_export_tournament_dict_complete(self):
         """TC-X01: export_tournament_dict serializes tournament into complete dictionary."""
-        clubs = Club.query.limit(8).all()
-        tour = create_tournament('major', 'Export Test', selected_club_ids=[c.id for c in clubs])
+        clubs = Club.query.limit(12).all()
+        rseeds = [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
+        tour = create_tournament('major', 'Export Test', selected_club_ids=[c.id for c in clubs], regional_seeds=rseeds)
         generate_bracket(tour)
         db.session.commit()
 
@@ -247,13 +249,14 @@ class TestMatrixPhase4ApiWeb(unittest.TestCase):
         self.assertEqual(exp['version'], '1.0')
         self.assertEqual(exp['type'], 'major')
         self.assertEqual(exp['name'], 'Export Test')
-        self.assertEqual(len(exp['participants']), 8)
+        self.assertEqual(len(exp['participants']), 12)
         self.assertGreater(len(exp['matches']), 0)
 
     def test_tc_x02_import_tournament_restores_record(self):
         """TC-X02: import_payload creates restored tournament with matching records."""
-        clubs = Club.query.limit(8).all()
-        tour = create_tournament('major', 'Import Test Original', selected_club_ids=[c.id for c in clubs])
+        clubs = Club.query.limit(12).all()
+        rseeds = [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
+        tour = create_tournament('major', 'Import Test Original', selected_club_ids=[c.id for c in clubs], regional_seeds=rseeds)
         generate_bracket(tour)
         db.session.commit()
 
@@ -264,7 +267,7 @@ class TestMatrixPhase4ApiWeb(unittest.TestCase):
         self.assertEqual(len(imported_tours), 1)
         imported_tour = imported_tours[0]
         self.assertEqual(imported_tour.name, 'Import Test Restored')
-        self.assertEqual(len(imported_tour.participants), 8)
+        self.assertEqual(len(imported_tour.participants), 12)
 
     def test_tc_x03_malformed_import_payload_error_handling(self):
         """TC-X03: Malformed import payload returns error and rolls back transaction."""

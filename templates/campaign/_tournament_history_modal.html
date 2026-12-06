@@ -101,9 +101,9 @@
                   <th class="team-col">Đội tuyển</th>
                   <th style="text-align: center;">Vòng dừng bước</th>
                   <th style="text-align: center;">Thành tích W-L</th>
-                  <th style="text-align: center; color: var(--yellow);">Điểm CP</th>
+                  <th style="text-align: center; color: var(--yellow);">Elo Thưởng</th>
                   <th style="text-align: right; color: #34d399;">💰 Tiền thưởng</th>
-                  <th style="text-align: center;">Power Rating</th>
+                  <th style="text-align: center;">Global Elo</th>
                 </tr>
               </thead>
               <tbody id="history-table-body">
@@ -186,9 +186,10 @@ async function openTournamentHistoryModal(stageKey, defaultRegion = null) {
   // Set Modal Title based on stageKey
   const titleMap = {
     'kickoff': 'VCT KICKOFF',
-    'major': 'VCT MAJOR',
-    'stage1': 'VCT STAGE 1',
+    'major': 'VCT MASTERS',
     'master': 'VCT MASTERS',
+    'stage1': 'VCT STAGE 1',
+    'gauntlet': 'VCT GAUNTLET',
     'ewc': 'ESPORTS WORLD CUP',
     'stage2': 'VCT STAGE 2',
     'champion': 'VALORANT CHAMPIONS'
@@ -310,11 +311,11 @@ function renderPodium(podium) {
       </div>
       <div style="margin-top: 8px; display: flex; justify-content: space-between; align-items: center; font-size: 0.8em;">
         <span style="color: ${tier.color || '#fbbf24'}; font-weight: bold;">
-          ${tier.badge || 'Power'} ${item.power_rating_snapshot || 80.0}
+          ${tier.badge || 'Elo'} ${Number(item.global_elo_snapshot || item.power_score_snapshot || 1500.0).toFixed(1)}
         </span>
         <span style="color: #34d399; font-weight: 800;">${item.prize_money_display || '$0'}</span>
         <span style="color: #fbbf24; font-weight: bold;">
-          +${item.stage_points_earned || 0} CP
+          ${(item.elo_bonus || 0) > 0 ? '+' + Number(item.elo_bonus).toFixed(2) + ' Elo' : '—'}
         </span>
       </div>
     `;
@@ -366,14 +367,14 @@ function renderPlacementsTable(placements) {
         ${p.matches_won}W - ${p.matches_lost}L
       </td>
       <td style="text-align: center; font-weight: bold; color: #fbbf24;">
-        ${p.stage_points_earned > 0 ? '+' + p.stage_points_earned + ' CP' : '0 CP'}
+        ${(p.elo_bonus || 0) > 0 ? '+' + Number(p.elo_bonus).toFixed(2) + ' Elo' : '—'}
       </td>
       <td style="text-align: right; font-weight: 800; color: ${p.prize_money > 0 ? '#34d399' : 'var(--dim)'};">
         ${p.prize_money_display || '$0'}
       </td>
       <td style="text-align: center;">
         <span class="badge" style="background: ${tier.bg || 'rgba(255,255,255,0.1)'}; color: ${tier.color || '#fff'}; border: 1px solid ${tier.border || 'transparent'}; font-weight: bold; font-size: 0.85em;">
-          ${tier.badge || ''} ${p.power_rating_snapshot || 80.0}
+          ${tier.badge || ''} ${Number(p.global_elo_snapshot || p.power_score_snapshot || 1500.0).toFixed(1)}
         </span>
       </td>
     `;

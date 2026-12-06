@@ -12,6 +12,7 @@ Categories Covered:
 import unittest
 import json
 from app import create_app
+from config import Config
 from models import (
     db, Club, Region, Tournament, TournamentParticipant, Match, MatchMap,
     Campaign, CampaignClubState, CampaignStage, CampaignSeason, ClubRating
@@ -175,9 +176,16 @@ class TestMatrixPhase1Core(unittest.TestCase):
             db.session.add(p)
         db.session.commit()
 
+        # While ratings are paused globally, update_ratings is a safe no-op
         update_ratings(tour)
+        paused_ratings = ClubRating.query.filter_by(tournament_id=tour.id).all()
+        self.assertEqual(len(paused_ratings), 0)
 
-        # Verify ClubRating records were created
+        # With ENABLE_SINGLE_TOUR_RATINGS temporarily enabled, math remains bounded [40, 100]
+        from unittest.mock import patch
+        with patch.object(Config, 'ENABLE_SINGLE_TOUR_RATINGS', True):
+            update_ratings(tour)
+
         ratings = ClubRating.query.filter_by(tournament_id=tour.id).all()
         self.assertEqual(len(ratings), 4)
         for r in ratings:

@@ -22,15 +22,15 @@ from services.campaign_service import (
     create_campaign,
     get_season_hosts,
     get_stage_record,
-    get_major_data,
     get_master_data,
+    get_gauntlet_data,
     get_ewc_data,
     get_champion_data,
     get_all_time_trophy_table,
     get_team_profile_data,
     record_stage_placements,
-    _prepare_major_stage,
     _prepare_master_stage,
+    _prepare_gauntlet_stage,
     _prepare_ewc_stage,
     _prepare_champion_stage,
 )
@@ -91,7 +91,7 @@ class TestHostCitiesAndTournamentLegitimacy(unittest.TestCase):
         for year in [2026, 2027, 2028, 2029, 2030]:
             hosts = pick_season_hosts(year, seed=12345 + year)
 
-            self.assertEqual(set(hosts.keys()), {'major', 'master', 'ewc', 'champion'})
+            self.assertEqual(set(hosts.keys()), {'master', 'gauntlet', 'ewc', 'champion'})
 
             # Regions assigned to each tournament
             regions = [h['region_slug'] for h in hosts.values()]
@@ -120,29 +120,35 @@ class TestHostCitiesAndTournamentLegitimacy(unittest.TestCase):
         campaign = create_campaign(name="Dynamic Host City Test", start_year=2027)
         hosts = get_season_hosts(campaign.id, 2027)
 
-        # 1. Major Stage preparation
+        # 1. Masters 1 Stage preparation (12 teams = 3 per region)
         dummy_ko_results = {
             r: {'major_qualifiers': [{'id': 1, 'name': 'T1', 'short_code': 'T1'},
-                                     {'id': 2, 'name': 'GEN', 'short_code': 'GEN'}]}
+                                     {'id': 2, 'name': 'GEN', 'short_code': 'GEN'},
+                                     {'id': 3, 'name': 'PRX', 'short_code': 'PRX'}]}
             for r in ['pacific', 'americas', 'emea', 'china']
         }
-        _prepare_major_stage(campaign, dummy_ko_results)
-        m_stage = get_stage_record(campaign.id, 'major', year=2027)
+        _prepare_master_stage(campaign, dummy_ko_results)
+        m_stage = get_stage_record(campaign.id, 'master', year=2027)
         self.assertIsNotNone(m_stage)
-        self.assertEqual(m_stage.stage_name, f"VCT Major {hosts['major']['city_name']} 2027")
+        self.assertEqual(m_stage.stage_name, f"VCT Masters {hosts['master']['city_name']} 2027")
 
         m_data = json.loads(m_stage.stage_data)
-        self.assertEqual(m_data['host_city']['city_name'], hosts['major']['city_name'])
+        self.assertEqual(m_data['host_city']['city_name'], hosts['master']['city_name'])
 
-        # 2. Masters Stage preparation
+        # 2. Gauntlet Stage preparation
         dummy_s1_results = {
-            r: {'masters_qualifiers': [{'team': {'id': 1, 'name': 'T1', 'short_code': 'T1'}}]}
-            for r in ['pacific', 'americas', 'emea', 'china']
+            r: {
+                'gauntlet_qualifiers': [
+                    {'team': {'id': r_idx * 4 + idx + 1, 'name': f'{r[:2].upper()}{idx + 1}', 'short_code': f'{r[0].upper()}{idx + 1}'}}
+                    for idx in range(4)
+                ]
+            }
+            for r_idx, r in enumerate(['pacific', 'americas', 'emea', 'china'])
         }
-        _prepare_master_stage(campaign, dummy_s1_results)
-        mt_stage = get_stage_record(campaign.id, 'master', year=2027)
+        _prepare_gauntlet_stage(campaign, dummy_s1_results)
+        mt_stage = get_stage_record(campaign.id, 'gauntlet', year=2027)
         self.assertIsNotNone(mt_stage)
-        self.assertEqual(mt_stage.stage_name, f"VCT Masters {hosts['master']['city_name']} 2027")
+        self.assertEqual(mt_stage.stage_name, f"VCT Gauntlet {hosts['gauntlet']['city_name']} 2027")
 
         # 3. EWC Stage preparation
         _prepare_ewc_stage(campaign, dummy_s1_results)
@@ -165,7 +171,7 @@ class TestHostCitiesAndTournamentLegitimacy(unittest.TestCase):
         p_major = CampaignStagePlacement(
             campaign_id=campaign.id,
             year=2027,
-            stage_key='major',
+            stage_key='master',
             club_id=1,
             rank=1,
             rank_display='1st',
@@ -174,7 +180,7 @@ class TestHostCitiesAndTournamentLegitimacy(unittest.TestCase):
         p_master = CampaignStagePlacement(
             campaign_id=campaign.id,
             year=2027,
-            stage_key='master',
+            stage_key='gauntlet',
             club_id=1,
             rank=1,
             rank_display='1st',
@@ -197,8 +203,8 @@ class TestHostCitiesAndTournamentLegitimacy(unittest.TestCase):
         club_row = next((r for r in trophy_table if r['club']['id'] == 1), None)
         self.assertIsNotNone(club_row)
         self.assertEqual(club_row['champions_titles'], 1)
-        self.assertEqual(club_row['major_titles'], 1, "Major titles must be recorded separately")
-        self.assertEqual(club_row['masters_titles'], 1, "Masters titles must be distinct from Major")
+        self.assertEqual(club_row['masters_titles'], 1, "Masters titles must be recorded separately")
+        self.assertEqual(club_row['gauntlet_titles'], 1, "Gauntlet titles must be distinct from Masters")
         self.assertEqual(club_row['total_titles'], 3)
 
         # Check team profile data
@@ -206,8 +212,8 @@ class TestHostCitiesAndTournamentLegitimacy(unittest.TestCase):
         self.assertIsNotNone(profile)
         cabinet = profile['trophy_cabinet']
         self.assertEqual(cabinet['champions_titles'], 1)
-        self.assertEqual(cabinet['major_titles'], 1)
         self.assertEqual(cabinet['masters_titles'], 1)
+        self.assertEqual(cabinet['gauntlet_titles'], 1)
         self.assertEqual(cabinet['total_titles'], 3)
 
 
@@ -248,8 +254,8 @@ class TestHostCitiesAndTournamentLegitimacy(unittest.TestCase):
         shanghai = get_city_by_id('shanghai')
 
         history["2027"] = {
-            "major": tokyo,
-            "master": madrid,
+            "master": tokyo,
+            "gauntlet": madrid,
             "ewc": la,
             "champion": shanghai,
         }
@@ -270,7 +276,7 @@ class TestHostCitiesAndTournamentLegitimacy(unittest.TestCase):
         madrid_other_count = 0
         for s in range(100):
             d = pick_season_hosts(2028, seed=s, history_hosts=history)
-            if d['major']['id'] == 'madrid' or d['ewc']['id'] == 'madrid' or d['champion']['id'] == 'madrid':
+            if d['master']['id'] == 'madrid' or d['ewc']['id'] == 'madrid' or d['champion']['id'] == 'madrid':
                 madrid_other_count += 1
         self.assertGreater(madrid_other_count, 0, "Madrid should still be eligible for other tournaments during Masters cooldown")
 
@@ -308,12 +314,13 @@ class TestHostCitiesAndTournamentLegitimacy(unittest.TestCase):
         self.assertIn('openSeasonPosterModal()', html_reveal)
 
         # 3. Strict Regional Consistency: Every card's region badge must match its city's region
+        import html as html_lib
         import re
         p1 = html.find('id="season-reveal-poster-modal"')
         p2 = html.find('Rule & Cooldown Note', p1)
         modal_fragment = html[p1:p2]
 
-        cities_rendered = [c.strip() for c in re.findall(r'<h3[^>]*>(.*?)</h3>', modal_fragment, re.DOTALL)]
+        cities_rendered = [html_lib.unescape(c.strip()) for c in re.findall(r'<h3[^>]*>(.*?)</h3>', modal_fragment, re.DOTALL)]
         regions_rendered = [r.strip() for r in re.findall(r'<span style="font-size: 0.75em; color:[^>]*>(.*?)</span>', modal_fragment, re.DOTALL)]
 
         self.assertEqual(len(cities_rendered), 4)
@@ -350,7 +357,7 @@ class TestHostCitiesAndTournamentLegitimacy(unittest.TestCase):
         # 2. 100 random draws test
         for s in range(100):
             draw = pick_season_hosts(2027 + (s % 5), seed=s * 73)
-            self.assertEqual(set(draw.keys()), {'major', 'master', 'ewc', 'champion'})
+            self.assertEqual(set(draw.keys()), {'master', 'gauntlet', 'ewc', 'champion'})
             
             regions_in_draw = {c['region_slug'] for c in draw.values()}
             self.assertEqual(regions_in_draw, {'pacific', 'emea', 'americas', 'china'},

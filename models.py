@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import event
+from config import Config
 
 db = SQLAlchemy()
 
@@ -205,7 +206,7 @@ class Campaign(db.Model):
     __tablename__ = 'campaigns'
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
-    schema_version = db.Column(db.Integer, default=2, nullable=False)
+    schema_version = db.Column(db.Integer, default=lambda: Config.CURRENT_CAMPAIGN_SCHEMA_VERSION, nullable=False)
     current_year = db.Column(db.Integer, default=2027)
     current_stage = db.Column(db.String(30), default='open_qualifier')
     status = db.Column(db.String(20), default='active')  # 'active', 'completed'
@@ -231,10 +232,12 @@ class Campaign(db.Model):
                               cascade='all, delete-orphan')
     match_records = db.relationship('CampaignMatchRecord', backref='campaign', lazy=True,
                                     cascade='all, delete-orphan')
+    transfer_logs = db.relationship('CampaignTransferLog', backref='campaign', lazy=True,
+                                    cascade='all, delete-orphan')
 
     @property
     def is_compatible(self) -> bool:
-        return (self.schema_version or 1) >= 2
+        return (self.schema_version or 1) >= Config.CURRENT_CAMPAIGN_SCHEMA_VERSION
 
     def to_dict(self):
         import json
@@ -313,14 +316,15 @@ class CampaignClubState(db.Model):
 
     def to_dict(self):
         import json
+        from engine.global_elo import get_global_elo_tier
         from engine.power_rating import get_tier_info
         ranks = {}
         try:
             ranks = json.loads(self.stage_ranks or '{}')
         except Exception:
             pass
-        ps = self.power_score if self.power_score is not None else 1500.0
-        tier_data = get_tier_info(ps)
+        ps = self.team_elo if self.team_elo is not None else (self.power_score if self.power_score is not None else 1500.0)
+        tier_data = get_global_elo_tier(ps) if getattr(Config, 'ENABLE_GLOBAL_ELO', True) else get_tier_info(ps)
         return {
             'id': self.id,
             'campaign_id': self.campaign_id,
@@ -337,9 +341,10 @@ class CampaignClubState(db.Model):
             'regular_season_wins': self.regular_season_wins,
             'map_differential': self.map_differential,
             'round_differential': self.round_differential,
-            'team_elo': round(self.team_elo if self.team_elo is not None else 1500.0, 1),
+            'global_elo': round(ps, 1),
+            'team_elo': round(ps, 1),
             'power_score': round(ps, 1),
-            'power_rating': round(self.power_rating if self.power_rating is not None else 80.0, 1),
+            'power_rating': round(self.power_rating if self.power_rating is not None else 72.6, 1),
             'previous_rank': self.previous_rank,
             'win_streak': self.win_streak or 0,
             'tier': tier_data,
@@ -364,6 +369,7 @@ class CampaignStage(db.Model):
     stage_data = db.Column(db.Text, nullable=True)  # JSON formatted results
     data_version = db.Column(db.Integer, default=1, nullable=False)
     h2h_synced_version = db.Column(db.Integer, default=0, nullable=False)
+    player_merits_applied = db.Column(db.Boolean, default=False, nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     completed_at = db.Column(db.DateTime, nullable=True)
 
@@ -415,8 +421,9 @@ class CampaignSeason(db.Model):
             'id': self.id,
             'campaign_id': self.campaign_id,
             'year': self.year,
+            'master_winner': self.major_winner.to_dict() if self.major_winner else None,
+            'gauntlet_winner': self.master_winner.to_dict() if self.master_winner else None,
             'major_winner': self.major_winner.to_dict() if self.major_winner else None,
-            'master_winner': self.master_winner.to_dict() if self.master_winner else None,
             'ewc_winner': self.ewc_winner.to_dict() if self.ewc_winner else None,
             'champion_winner': self.champion_winner.to_dict() if self.champion_winner else None,
             'mvp_club': self.mvp_club.to_dict() if self.mvp_club else None,
@@ -456,9 +463,12 @@ class CampaignStagePlacement(db.Model):
 
     def to_dict(self):
         from config import get_stage_prize_money, format_usd
+        from engine.global_elo import get_global_elo_tier, get_placement_bonus
         from engine.power_rating import get_tier_info
         ps = self.power_score_snapshot if self.power_score_snapshot is not None else 1500.0
         pm = self.prize_money if (self.prize_money is not None and self.prize_money > 0) else get_stage_prize_money(self.stage_key, self.rank)
+        elo_bonus = round(get_placement_bonus(self.stage_key, self.rank), 2)
+        tier_data = get_global_elo_tier(ps) if getattr(Config, 'ENABLE_GLOBAL_ELO', True) else get_tier_info(ps)
         return {
             'id': self.id,
             'campaign_id': self.campaign_id,
@@ -471,13 +481,15 @@ class CampaignStagePlacement(db.Model):
             'rank_display': self.rank_display,
             'elimination_stage': self.elimination_stage,
             'stage_points_earned': self.stage_points_earned or 0,
+            'elo_bonus': elo_bonus,
             'prize_money': pm,
             'prize_money_display': format_usd(pm),
             'matches_won': self.matches_won or 0,
             'matches_lost': self.matches_lost or 0,
+            'global_elo_snapshot': round(ps, 1),
             'power_score_snapshot': round(ps, 1),
-            'power_rating_snapshot': round(self.power_rating_snapshot if self.power_rating_snapshot is not None else 80.0, 1),
-            'tier': get_tier_info(ps),
+            'power_rating_snapshot': round(self.power_rating_snapshot if self.power_rating_snapshot is not None else 72.6, 1),
+            'tier': tier_data,
             'club': self.club.to_dict() if self.club else None,
             'created_at': self.created_at.isoformat() if self.created_at else None,
         }
@@ -489,6 +501,8 @@ class CampaignMatchRecord(db.Model):
     __table_args__ = (
         db.Index('ix_cmr_h2h', 'campaign_id', 'pair_low_id', 'pair_high_id'),
         db.Index('ix_cmr_camp_year_stage', 'campaign_id', 'year', 'stage_key'),
+        db.Index('ix_cmr_mvp_player', 'campaign_id', 'mvp_player_id'),
+        db.Index('ix_cmr_svp_player', 'campaign_id', 'svp_player_id'),
         db.UniqueConstraint(
             'campaign_id', 'year', 'stage_key', 'region_slug', 'match_key',
             name='uq_cmr_campaign_match',
@@ -512,6 +526,10 @@ class CampaignMatchRecord(db.Model):
     score_b = db.Column(db.Integer, default=0)
     winner_id = db.Column(db.Integer, db.ForeignKey('clubs.id'), nullable=True)
     maps_summary = db.Column(db.String(255), nullable=True)
+    mvp_player_id = db.Column(db.Integer, nullable=True)
+    mvp_ign = db.Column(db.String(60), nullable=True)
+    svp_player_id = db.Column(db.Integer, nullable=True)
+    svp_ign = db.Column(db.String(60), nullable=True)
 
 
 class CampaignStoryline(db.Model):
@@ -623,6 +641,8 @@ class CampaignPlayer(db.Model):
     is_flex = db.Column(db.Boolean, default=False)
 
     bonus_rating = db.Column(db.Integer, default=0, nullable=False)  # Strictly 0..5 (never negative)
+    growth_points = db.Column(db.Integer, default=0, nullable=False) # Cumulative merit stars (Thưởng Ảo)
+    warning_points = db.Column(db.Integer, default=0, nullable=False) # Cumulative slump warnings (Cảnh cáo)
     salary = db.Column(db.Integer, default=60, nullable=False)       # Annual wage in $K
 
     roster_slot = db.Column(db.String(20), default='starter')  # 'starter', 'bench', 'free_agent', 'retired'
@@ -638,10 +658,18 @@ class CampaignPlayer(db.Model):
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
     club = db.relationship('Club', backref='campaign_players')
+    stints = db.relationship('CampaignPlayerTeamStint', backref='player', lazy=True,
+                             cascade='all, delete-orphan')
+    placements = db.relationship('CampaignPlayerPlacement', backref='player', lazy=True,
+                                 cascade='all, delete-orphan')
+    events = db.relationship('CampaignPlayerEvent', backref='player', lazy=True,
+                             cascade='all, delete-orphan')
 
     def to_dict(self):
         from engine.partnership import SUBREGION_METADATA
+        from engine.player_engine import get_growth_threshold, get_warning_threshold
         meta = SUBREGION_METADATA.get(self.nationality, {})
+        b_val = max(0, min(5, int(self.bonus_rating or 0)))
         c_dict = None
         if self.club:
             c_dict = {
@@ -666,7 +694,11 @@ class CampaignPlayer(db.Model):
             'primary_role': self.primary_role,
             'secondary_role': self.secondary_role,
             'is_flex': bool(self.is_flex or self.primary_role == 'Flex'),
-            'bonus_rating': max(0, min(5, int(self.bonus_rating or 0))),
+            'bonus_rating': b_val,
+            'growth_points': max(0, int(self.growth_points or 0)),
+            'growth_threshold': get_growth_threshold(b_val),
+            'warning_points': max(0, int(self.warning_points or 0)),
+            'warning_threshold': get_warning_threshold(b_val),
             'salary': int(self.salary or 60),
             'roster_slot': self.roster_slot,
             'status': self.status,
@@ -678,6 +710,119 @@ class CampaignPlayer(db.Model):
             'is_real_life': bool(self.is_real_life),
             'career_note': self.career_note or '',
         }
+
+
+class CampaignPlayerTeamStint(db.Model):
+    """Records each club stint (team, starter/bench role, years, exit reason) of a player."""
+    __tablename__ = 'campaign_player_stints'
+    __table_args__ = (
+        db.Index('ix_cps_campaign_player', 'campaign_id', 'player_id'),
+        db.Index('ix_cps_player_current', 'player_id', 'is_current'),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    campaign_id = db.Column(db.Integer, db.ForeignKey('campaigns.id'), nullable=False)
+    player_id = db.Column(db.Integer, db.ForeignKey('campaign_players.id'), nullable=False)
+    club_id = db.Column(db.Integer, db.ForeignKey('clubs.id'), nullable=True)
+    club_code_snapshot = db.Column(db.String(20), nullable=False)
+    club_name_snapshot = db.Column(db.String(100), nullable=False)
+    roster_slot = db.Column(db.String(20), default='starter', nullable=False)
+    salary_at_signing = db.Column(db.Integer, default=60, nullable=False)
+    joined_year = db.Column(db.Integer, nullable=False)
+    joined_stage = db.Column(db.String(30), nullable=True)
+    left_year = db.Column(db.Integer, nullable=True)
+    left_stage = db.Column(db.String(30), nullable=True)
+    leave_reason = db.Column(db.String(120), nullable=True)
+    is_current = db.Column(db.Boolean, default=True, nullable=False)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+    club = db.relationship('Club')
+
+
+class CampaignPlayerPlacement(db.Model):
+    """Snapshot of a player's tournament placement anchored to the exact club they represented."""
+    __tablename__ = 'campaign_player_placements'
+    __table_args__ = (
+        db.Index('ix_cpp_campaign_player', 'campaign_id', 'player_id'),
+        db.Index('ix_cpp_camp_year_stage', 'campaign_id', 'year', 'stage_key'),
+        db.UniqueConstraint(
+            'campaign_id', 'player_id', 'year', 'stage_key',
+            name='uq_cpp_player_stage',
+        ),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    campaign_id = db.Column(db.Integer, db.ForeignKey('campaigns.id'), nullable=False)
+    player_id = db.Column(db.Integer, db.ForeignKey('campaign_players.id'), nullable=False)
+    club_id = db.Column(db.Integer, db.ForeignKey('clubs.id'), nullable=True)
+    club_code_snapshot = db.Column(db.String(20), nullable=False)
+    club_name_snapshot = db.Column(db.String(100), nullable=False)
+    year = db.Column(db.Integer, nullable=False)
+    stage_key = db.Column(db.String(30), nullable=False)
+    tournament_name = db.Column(db.String(120), nullable=False)
+    region_slug = db.Column(db.String(20), nullable=True)
+    roster_slot = db.Column(db.String(20), default='starter', nullable=False)
+    rank = db.Column(db.Integer, nullable=False)
+    rank_display = db.Column(db.String(50), nullable=False)
+    matches_won = db.Column(db.Integer, default=0)
+    matches_lost = db.Column(db.Integer, default=0)
+    team_prize_money = db.Column(db.Integer, default=0)
+    player_prize_share = db.Column(db.Integer, default=0)
+    bonus_snapshot = db.Column(db.Integer, default=0)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+    club = db.relationship('Club')
+
+
+class CampaignPlayerEvent(db.Model):
+    """Chronological career milestone timeline (debut, transfers, evolutions, retirements, comebacks)."""
+    __tablename__ = 'campaign_player_events'
+    __table_args__ = (
+        db.Index('ix_cpe_campaign_player', 'campaign_id', 'player_id'),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    campaign_id = db.Column(db.Integer, db.ForeignKey('campaigns.id'), nullable=False)
+    player_id = db.Column(db.Integer, db.ForeignKey('campaign_players.id'), nullable=False)
+    year = db.Column(db.Integer, nullable=False)
+    stage_key = db.Column(db.String(30), nullable=True)
+    event_type = db.Column(db.String(30), nullable=False)
+    club_id = db.Column(db.Integer, db.ForeignKey('clubs.id'), nullable=True)
+    club_code_snapshot = db.Column(db.String(20), nullable=True)
+    title = db.Column(db.String(150), nullable=False)
+    description = db.Column(db.String(255), nullable=True)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+    club = db.relationship('Club')
+
+
+class CampaignTransferLog(db.Model):
+    """Records Rostermania transfer moves, benchings, poaches, and brotherhood/superteam retentions."""
+    __tablename__ = 'campaign_transfer_logs'
+    __table_args__ = (
+        db.Index('ix_ctl_campaign_year', 'campaign_id', 'year'),
+        db.Index('ix_ctl_camp_club', 'campaign_id', 'club_id'),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    campaign_id = db.Column(db.Integer, db.ForeignKey('campaigns.id'), nullable=False)
+    year = db.Column(db.Integer, nullable=False)
+    window = db.Column(db.String(20), default='preseason', nullable=False)
+    club_id = db.Column(db.Integer, db.ForeignKey('clubs.id'), nullable=False)
+    club_code = db.Column(db.String(20), nullable=False)
+    club_name = db.Column(db.String(100), nullable=False)
+    region_slug = db.Column(db.String(20), default='pacific')
+    posture = db.Column(db.String(30), nullable=False)
+    action_type = db.Column(db.String(30), nullable=False)
+    player_id = db.Column(db.Integer, db.ForeignKey('campaign_players.id'), nullable=True)
+    player_ign = db.Column(db.String(60), nullable=True)
+    player_bonus = db.Column(db.Integer, default=0)
+    from_club_id = db.Column(db.Integer, db.ForeignKey('clubs.id'), nullable=True)
+    from_club_code = db.Column(db.String(20), nullable=True)
+    to_club_id = db.Column(db.Integer, db.ForeignKey('clubs.id'), nullable=True)
+    to_club_code = db.Column(db.String(20), nullable=True)
+    headline = db.Column(db.String(180), nullable=False)
+    reason = db.Column(db.String(255), nullable=True)
+    is_featured = db.Column(db.Boolean, default=False)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+    club = db.relationship('Club', foreign_keys=[club_id])
 
 
 

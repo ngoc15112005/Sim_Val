@@ -13,9 +13,9 @@ from services.campaign_service import (
     confirm_stage_region,
     confirm_stage_all,
     confirm_stage_tournament,
-    run_major_stage,
-    get_major_data,
-    override_major_match,
+    run_master_stage,
+    get_master_data,
+    override_master_match,
 )
 
 
@@ -108,18 +108,18 @@ class TestCampaignConfirmationFlow(unittest.TestCase):
         self.assertTrue(all_res['is_confirmed'])
 
         db.session.refresh(campaign)
-        self.assertEqual(campaign.current_stage, 'major')
+        self.assertEqual(campaign.current_stage, 'master')
 
     def test_international_confirmation_and_locking(self):
-        # 1. Create Campaign and advance to Major
-        campaign = create_campaign(name="Major Confirmation Test", start_year=2028)
+        # 1. Create Campaign and advance to VCT Masters
+        campaign = create_campaign(name="Masters Confirmation Test", start_year=2028)
         run_open_qualifier_stage(campaign.id, auto_confirm=True)
         run_kickoff_stage(campaign.id, auto_confirm=True)
         db.session.refresh(campaign)
-        self.assertEqual(campaign.current_stage, 'major')
+        self.assertEqual(campaign.current_stage, 'master')
 
-        # 2. Simulate Major with auto_confirm=False
-        m_res = run_major_stage(campaign.id, auto_confirm=False)
+        # 2. Simulate VCT Masters with auto_confirm=False
+        m_res = run_master_stage(campaign.id, auto_confirm=False)
         self.assertTrue(m_res['matches_completed'])
         self.assertFalse(m_res['is_confirmed'])
 
@@ -128,7 +128,7 @@ class TestCampaignConfirmationFlow(unittest.TestCase):
         m_id = first_m['id']
         t_a = first_m['team_a']
         t_b = first_m['team_b']
-        override_res = override_major_match(
+        override_res = override_master_match(
             campaign_id=campaign.id,
             match_id=m_id,
             winner_id=t_b['id'],
@@ -137,13 +137,13 @@ class TestCampaignConfirmationFlow(unittest.TestCase):
         self.assertIsNotNone(override_res)
 
         # 4. Confirm tournament
-        c_res = confirm_stage_tournament(campaign.id, 'major')
+        c_res = confirm_stage_tournament(campaign.id, 'master')
         self.assertTrue(c_res['is_confirmed'])
 
         # 5. Overriding score after lock MUST raise ValueError
-        from services.campaign_service import resolve_major_match_interactive
+        from services.campaign_service import resolve_master_match_interactive
         with self.assertRaises(ValueError) as ctx:
-            resolve_major_match_interactive(
+            resolve_master_match_interactive(
                 campaign_id=campaign.id,
                 match_id=m_id,
                 winner_id=t_a['id'],
@@ -152,7 +152,7 @@ class TestCampaignConfirmationFlow(unittest.TestCase):
         self.assertIn("khóa", str(ctx.exception).lower())
 
         # API endpoint also returns 400 error when locked
-        api_resp = self.client.post(f'/api/campaign/{campaign.id}/major/match/manual', json={
+        api_resp = self.client.post(f'/api/campaign/{campaign.id}/master/match/manual', json={
             'match_id': m_id,
             'winner_id': t_a['id']
         })

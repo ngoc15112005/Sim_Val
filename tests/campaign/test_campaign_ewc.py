@@ -10,11 +10,11 @@ from services.campaign_service import (
     create_campaign,
     run_open_qualifier_stage,
     run_kickoff_stage,
-    run_major_stage,
+    run_master_stage,
     sim_oq_stage1_all,
     sim_stage1_all_interactive,
     sim_ewc_qualifier_all_interactive,
-    sim_master_tournament_interactive,
+    sim_gauntlet_tournament_interactive,
     get_ewc_data,
     resolve_ewc_match_interactive,
     sim_ewc_round_interactive,
@@ -47,42 +47,38 @@ class TestCampaignEWCIntegration(unittest.TestCase):
 
         run_open_qualifier_stage(cid)
         run_kickoff_stage(cid)
-        run_major_stage(cid)
+        run_master_stage(cid)
         sim_oq_stage1_all(cid)
         sim_stage1_all_interactive(cid)
         sim_ewc_qualifier_all_interactive(cid)
-        sim_master_tournament_interactive(cid)
+        sim_gauntlet_tournament_interactive(cid)
 
         # 2. Campaign current stage should now be 'ewc'
         campaign = db.session.get(Campaign, cid)
         self.assertEqual(campaign.current_stage, 'ewc')
 
-        # 3. Verify EWC stage data initialized
+        # 3. Verify 24-team EWC stage data initialized
         ewc_data = get_ewc_data(cid)
         self.assertIsNotNone(ewc_data)
         self.assertIn('roster', ewc_data)
-        self.assertEqual(len(ewc_data['roster']), 16)
+        self.assertEqual(len(ewc_data['roster']), 24)
+        self.assertEqual(len({t['id'] for t in ewc_data['roster']}), 24)
 
         res = ewc_data.get('result')
         self.assertIsNotNone(res)
-        self.assertEqual(res['status'], 'in_progress')
-        self.assertEqual(res['current_stage'], 'groups')
-        self.assertEqual(len(res['groups']), 4)
-
-        # Verify Group A has 4 teams, max 1 per region, seeds 1 to 4
-        grp_a = res['groups']['A']
-        self.assertEqual(len(grp_a['teams']), 4)
-        grp_a_seeds = [t['regional_seed'] for t in grp_a['teams']]
-        self.assertEqual(sorted(grp_a_seeds), [1, 2, 3, 4])
-        grp_a_regs = [t['region'] for t in grp_a['teams']]
-        self.assertEqual(len(set(grp_a_regs)), 4)
+        self.assertEqual(res['status'], 'swiss_qualifier')
+        self.assertEqual(len(res['direct_main_swiss']), 8)
+        sq = res['swiss_stages']['swiss_qualifier']
+        self.assertEqual(len(sq['teams']), 16)
+        self.assertEqual(len(sq['matches']), 8)
 
         # 4. Verify Web Route GET /campaign/<cid>/stage/ewc
-        # Note: If template is not created yet, client test will fail until template exists.
-        # Let's test the engine & API first.
+        resp = self.client.get(f'/campaign/{cid}/stage/ewc')
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn('Esports World Cup'.encode('utf-8'), resp.data)
 
-        # 5. Test API: Manual match override on Group A Opening 1
-        m1 = grp_a['matches']['groupA_opening1']
+        # 5. Test API: Manual match override on first Qualifier Swiss match
+        m1 = sq['matches'][0]
         team_a_id = m1['team_a']['id']
 
         manual_res = self.client.post(
@@ -102,8 +98,8 @@ class TestCampaignEWCIntegration(unittest.TestCase):
         self.assertEqual(manual_data['result']['match']['winner_id'], team_a_id)
         self.assertTrue(manual_data['result']['match']['is_manual'])
 
-        # 6. Test API: Sim single match roll on Group A Opening 2
-        m2 = grp_a['matches']['groupA_opening2']
+        # 6. Test API: Sim single match roll on second Qualifier Swiss match
+        m2 = sq['matches'][1]
         sim_res = self.client.post(
             f'/api/campaign/{cid}/ewc/match/sim',
             json={'match_id': m2['id']}
@@ -127,20 +123,17 @@ class TestCampaignEWCIntegration(unittest.TestCase):
         updated_data = get_ewc_data(cid)
         final_res = updated_data['result']
         self.assertEqual(final_res['status'], 'completed')
-        self.assertEqual(final_res['current_stage'], 'playoffs')
-        self.assertEqual(len(final_res['playoff_matches']), 8)
+        self.assertEqual(final_res['swiss_stages']['swiss_qualifier']['status'], 'completed')
+        self.assertEqual(final_res['swiss_stages']['main_swiss']['status'], 'completed')
+        self.assertIsNone(final_res['playoffs']['matches'].get('third_place_match'))
         self.assertIsNotNone(final_res['champion'])
         self.assertIsNotNone(final_res['runner_up'])
-        self.assertIsNotNone(final_res['third_place'])
-        self.assertIsNotNone(final_res['fourth_place'])
+        self.assertEqual(len(final_res['semifinalists']), 2)
 
-        # 10. Verify Standings (16 teams total, 0 CP)
-        standings = final_res['standings']
-        self.assertEqual(len(standings), 16)
-        self.assertEqual(standings[0]['rank'], 1)
-        self.assertEqual(standings[1]['rank'], 2)
-        self.assertEqual(standings[2]['rank'], 3)
-        self.assertEqual(standings[3]['rank'], 4)
+        # 10. Verify Standings (24 teams total, ranks 1..24, 0 CP)
+        standings = final_res['final_standings']
+        self.assertEqual(len(standings), 24)
+        self.assertEqual([r['rank'] for r in standings], list(range(1, 25)))
         for s in standings:
             self.assertEqual(s.get('cp', 0), 0)
 

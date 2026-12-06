@@ -17,12 +17,12 @@ from services.campaign_service import (
     create_campaign,
     run_open_qualifier_stage,
     run_kickoff_stage,
-    run_major_stage,
+    run_master_stage,
     sim_oq_stage1_all,
     sim_stage1_all_interactive,
     sim_ewc_qualifier_all_interactive,
-    get_master_data,
-    sim_master_tournament_interactive,
+    get_gauntlet_data,
+    sim_gauntlet_tournament_interactive,
     sim_ewc_tournament_interactive,
     sim_oq_stage2_all,
     sim_stage2_all_interactive,
@@ -72,25 +72,25 @@ class TestDeviousSeasonMarathon(unittest.TestCase):
 
         self.assertEqual(total_cp_1, total_cp_2, "Leaderboard queries must never mutate or duplicate CP!")
 
-    def test_case_16_masters_toronto_4_4_4_seeds(self):
-        """Case 16: Masters Toronto must have exactly 4 Seed 1s (Stage 1 Champions),
-        4 Seed 2s (Runners-up), and 4 Seed 3s (3rd Place) across the 4 regions."""
+    def test_case_16_gauntlet_4_4_4_4_seeds(self):
+        """Case 16: VCT Gauntlet must have exactly 4 Seed 1s, 4 Seed 2s, 4 Seed 3s, 4 Seed 4s across 4 regions."""
         run_open_qualifier_stage(self.cid)
         run_kickoff_stage(self.cid)
-        run_major_stage(self.cid)
+        run_master_stage(self.cid)
         sim_oq_stage1_all(self.cid)
         sim_stage1_all_interactive(self.cid)
         sim_ewc_qualifier_all_interactive(self.cid)
 
-        m_data = get_master_data(self.cid)
-        self.assertIsNotNone(m_data)
-        roster = m_data['roster']
-        self.assertEqual(len(roster), 12)
+        g_data = get_gauntlet_data(self.cid)
+        self.assertIsNotNone(g_data)
+        roster = g_data['roster']
+        self.assertEqual(len(roster), 16)
 
         seeds = [t['regional_seed'] for t in roster]
-        self.assertEqual(seeds.count(1), 4, "Must have exactly 4 Seed 1 teams (Stage 1 Champions)")
-        self.assertEqual(seeds.count(2), 4, "Must have exactly 4 Seed 2 teams (Stage 1 Runners-up)")
-        self.assertEqual(seeds.count(3), 4, "Must have exactly 4 Seed 3 teams (Stage 1 3rd-places)")
+        self.assertEqual(seeds.count(1), 4, "Must have exactly 4 Seed 1 teams")
+        self.assertEqual(seeds.count(2), 4, "Must have exactly 4 Seed 2 teams")
+        self.assertEqual(seeds.count(3), 4, "Must have exactly 4 Seed 3 teams")
+        self.assertEqual(seeds.count(4), 4, "Must have exactly 4 Seed 4 teams")
 
     def test_case_18_and_20_full_season_autonomous_marathon_and_year_transition(self):
         """Cases 18 & 20: Full circuit autonomous simulation from Open Qualifier 2027
@@ -104,15 +104,15 @@ class TestDeviousSeasonMarathon(unittest.TestCase):
         # 1. Kickoff circuit
         run_open_qualifier_stage(self.cid)
         run_kickoff_stage(self.cid)
-        run_major_stage(self.cid)
+        run_master_stage(self.cid)
 
         # 2. Stage 1 circuit
         sim_oq_stage1_all(self.cid)
         sim_stage1_all_interactive(self.cid)
         sim_ewc_qualifier_all_interactive(self.cid)
 
-        # 3. Masters & EWC
-        sim_master_tournament_interactive(self.cid)
+        # 3. Gauntlet & EWC
+        sim_gauntlet_tournament_interactive(self.cid)
         sim_ewc_tournament_interactive(self.cid)
 
         # 4. Stage 2 circuit
@@ -153,15 +153,15 @@ class TestDeviousSeasonMarathon(unittest.TestCase):
             # 1. Kickoff circuit
             run_open_qualifier_stage(self.cid)
             run_kickoff_stage(self.cid)
-            run_major_stage(self.cid)
+            run_master_stage(self.cid)
 
             # 2. Stage 1 circuit
             sim_oq_stage1_all(self.cid)
             sim_stage1_all_interactive(self.cid)
             sim_ewc_qualifier_all_interactive(self.cid)
 
-            # 3. Masters & EWC
-            sim_master_tournament_interactive(self.cid)
+            # 3. Gauntlet & EWC
+            sim_gauntlet_tournament_interactive(self.cid)
             sim_ewc_tournament_interactive(self.cid)
 
             # 4. Stage 2 circuit

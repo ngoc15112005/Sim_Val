@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Save cũ không tương thích (v1.x){% endblock %}
+{% block title %}Save cũ không tương thích (v{{ campaign.schema_version or 1 }}.x){% endblock %}
 
 {% block content %}
 <div style="max-width: 680px; margin: 48px auto;">
@@ -20,10 +20,10 @@
 
     <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 20px; color: #e2e8f0; line-height: 1.6; font-size: 0.95em;">
       <p style="margin: 0 0 10px 0;">
-        {{ message or 'Chiến dịch này được tạo từ phiên bản cũ (v1.x) trước Đại Cập Nhật Hệ Thống Tuyển Thủ v2.0.' }}
+        {{ message or 'Chiến dịch này được tạo từ phiên bản cũ trước bản Cập Nhật Thể Thức VCT 2026 (v3.0).' }}
       </p>
       <p style="margin: 0; color: var(--dim); font-size: 0.9em;">
-        Bản cập nhật <strong style="color: #fbbf24;">v2.0</strong> thay đổi toàn diện cấu trúc đội hình (5 thành viên đủ 4 Role, chỉ số cộng thêm +0 đến +5, quỹ lương, ngoại binh, giải nghệ &amp; comeback), nên các file lưu cũ không còn tương thích để tiếp tục mô phỏng.
+        Bản cập nhật <strong style="color: #fbbf24;">v{{ cfg.CURRENT_CAMPAIGN_SCHEMA_VERSION }}.0</strong> nâng cấp toàn diện hệ thống giải quốc tế (thay Major bằng <strong style="color: #38bdf8;">VCT Masters 12 đội</strong> &amp; nâng cấp <strong style="color: #c084fc;">VCT Gauntlet 16 đội</strong>), nên các file save phiên bản cũ (<code style="color:#f87171;">&lt; v{{ cfg.CURRENT_CAMPAIGN_SCHEMA_VERSION }}.0</code>) bị khóa vĩnh viễn. Vui lòng xóa save cũ và tạo mùa giải mới!
       </p>
     </div>
 

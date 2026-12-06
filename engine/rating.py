@@ -1,5 +1,6 @@
 """Rating update logic after tournament matches."""
 
+from config import Config
 from models import db, Club, ClubRating
 
 
@@ -7,7 +8,11 @@ def update_ratings(tournament):
     """Update all participant ratings after tournament completes.
 
     Simple ELO-inspired update based on final placement.
+    Paused when Config.ENABLE_SINGLE_TOUR_RATINGS is False.
     """
+    if not getattr(Config, 'ENABLE_SINGLE_TOUR_RATINGS', True):
+        return
+
     participants = tournament.participants
     if not participants:
         return

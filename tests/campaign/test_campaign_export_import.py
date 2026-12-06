@@ -49,7 +49,8 @@ class TestCampaignExportImport(unittest.TestCase):
 
         # 2. Export campaign
         data = export_campaign_save(camp.id)
-        self.assertEqual(data.get('format_version'), '2.0')
+        self.assertEqual(data.get('format_version'), '4.0')
+        self.assertEqual(data.get('schema_version'), 4)
         self.assertEqual(data.get('export_type'), 'vct_campaign_save')
         self.assertIn('campaign', data)
         self.assertIn('players', data)
@@ -166,25 +167,28 @@ class TestCampaignExportImport(unittest.TestCase):
         )
         self.assertEqual(resp2.status_code, 400)
 
-    def test_reject_legacy_v1_save_import(self):
-        legacy_payload = {
-            'format_version': '1.0',
-            'export_type': 'vct_campaign_save',
-            'campaign': {'name': 'Legacy v1 Save', 'current_year': 2030, 'current_stage': 'open_qualifier'},
-            'club_states': [],
-            'stages': [],
-        }
-        with self.assertRaises(ValueError):
-            import_campaign_save(legacy_payload)
+    def test_reject_legacy_v1_and_v2_save_import(self):
+        for fmt_v, sch_v in (('1.0', 1), ('2.0', 2)):
+            legacy_payload = {
+                'format_version': fmt_v,
+                'schema_version': sch_v,
+                'export_type': 'vct_campaign_save',
+                'campaign': {'name': f'Legacy v{fmt_v} Save', 'schema_version': sch_v, 'current_year': 2030, 'current_stage': 'open_qualifier'},
+                'club_states': [],
+                'stages': [],
+                'players': [],
+            }
+            with self.assertRaises(ValueError):
+                import_campaign_save(legacy_payload)
 
-        resp = self.client.post(
-            '/api/campaign/import',
-            data=json.dumps(legacy_payload),
-            content_type='application/json',
-        )
-        self.assertEqual(resp.status_code, 400)
-        res_data = json.loads(resp.data.decode('utf-8'))
-        self.assertIn('error', res_data)
+            resp = self.client.post(
+                '/api/campaign/import',
+                data=json.dumps(legacy_payload),
+                content_type='application/json',
+            )
+            self.assertEqual(resp.status_code, 400)
+            res_data = json.loads(resp.data.decode('utf-8'))
+            self.assertIn('error', res_data)
 
 
 if __name__ == '__main__':

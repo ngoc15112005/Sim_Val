@@ -22,15 +22,15 @@
       <div class="step-num">2</div>
       <div class="step-info">
         <strong>VCT Kickoff</strong>
-        <span>8 Partner + 4 Vé (12 đội)</span>
+        <span>Triple Elim (Top 3/vùng)</span>
       </div>
     </div>
     <div class="stage-arrow">➔</div>
     <div class="stage-step">
       <div class="step-num">3</div>
       <div class="step-info">
-        <strong>VCT Major</strong>
-        <span>Top 2 mỗi vùng (8 đội)</span>
+        <strong>VCT Masters</strong>
+        <span>Top 3 mỗi vùng (12 đội)</span>
       </div>
     </div>
     <div class="stage-arrow">➔</div>
@@ -45,8 +45,8 @@
     <div class="stage-step">
       <div class="step-num">5</div>
       <div class="step-info">
-        <strong>Masters & EWC</strong>
-        <span>12 Masters + 16 EWC</span>
+        <strong>Gauntlet &amp; EWC</strong>
+        <span>16 Gauntlet + EWC</span>
       </div>
     </div>
     <div class="stage-arrow">➔</div>
@@ -98,7 +98,7 @@
       </button>
     </div>
     <div style="margin-bottom: 12px; padding: 10px 12px; background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.3); border-radius: 6px; font-size: 0.82em; color: #fde68a; line-height: 1.45;">
-      ⚡ <strong>Phiên bản Đại Cập Nhật Tuyển Thủ (v2.0):</strong> Hỗ trợ đầy đủ đội hình 5 người đủ 4 Role, chỉ số cộng thêm (0 đến +5), quỹ lương, ngoại binh, giải nghệ &amp; comeback. Các file save &amp; chiến dịch cũ từ phiên bản v1.x không còn tương thích (bạn chỉ có thể xóa save cũ hoặc Tạo / Nhập save v2.0 mới).
+      ⚡ <strong>Phiên bản VCT Quốc Tế (v{{ cfg.CURRENT_CAMPAIGN_SCHEMA_VERSION }}.0):</strong> Nâng cấp toàn diện lộ trình quốc tế với <strong>VCT Masters (12 đội)</strong> và <strong>VCT Gauntlet (16 đội — 3 tầng Swiss Bo3 + Playoffs 4 đội)</strong>. Hệ thống Championship Points &amp; Global Elo đang tạm ngưng cập nhật cho đến khi nâng cấp xong Champions. Mọi save phiên bản cũ (&lt; v{{ cfg.CURRENT_CAMPAIGN_SCHEMA_VERSION }}.0) đã bị khóa — hãy xóa save cũ và tạo mùa giải mới!
     </div>
     {% if campaigns %}
       <ul class="campaign-list" style="list-style: none; padding: 0;">
@@ -109,11 +109,11 @@
                 <span>{{ c.name }} <span style="font-size: 0.85em; color: var(--yellow);">({{ c.current_year }})</span></span>
                 {% if c.is_compatible %}
                   <span style="font-size: 0.7em; padding: 2px 7px; border-radius: 4px; background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); font-weight: 700;">
-                    v2.0 Tuyển thủ
+                    v{{ cfg.CURRENT_CAMPAIGN_SCHEMA_VERSION }}.0 VCT Circuit
                   </span>
                 {% else %}
                   <span style="font-size: 0.7em; padding: 2px 7px; border-radius: 4px; background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.45); font-weight: 700;">
-                    🔒 Save cũ v1.x (Không tương thích v2.0)
+                    🔒 Save cũ v{{ c.schema_version or 1 }}.x (Không tương thích v{{ cfg.CURRENT_CAMPAIGN_SCHEMA_VERSION }}.0)
                   </span>
                 {% endif %}
               </div>
@@ -130,7 +130,7 @@
                   Vào chơi ➔
                 </a>
               {% else %}
-                <span class="action-btn" style="padding: 6px 12px; background: rgba(148, 163, 184, 0.1); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 6px; font-size: 0.82em; cursor: not-allowed;" title="Save cũ v1.x không thể chơi trên phiên bản Tuyển thủ v2.0">
+                <span class="action-btn" style="padding: 6px 12px; background: rgba(148, 163, 184, 0.1); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 6px; font-size: 0.82em; cursor: not-allowed;" title="Save cũ v{{ c.schema_version or 1 }}.x không thể chơi trên phiên bản v{{ cfg.CURRENT_CAMPAIGN_SCHEMA_VERSION }}.0">
                   🔒 Đã khóa
                 </span>
               {% endif %}

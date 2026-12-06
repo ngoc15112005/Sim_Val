@@ -21,9 +21,9 @@ with app.app_context():
         TournamentParticipant.query.delete(); Tournament.query.delete()
         db.session.commit()
 
-        clubs = Club.query.order_by(Club.current_rating.desc()).limit(8).all()
+        clubs = Club.query.order_by(Club.current_rating.desc()).limit(12).all()
         cids = [c.id for c in clubs]
-        rseeds = [1, 2, 1, 2, 1, 2, 1, 2]
+        rseeds = [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
         tour = create_tournament('major', f'T{i}', cids, rseeds)
         generate_bracket(tour)
         db.session.commit()
@@ -33,7 +33,7 @@ with app.app_context():
         # Check final records
         if tour.status != 'finished':
             continue
-        team_dicts = [_team_to_dict(p) for p in tour.participants]
+        team_dicts = [_team_to_dict(p) for p in tour.participants if (p.regional_seed or 0) >= 2]
         completed = [_match_to_dict(m) for m in tour.matches if m.status == 'completed' and m.round_type == 'swiss']
         records = _compute_swiss_records(team_dicts, completed)
         record_str = ','.join(f'{records[c]["wins"]}-{records[c]["losses"]}' for c in sorted(records.keys()))

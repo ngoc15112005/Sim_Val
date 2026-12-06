@@ -6,22 +6,31 @@
     <div style="padding: 16px 22px; background: linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(30, 27, 75, 0.9)); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
       <div>
         <h3 style="margin: 0; color: #fff; font-size: 1.25em; display: flex; align-items: center; gap: 8px;">
-          <span>👥</span> Trung Tâm Tuyển Thủ VCT (Pool &amp; Tạo Tuyển Thủ Mới)
+          <span>👥</span> Trung Tâm Tuyển Thủ VCT (Pool &amp; Tin Chuyển Nhượng)
         </h3>
         <div id="phm-counts-bar" style="font-size: 0.84em; color: var(--dim); margin-top: 5px; display: flex; gap: 14px; flex-wrap: wrap;">
           <span>Đang tải dữ liệu tuyển thủ...</span>
         </div>
       </div>
-      <div style="display: flex; gap: 10px; align-items: center;">
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+        <button type="button" id="phm-tab-pool" onclick="phmSwitchMode('pool')" style="padding: 7px 12px; background: rgba(56, 189, 248, 0.22); color: #7dd3fc; border: 1px solid #38bdf8; border-radius: 6px; font-weight: 700; font-size: 0.85em; cursor: pointer;">
+          👥 Danh sách Pool
+        </button>
+        <button type="button" id="phm-tab-transfers" onclick="phmSwitchMode('transfers')" style="padding: 7px 12px; background: var(--bg); color: #cbd5e1; border: 1px solid var(--border); border-radius: 6px; font-weight: 700; font-size: 0.85em; cursor: pointer;">
+          🗞️ Tin Chuyển Nhượng (Rostermania)
+        </button>
         <button type="button" onclick="openCustomPlayerCreator(PHM_STATE.campaignId, null, () => phmLoadPlayers())" style="padding: 8px 14px; background: linear-gradient(135deg, #9333ea, #6366f1); color: #fff; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
           + ✨ Tự Tạo Tuyển Thủ
+        </button>
+        <button type="button" onclick="openBulkPlayerGenerator(PHM_STATE.campaignId, null, () => phmLoadPlayers())" style="padding: 8px 14px; background: linear-gradient(135deg, #059669, #0284c7); color: #fff; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;" title="Tạo nhanh 1-50 tuyển thủ theo quốc tịch, tuổi, role">
+          ⚡ Tạo Hàng Loạt
         </button>
         <button type="button" onclick="closePlayersHubModal()" style="background: transparent; border: 1px solid var(--border); color: var(--dim); width: 32px; height: 32px; border-radius: 6px; cursor: pointer;">✕</button>
       </div>
     </div>
 
-    <!-- Filters Bar -->
-    <div style="padding: 12px 22px; background: rgba(15, 23, 42, 0.65); border-bottom: 1px solid var(--border); display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+    <!-- Filters Bar (Pool Mode) -->
+    <div id="phm-pool-filters" style="padding: 12px 22px; background: rgba(15, 23, 42, 0.65); border-bottom: 1px solid var(--border); display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
       <input type="text" id="phm-search" placeholder="Tìm theo IGN..." oninput="phmDebounceLoad()" style="width: 210px; padding: 7px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff; font-size: 0.85em;">
       <select id="phm-status" onchange="phmLoadPlayers()" style="padding: 7px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff; font-size: 0.85em;">
         <option value="all">Tất cả trạng thái</option>
@@ -44,11 +53,37 @@
         <option value="Sentinel">Sentinel</option>
         <option value="Flex">✨ Flex</option>
       </select>
+      <select id="phm-nationality" onchange="phmLoadPlayers()" style="padding: 7px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff; font-size: 0.85em; max-width: 170px;">
+        <option value="all">Tất cả Quốc tịch</option>
+      </select>
       <span id="phm-result-badge" style="margin-left: auto; font-size: 0.82em; color: var(--dim);"></span>
     </div>
 
-    <!-- Table Body -->
-    <div style="flex: 1; overflow-y: auto; padding: 0 22px 18px;">
+    <!-- Filters Bar (Rostermania Transfers Mode) -->
+    <div id="phm-transfer-filters" style="display: none; padding: 12px 22px; background: rgba(15, 23, 42, 0.65); border-bottom: 1px solid var(--border); gap: 10px; flex-wrap: wrap; align-items: center;">
+      <select id="phm-tr-year" onchange="phmLoadTransfers()" style="padding: 7px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff; font-size: 0.85em;">
+        <option value="">Tất cả các năm</option>
+      </select>
+      <select id="phm-tr-region" onchange="phmLoadTransfers()" style="padding: 7px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff; font-size: 0.85em;">
+        <option value="all">Tất cả Khu vực</option>
+        <option value="pacific">Pacific</option>
+        <option value="americas">Americas</option>
+        <option value="emea">EMEA</option>
+        <option value="china">China</option>
+      </select>
+      <select id="phm-tr-action" onchange="phmLoadTransfers()" style="padding: 7px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff; font-size: 0.85em;">
+        <option value="all">Tất cả loại tin</option>
+        <option value="club_transfer">🔁 Bom tấn chuyển CLB</option>
+        <option value="bench_slot">⬇️/⬆️ Bench &amp; Đôn Đội chính</option>
+        <option value="signed_fa">🛒 Ký Tự do (FA)</option>
+        <option value="loyalty">🤝 Gồng Tình Anh Em / Super Team</option>
+        <option value="released">🚪 Chia tay LFT</option>
+      </select>
+      <span id="phm-tr-badge" style="margin-left: auto; font-size: 0.82em; color: var(--dim);"></span>
+    </div>
+
+    <!-- Table Body (Pool Mode) -->
+    <div id="phm-pool-body" style="flex: 1; overflow-y: auto; padding: 0 22px 18px;">
       <table style="width: 100%; border-collapse: collapse; font-size: 0.86em; margin-top: 8px;">
         <thead style="position: sticky; top: 0; background: var(--surface); z-index: 2;">
           <tr style="border-bottom: 1px solid var(--border); color: var(--dim); text-align: left;">
@@ -66,15 +101,23 @@
       </table>
     </div>
 
+    <!-- Feed Body (Rostermania Transfers Mode) -->
+    <div id="phm-transfers-body" style="display: none; flex: 1; overflow-y: auto; padding: 14px 22px 18px; flex-direction: column; gap: 9px;"></div>
+
   </div>
 </div>
 
 <!-- Custom Player Creator Sub-Modal -->
 <div id="custom-player-modal" class="modal-backdrop" style="display: none; position: fixed; inset: 0; background: rgba(2, 6, 23, 0.9); z-index: 9998; justify-content: center; align-items: center; padding: 16px;">
   <div class="card" style="width: 560px; max-width: 96vw; background: var(--surface); border: 1px solid rgba(168, 85, 247, 0.55); border-radius: 12px; padding: 22px; box-shadow: 0 20px 50px rgba(0,0,0,0.7);">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 8px; flex-wrap: wrap;">
       <h3 style="margin: 0; color: #fff; font-size: 1.15em;">✨ Tự Tạo Tuyển Thủ Mới</h3>
-      <button type="button" onclick="closeCustomPlayerCreator()" style="background: transparent; border: 1px solid var(--border); color: var(--dim); width: 28px; height: 28px; border-radius: 6px; cursor: pointer;">✕</button>
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <button type="button" onclick="switchCustomToBulkCreator()" style="padding: 4px 10px; background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); border-radius: 6px; font-size: 0.78em; font-weight: 700; cursor: pointer;">
+          ⚡ Tạo Hàng Loạt nhanh
+        </button>
+        <button type="button" onclick="closeCustomPlayerCreator()" style="background: transparent; border: 1px solid var(--border); color: var(--dim); width: 28px; height: 28px; border-radius: 6px; cursor: pointer;">✕</button>
+      </div>
     </div>
 
     <div style="display: grid; grid-template-columns: 1fr 110px; gap: 12px; margin-bottom: 12px;">
@@ -160,6 +203,125 @@
   </div>
 </div>
 
+<!-- Bulk Player Generator Sub-Modal -->
+<div id="bulk-player-modal" class="modal-backdrop" style="display: none; position: fixed; inset: 0; background: rgba(2, 6, 23, 0.9); z-index: 9998; justify-content: center; align-items: center; padding: 16px;">
+  <div class="card" style="width: 640px; max-width: 96vw; max-height: 92vh; overflow-y: auto; background: var(--surface); border: 1px solid rgba(16, 185, 129, 0.5); border-radius: 12px; padding: 22px; box-shadow: 0 20px 50px rgba(0,0,0,0.75);">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px;">
+      <div>
+        <h3 style="margin: 0; color: #fff; font-size: 1.18em;">⚡ Tạo Hàng Loạt Tuyển Thủ</h3>
+        <div style="font-size: 0.78em; color: var(--dim); margin-top: 3px;">Tạo nhanh nguồn tuyển thủ theo quốc gia, tuổi, vai trò để các CLB như GAM / FC tự săn hoặc ký thẳng vào đội.</div>
+      </div>
+      <button type="button" onclick="closeBulkPlayerGenerator()" style="background: transparent; border: 1px solid var(--border); color: var(--dim); width: 28px; height: 28px; border-radius: 6px; cursor: pointer; flex-shrink: 0;">✕</button>
+    </div>
+
+    <!-- Nationality & Quantity -->
+    <div style="display: grid; grid-template-columns: 1fr 165px; gap: 12px; margin-bottom: 12px;">
+      <div>
+        <label style="display: block; font-size: 0.8em; color: var(--dim); margin-bottom: 4px;">Quốc tịch / Nguồn sinh *</label>
+        <select id="bp-nationality" style="width: 100%; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff;"></select>
+      </div>
+      <div>
+        <label style="display: block; font-size: 0.8em; color: var(--dim); margin-bottom: 4px;">Số lượng (1-50)</label>
+        <input type="number" id="bp-count" min="1" max="50" value="10" style="width: 100%; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff; font-weight: bold;">
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px;">
+      <span style="font-size: 0.76em; color: var(--dim);">Chọn nhanh SL:</span>
+      <button type="button" onclick="document.getElementById('bp-count').value=5" style="padding: 3px 9px; font-size: 0.76em; background: var(--bg); border: 1px solid var(--border); color: #cbd5e1; border-radius: 4px; cursor: pointer;">5</button>
+      <button type="button" onclick="document.getElementById('bp-count').value=10" style="padding: 3px 9px; font-size: 0.76em; background: var(--bg); border: 1px solid var(--border); color: #cbd5e1; border-radius: 4px; cursor: pointer;">10</button>
+      <button type="button" onclick="document.getElementById('bp-count').value=15" style="padding: 3px 9px; font-size: 0.76em; background: var(--bg); border: 1px solid var(--border); color: #cbd5e1; border-radius: 4px; cursor: pointer;">15</button>
+      <button type="button" onclick="document.getElementById('bp-count').value=25" style="padding: 3px 9px; font-size: 0.76em; background: var(--bg); border: 1px solid var(--border); color: #cbd5e1; border-radius: 4px; cursor: pointer;">25</button>
+      <button type="button" onclick="document.getElementById('bp-count').value=40" style="padding: 3px 9px; font-size: 0.76em; background: var(--bg); border: 1px solid var(--border); color: #cbd5e1; border-radius: 4px; cursor: pointer;">40</button>
+    </div>
+
+    <!-- Age & Role -->
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+      <div>
+        <label style="display: block; font-size: 0.8em; color: var(--dim); margin-bottom: 4px;">Độ tuổi (Từ - Đến)</label>
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <input type="number" id="bp-age-min" min="16" max="38" value="17" style="width: 100%; padding: 7px 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff;">
+          <span style="color: var(--dim);">-</span>
+          <input type="number" id="bp-age-max" min="16" max="38" value="21" style="width: 100%; padding: 7px 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff;">
+        </div>
+        <div style="display: flex; gap: 5px; margin-top: 5px; flex-wrap: wrap;">
+          <button type="button" onclick="bpSetAge(17,19)" style="padding: 2px 6px; font-size: 0.72em; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.3); color: #7dd3fc; border-radius: 4px; cursor: pointer;">🌟 Trẻ 17-19</button>
+          <button type="button" onclick="bpSetAge(20,24)" style="padding: 2px 6px; font-size: 0.72em; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.3); color: #7dd3fc; border-radius: 4px; cursor: pointer;">⚡ Đỉnh 20-24</button>
+          <button type="button" onclick="bpSetAge(17,27)" style="padding: 2px 6px; font-size: 0.72em; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.3); color: #7dd3fc; border-radius: 4px; cursor: pointer;">🎲 Rộng 17-27</button>
+        </div>
+      </div>
+
+      <div>
+        <label style="display: block; font-size: 0.8em; color: var(--dim); margin-bottom: 4px;">Phân bổ Vai trò (Role)</label>
+        <select id="bp-role-mode" onchange="bpRoleModeChanged()" style="width: 100%; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff;">
+          <option value="balanced">⚖️ Chia đều 4 Role chuẩn VCT (+Flex)</option>
+          <option value="random">🎲 Ngẫu nhiên mọi Role</option>
+          <option value="Duelist">🔥 Tất cả Duelist</option>
+          <option value="Initiator">⚡ Tất cả Initiator</option>
+          <option value="Controller">🌫️ Tất cả Controller</option>
+          <option value="Sentinel">🛡️ Tất cả Sentinel</option>
+          <option value="Flex">✨ Tất cả là Flex Đa Năng</option>
+        </select>
+        <label style="display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 0.76em; color: #fbbf24; cursor: pointer;">
+          <input type="checkbox" id="bp-allow-flex" checked>
+          <span>Cho phép tỷ lệ xuất hiện Flex đa năng (~14%)</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Bonus Distribution -->
+    <div style="display: grid; grid-template-columns: 1fr 180px; gap: 12px; margin-bottom: 12px; align-items: end;">
+      <div>
+        <label style="display: block; font-size: 0.8em; color: var(--dim); margin-bottom: 4px;">Phân bổ Chỉ số Bonus (0..+5)</label>
+        <select id="bp-bonus-mode" onchange="bpBonusModeChanged()" style="width: 100%; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff;">
+          <option value="rookie_mix">🎲 Chuẩn Học Viện (Phần lớn +0/+1, hiếm +2/+3)</option>
+          <option value="range">🎯 Tự chọn khoảng +Min đến +Max</option>
+        </select>
+      </div>
+      <div id="bp-bonus-range-wrap" style="display: none; gap: 6px; align-items: center;">
+        <select id="bp-bonus-min" style="width: 100%; padding: 8px 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff;">
+          <option value="0">+0</option><option value="1">+1</option><option value="2">+2</option><option value="3">+3</option><option value="4">+4</option><option value="5">+5</option>
+        </select>
+        <span style="color: var(--dim);">-</span>
+        <select id="bp-bonus-max" style="width: 100%; padding: 8px 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff;">
+          <option value="0">+0</option><option value="1">+1</option><option value="2" selected>+2</option><option value="3">+3</option><option value="4">+4</option><option value="5">+5</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Destination -->
+    <div style="display: grid; grid-template-columns: 1fr 165px; gap: 12px; margin-bottom: 10px;">
+      <div>
+        <label style="display: block; font-size: 0.8em; color: var(--dim); margin-bottom: 4px;">Nơi tiếp nhận</label>
+        <select id="bp-club-id" onchange="bpClubChanged()" style="width: 100%; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff;">
+          <option value="">🛒 Thị trường Tự do (Free Agent — AI tự săn)</option>
+        </select>
+      </div>
+      <div>
+        <label style="display: block; font-size: 0.8em; color: var(--dim); margin-bottom: 4px;">Vị trí nếu ký CLB</label>
+        <select id="bp-roster-slot" style="width: 100%; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff;">
+          <option value="free_agent">Tự do</option>
+          <option value="auto">Tự điền (Chính→Dự bị)</option>
+          <option value="bench">Chỉ Dự bị (Bench)</option>
+          <option value="starter">Đội hình chính</option>
+        </select>
+      </div>
+    </div>
+
+    <label id="bp-overflow-wrap" style="display: none; align-items: center; gap: 7px; margin-bottom: 14px; font-size: 0.78em; color: #94a3b8; cursor: pointer;">
+      <input type="checkbox" id="bp-overflow-fa" checked>
+      <span>Nếu CLB đã đủ slot hoặc kịch trần Quỹ lương, tự động đưa số dư vào Thị trường Tự do</span>
+    </label>
+
+    <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px;">
+      <button type="button" onclick="closeBulkPlayerGenerator()" style="padding: 8px 16px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; cursor: pointer;">Hủy</button>
+      <button type="button" id="bp-btn-submit" onclick="submitBulkPlayerGenerator()" style="padding: 8px 20px; background: linear-gradient(135deg, #059669, #0284c7); color: #fff; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
+        ⚡ Tạo Hàng Loạt
+      </button>
+    </div>
+  </div>
+</div>
+
 <script>
 const PHM_STATE = {
   campaignId: null,
@@ -187,7 +349,102 @@ async function phmEnsureClubsLoaded(campaignId) {
 async function openPlayersHubModal(campaignId) {
   PHM_STATE.campaignId = campaignId;
   document.getElementById('players-hub-modal').style.display = 'flex';
-  await phmLoadPlayers();
+  phmSwitchMode('pool');
+}
+
+async function phmSwitchMode(mode) {
+  const isTr = (mode === 'transfers');
+  document.getElementById('phm-pool-filters').style.display = isTr ? 'none' : 'flex';
+  document.getElementById('phm-pool-body').style.display = isTr ? 'none' : 'block';
+  document.getElementById('phm-transfer-filters').style.display = isTr ? 'flex' : 'none';
+  document.getElementById('phm-transfers-body').style.display = isTr ? 'flex' : 'none';
+
+  const btnPool = document.getElementById('phm-tab-pool');
+  const btnTr = document.getElementById('phm-tab-transfers');
+  if (btnPool && btnTr) {
+    btnPool.style.background = isTr ? 'var(--bg)' : 'rgba(56, 189, 248, 0.22)';
+    btnPool.style.color = isTr ? '#cbd5e1' : '#7dd3fc';
+    btnPool.style.borderColor = isTr ? 'var(--border)' : '#38bdf8';
+    btnTr.style.background = isTr ? 'rgba(251, 191, 36, 0.2)' : 'var(--bg)';
+    btnTr.style.color = isTr ? '#fbbf24' : '#cbd5e1';
+    btnTr.style.borderColor = isTr ? '#fbbf24' : 'var(--border)';
+  }
+
+  if (isTr) {
+    await phmLoadTransfers();
+  } else {
+    await phmLoadPlayers();
+  }
+}
+
+function phmEsc(str) {
+  if (str === null || str === undefined) return '';
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+async function phmLoadTransfers() {
+  const cid = PHM_STATE.campaignId;
+  if (!cid) return;
+  const year = document.getElementById('phm-tr-year')?.value || '';
+  const region = document.getElementById('phm-tr-region')?.value || 'all';
+  const actionType = document.getElementById('phm-tr-action')?.value || 'all';
+
+  const qs = new URLSearchParams({ region, action_type: actionType });
+  if (year) qs.set('year', year);
+
+  const body = document.getElementById('phm-transfers-body');
+  if (body) body.innerHTML = '<div style="padding:28px;text-align:center;color:var(--dim);">⏳ Đang tải bản tin Rostermania...</div>';
+
+  const res = await API.get(`/api/campaign/${cid}/transfers?${qs.toString()}`);
+  if (!res.success) return;
+
+  const yearSel = document.getElementById('phm-tr-year');
+  if (yearSel && Array.isArray(res.available_years)) {
+    const prev = yearSel.value;
+    yearSel.innerHTML = '<option value="">Tất cả các năm</option>' +
+      res.available_years.map(y => `<option value="${y}">Mùa ${y}</option>`).join('');
+    yearSel.value = prev;
+  }
+
+  const logs = res.logs || [];
+  const badge = document.getElementById('phm-tr-badge');
+  if (badge) badge.textContent = `${logs.length} tin chuyển nhượng`;
+
+  if (!body) return;
+  if (logs.length === 0) {
+    body.innerHTML = `
+      <div style="padding:36px;text-align:center;color:var(--dim);border:1px dashed var(--border);border-radius:10px;">
+        🗞️ Chưa có tin chuyển nhượng nào được ghi nhận ở bộ lọc hiện tại.<br>
+        <span style="font-size:0.86em;">Tin chuyển nhượng Rostermania sẽ tự động xuất hiện sau mỗi mùa giải hoặc giai đoạn giữa mùa Stage 1 → Stage 2!</span>
+      </div>`;
+    return;
+  }
+
+  body.innerHTML = logs.map(l => {
+    const winTag = l.window === 'midseason'
+      ? '<span style="padding:1px 6px;border-radius:4px;background:rgba(245,158,11,0.16);color:#fbbf24;font-size:0.75em;font-weight:700;">GIỮA MÙA</span>'
+      : '<span style="padding:1px 6px;border-radius:4px;background:rgba(56,189,248,0.14);color:#7dd3fc;font-size:0.75em;font-weight:700;">TIỀN MÙA GIẢI</span>';
+    const playerBtn = l.player_id && l.player_ign
+      ? `<button type="button" onclick="openPlayerProfileModal(${Number(l.player_id)}, PHM_STATE.campaignId)" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#7dd3fc;font-weight:800;">${phmEsc(l.player_ign)}</button>`
+      : '';
+    return `
+      <div style="padding:11px 14px;background:var(--bg);border:1px solid ${l.is_featured ? 'rgba(56,189,248,0.35)' : 'var(--border)'};border-radius:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="font-size:0.95em;font-weight:800;color:#fff;">
+            ${phmEsc(l.headline)} ${playerBtn ? ('· ' + playerBtn) : ''}
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;font-size:0.78em;">
+            ${winTag}
+            <span style="padding:1px 6px;border-radius:4px;background:rgba(255,255,255,0.06);color:#cbd5e1;font-weight:700;">${phmEsc((l.region_slug || '').toUpperCase())}</span>
+            <span style="color:#94a3b8;font-weight:700;">Năm ${Number(l.year)}</span>
+          </div>
+        </div>
+        <div style="font-size:0.82em;color:var(--dim);margin-top:4px;">
+          <span style="color:#cbd5e1;">[${phmEsc(l.posture_label)}]</span> ${phmEsc(l.reason)}
+        </div>
+      </div>
+    `;
+  }).join('');
 }
 
 function closePlayersHubModal() {
@@ -206,13 +463,21 @@ async function phmLoadPlayers() {
   const status = document.getElementById('phm-status').value || 'all';
   const region = document.getElementById('phm-region').value || 'all';
   const role = document.getElementById('phm-role').value || 'all';
+  const natEl = document.getElementById('phm-nationality');
+  const nationality = natEl ? (natEl.value || 'all') : 'all';
 
-  const qs = new URLSearchParams({ search, status, region, role }).toString();
+  const qs = new URLSearchParams({ search, status, region, role, nationality }).toString();
   const res = await API.get(`/api/campaign/${cid}/players?${qs}`);
   if (!res.success) return;
 
   if (Array.isArray(res.subregions) && res.subregions.length > 0) {
     PHM_STATE.subregions = res.subregions;
+    if (natEl && natEl.options.length <= 1) {
+      const prevNat = natEl.value || 'all';
+      natEl.innerHTML = `<option value="all">Tất cả Quốc tịch</option>` +
+        PHM_STATE.subregions.map(s => `<option value="${s.code}">${s.flag || ''} ${s.short_name || s.name}</option>`).join('');
+      natEl.value = prevNat;
+    }
   }
 
   const c = res.counts || {};
@@ -237,6 +502,10 @@ async function phmLoadPlayers() {
   tbody.innerHTML = slice.map(p => {
     const flex = p.is_flex || p.primary_role === 'Flex';
     const b = p.bonus_rating || 0;
+    const gp = p.growth_points || 0;
+    const gth = p.growth_threshold || 2;
+    const wp = p.warning_points || 0;
+    const wth = p.warning_threshold || 3;
     const statusBadge = p.status === 'active'
       ? `<strong style="color:#38bdf8;">${p.club ? p.club.short_code : 'CLB'}</strong> <span style="font-size:0.8em; color:var(--dim);">(${p.roster_slot === 'starter' ? 'Chính' : 'Dự bị'})</span>`
       : (p.status === 'free_agent'
@@ -246,7 +515,7 @@ async function phmLoadPlayers() {
     return `
       <tr style="border-bottom:1px solid rgba(255,255,255,0.05);">
         <td style="padding:9px 8px;">
-          <strong style="color:#fff;">${p.ign}</strong>
+          <button type="button" onclick="openPlayerProfileModal(${Number(p.id)}, PHM_STATE.campaignId)" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#fff;font-weight:800;font-size:inherit;text-align:left;" title="Xem lịch sử sự nghiệp ${p.ign}">${p.ign}</button>
           ${p.is_custom ? '<span style="margin-left:5px; font-size:0.7em; padding:1px 5px; border-radius:3px; background:rgba(244,114,182,0.18); color:#f472b6;">CUSTOM</span>' : ''}
         </td>
         <td style="padding:9px 8px; text-align:center;" title="${p.nationality_name || p.nationality}">
@@ -258,6 +527,8 @@ async function phmLoadPlayers() {
         </td>
         <td style="padding:9px 8px; text-align:center;">
           <span style="font-weight:800; color:${b >= 3 ? '#fbbf24' : '#4ade80'};">+${b}</span>
+          ${(b < 5 && gp > 0) ? `<div style="font-size:0.72em; color:#fbbf24; font-weight:700;" title="Thưởng ảo: ${gp}/${gth}">⭐${gp}/${gth}</div>` : ''}
+          ${(b > 0 && wp > 0) ? `<div style="font-size:0.72em; color:#fb923c; font-weight:700;" title="Cảnh cáo: ${wp}/${wth}">⚠️${wp}/${wth}</div>` : ''}
         </td>
         <td style="padding:9px 8px; text-align:right; color:#cbd5e1;">$${p.salary}K</td>
         <td style="padding:9px 8px;">${statusBadge}</td>
@@ -267,16 +538,25 @@ async function phmLoadPlayers() {
   }).join('');
 }
 
-async function openCustomPlayerCreator(campaignId, presetClubId = null, onCreated = null) {
-  PHM_STATE.campaignId = campaignId;
-  PHM_STATE.customCallback = onCreated;
-
-  // Hydrate subregions if not yet loaded
+async function _phmEnsureMetadataLoaded(campaignId) {
   if (!PHM_STATE.subregions || PHM_STATE.subregions.length === 0) {
     const r = await API.get(`/api/campaign/${campaignId}/players?status=active`);
     if (r.subregions) PHM_STATE.subregions = r.subregions;
   }
   await phmEnsureClubsLoaded(campaignId);
+}
+
+function _phmFillClubSelect(selectEl) {
+  selectEl.innerHTML = `<option value="">🛒 Thị trường Tự do (Free Agent — AI tự săn)</option>` +
+    PHM_STATE.clubs.map(c => `<option value="${c.id}">[${(c.region_slug || '').toUpperCase()}] ${c.short_code} - ${c.name}</option>`).join('');
+}
+
+async function openCustomPlayerCreator(campaignId, presetClubId = null, onCreated = null) {
+  PHM_STATE.campaignId = campaignId;
+  PHM_STATE.customCallback = onCreated;
+  PHM_STATE.lastPresetClubId = presetClubId;
+
+  await _phmEnsureMetadataLoaded(campaignId);
 
   const natSel = document.getElementById('cp-nationality');
   natSel.innerHTML = PHM_STATE.subregions.map(s =>
@@ -284,8 +564,7 @@ async function openCustomPlayerCreator(campaignId, presetClubId = null, onCreate
   ).join('');
 
   const clubSel = document.getElementById('cp-club-id');
-  clubSel.innerHTML = `<option value="">🛒 Để ở Thị trường Tự do (Free Agent)</option>` +
-    PHM_STATE.clubs.map(c => `<option value="${c.id}">[${(c.region_slug || '').toUpperCase()}] ${c.short_code} - ${c.name}</option>`).join('');
+  _phmFillClubSelect(clubSel);
 
   document.getElementById('cp-ign').value = '';
   document.getElementById('cp-age').value = 18;
@@ -307,6 +586,162 @@ async function openCustomPlayerCreator(campaignId, presetClubId = null, onCreate
 
 function closeCustomPlayerCreator() {
   document.getElementById('custom-player-modal').style.display = 'none';
+}
+
+function switchCustomToBulkCreator() {
+  closeCustomPlayerCreator();
+  openBulkPlayerGenerator(PHM_STATE.campaignId, PHM_STATE.lastPresetClubId || null, PHM_STATE.customCallback || null);
+}
+
+async function openBulkPlayerGenerator(campaignId, presetClubId = null, onCreated = null) {
+  PHM_STATE.campaignId = campaignId;
+  PHM_STATE.bulkCallback = onCreated;
+  PHM_STATE.lastPresetClubId = presetClubId;
+
+  await _phmEnsureMetadataLoaded(campaignId);
+
+  const natSel = document.getElementById('bp-nationality');
+  const countryOpts = PHM_STATE.subregions.map(s =>
+    `<option value="${s.code}">${s.flag || ''} ${s.short_name || s.name} (${(s.region || '').toUpperCase()})</option>`
+  ).join('');
+  natSel.innerHTML = countryOpts + `
+    <optgroup label="Ngẫu nhiên theo Khu vực">
+      <option value="region:pacific">🌏 Toàn khu vực Pacific</option>
+      <option value="region:americas">🌎 Toàn khu vực Americas</option>
+      <option value="region:emea">🌍 Toàn khu vực EMEA</option>
+      <option value="region:china">🇨🇳 Toàn Trung Quốc (China)</option>
+      <option value="all">🌐 Ngẫu nhiên Toàn thế giới</option>
+    </optgroup>
+  `;
+  if (PHM_STATE.subregions.some(s => s.code === 'VN')) {
+    natSel.value = 'VN';
+  }
+
+  const clubSel = document.getElementById('bp-club-id');
+  _phmFillClubSelect(clubSel);
+
+  document.getElementById('bp-count').value = 10;
+  document.getElementById('bp-age-min').value = 17;
+  document.getElementById('bp-age-max').value = 21;
+  document.getElementById('bp-role-mode').value = 'balanced';
+  document.getElementById('bp-allow-flex').checked = true;
+  document.getElementById('bp-bonus-mode').value = 'rookie_mix';
+  document.getElementById('bp-bonus-min').value = '0';
+  document.getElementById('bp-bonus-max').value = '2';
+
+  if (presetClubId) {
+    clubSel.value = String(presetClubId);
+    document.getElementById('bp-roster-slot').value = 'auto';
+  } else {
+    clubSel.value = '';
+    document.getElementById('bp-roster-slot').value = 'free_agent';
+  }
+  bpClubChanged();
+  bpRoleModeChanged();
+  bpBonusModeChanged();
+
+  document.getElementById('bulk-player-modal').style.display = 'flex';
+}
+
+function closeBulkPlayerGenerator() {
+  document.getElementById('bulk-player-modal').style.display = 'none';
+}
+
+function bpSetAge(aMin, aMax) {
+  document.getElementById('bp-age-min').value = aMin;
+  document.getElementById('bp-age-max').value = aMax;
+}
+
+function bpRoleModeChanged() {
+  const mode = document.getElementById('bp-role-mode').value;
+  const flexCb = document.getElementById('bp-allow-flex');
+  if (mode === 'Flex') {
+    flexCb.checked = true;
+    flexCb.disabled = true;
+  } else {
+    flexCb.disabled = false;
+  }
+}
+
+function bpBonusModeChanged() {
+  const mode = document.getElementById('bp-bonus-mode').value;
+  const wrap = document.getElementById('bp-bonus-range-wrap');
+  wrap.style.display = (mode === 'range') ? 'flex' : 'none';
+}
+
+function bpClubChanged() {
+  const cid = document.getElementById('bp-club-id').value;
+  const slotEl = document.getElementById('bp-roster-slot');
+  const overEl = document.getElementById('bp-overflow-wrap');
+  if (!cid) {
+    slotEl.value = 'free_agent';
+    slotEl.disabled = true;
+    overEl.style.display = 'none';
+  } else {
+    slotEl.disabled = false;
+    if (slotEl.value === 'free_agent') slotEl.value = 'auto';
+    overEl.style.display = 'flex';
+  }
+}
+
+async function submitBulkPlayerGenerator() {
+  const count = parseInt(document.getElementById('bp-count').value || '10', 10);
+  if (isNaN(count) || count < 1 || count > 50) {
+    alert('Vui lòng nhập số lượng từ 1 đến 50 tuyển thủ!');
+    return;
+  }
+  const nat = document.getElementById('bp-nationality').value;
+  const clubVal = document.getElementById('bp-club-id').value;
+  const payload = {
+    count,
+    nationality: nat,
+    age_min: parseInt(document.getElementById('bp-age-min').value || '17', 10),
+    age_max: parseInt(document.getElementById('bp-age-max').value || '21', 10),
+    role_mode: document.getElementById('bp-role-mode').value,
+    allow_flex: document.getElementById('bp-allow-flex').checked,
+    bonus_mode: document.getElementById('bp-bonus-mode').value,
+    bonus_min: parseInt(document.getElementById('bp-bonus-min').value || '0', 10),
+    bonus_max: parseInt(document.getElementById('bp-bonus-max').value || '2', 10),
+    club_id: clubVal ? parseInt(clubVal, 10) : null,
+    roster_slot: clubVal ? document.getElementById('bp-roster-slot').value : 'free_agent',
+    overflow_to_fa: document.getElementById('bp-overflow-fa').checked,
+  };
+
+  const btn = document.getElementById('bp-btn-submit');
+  btn.disabled = true;
+  btn.textContent = `⏳ Đang sinh ${count} tuyển thủ...`;
+  try {
+    const res = await API.post(`/api/campaign/${PHM_STATE.campaignId}/players/bulk`, payload);
+    if (!res.success) {
+      alert('Lỗi tạo hàng loạt: ' + (res.error || 'Không rõ'));
+      return;
+    }
+    closeBulkPlayerGenerator();
+
+    // Auto-focus Players Hub filter to show the newly generated players if hub is open
+    const hubOpen = document.getElementById('players-hub-modal').style.display === 'flex';
+    if (hubOpen) {
+      const natEl = document.getElementById('phm-nationality');
+      if (natEl && !nat.includes(':') && nat !== 'all') {
+        if (!Array.from(natEl.options).some(o => o.value === nat)) {
+          await phmLoadPlayers();
+        }
+        natEl.value = nat;
+      }
+      document.getElementById('phm-region').value = 'all';
+      document.getElementById('phm-status').value = 'all';
+    }
+
+    if (typeof PHM_STATE.bulkCallback === 'function') {
+      await PHM_STATE.bulkCallback(res);
+    } else if (hubOpen) {
+      await phmLoadPlayers();
+    }
+    alert(res.summary_text || `Đã tạo ${res.created_count} tuyển thủ mới!`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '⚡ Tạo Hàng Loạt';
+  }
 }
 
 function cpRoleChanged() {

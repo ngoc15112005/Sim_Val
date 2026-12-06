@@ -49,9 +49,9 @@
                 &bull;
                 <span>Hạng Vùng: <strong id="tpm-regional-rank" style="color: #38bdf8;">#--</strong></span>
                 &bull;
-                <span>GPR: <strong id="tpm-power-score" style="color: #fbbf24;">--</strong></span>
+                <span>Global Elo: <strong id="tpm-power-score" style="color: #fbbf24;">--</strong></span>
                 &bull;
-                <span>OVR: <strong id="tpm-ovr-rating" style="color: #4ade80;">--</strong></span>
+                <span>Rating: <strong id="tpm-ovr-rating" style="color: #4ade80;">--</strong></span>
               </div>
               <div id="tpm-power-breakdown" style="margin-top: 4px; font-size: 0.78em; color: #94a3b8;"></div>
             </div>
@@ -77,9 +77,9 @@
           </div>
 
           <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; text-align: center;">
-            <div style="font-size: 0.7em; color: var(--dim); text-transform: uppercase; font-weight: bold;">Điểm CP Trọn Đời</div>
-            <div id="tpm-stat-cp" style="font-size: 1.1em; font-weight: 900; color: #fbbf24; margin-top: 2px;">0 CP</div>
-            <div id="tpm-stat-season-cp" style="font-size: 0.73em; color: var(--dim); margin-top: 2px;">Mùa này: 0 CP</div>
+            <div style="font-size: 0.7em; color: var(--dim); text-transform: uppercase; font-weight: bold;">Match &amp; Bonus Elo</div>
+            <div id="tpm-stat-cp" style="font-size: 1.05em; font-weight: 900; color: #fbbf24; margin-top: 2px;">+0.0 Match</div>
+            <div id="tpm-stat-season-cp" style="font-size: 0.73em; color: var(--dim); margin-top: 2px;">Bonus: +0.0</div>
           </div>
 
           <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; text-align: center;">
@@ -335,7 +335,7 @@ function renderTeamProfileModal(profile, campId) {
   if (rRank) rRank.textContent = '#' + (rankings.regional_rank || '-');
 
   const pScore = document.getElementById('tpm-power-score');
-  if (pScore) pScore.textContent = rankings.power_score || '--';
+  if (pScore) pScore.textContent = rankings.global_elo || rankings.power_score || '1500.0';
 
   const oRating = document.getElementById('tpm-ovr-rating');
   if (oRating) oRating.textContent = rankings.power_rating || '--';
@@ -347,11 +347,13 @@ function renderTeamProfileModal(profile, campId) {
   const winrateEl = document.getElementById('tpm-stat-winrate');
   if (winrateEl) winrateEl.textContent = `${stats.win_rate || 0}% Winrate (${stats.total_matches || 0} trận)`;
 
+  const mDelta = Number(rankings.match_elo_delta || 0);
+  const pBonus = Number(rankings.placement_bonus || 0);
   const cpEl = document.getElementById('tpm-stat-cp');
-  if (cpEl) cpEl.textContent = `${stats.lifetime_cp || 0} CP`;
+  if (cpEl) cpEl.textContent = `${mDelta > 0 ? '+' : ''}${mDelta.toFixed(1)} Match`;
 
   const sCpEl = document.getElementById('tpm-stat-season-cp');
-  if (sCpEl) sCpEl.textContent = `Mùa này: ${stats.current_season_cp || 0} CP`;
+  if (sCpEl) sCpEl.textContent = `Placement Bonus: +${pBonus.toFixed(2)}`;
 
   const prizeEl = document.getElementById('tpm-stat-prize');
   if (prizeEl) prizeEl.textContent = stats.lifetime_prize_money_display || '$0';
@@ -408,14 +410,18 @@ function renderTeamProfileModal(profile, campId) {
     } else {
       rosterEl.innerHTML = allPlayers.map(p => {
         const b = p.bonus_rating || 0;
+        const gp = p.growth_points || 0;
+        const gth = p.growth_threshold || 2;
+        const wp = p.warning_points || 0;
+        const wth = p.warning_threshold || 3;
         const flex = p.is_flex || p.primary_role === 'Flex';
         const bonusCol = b >= 3 ? '#fbbf24' : (b >= 1 ? '#4ade80' : '#94a3b8');
         return `
-          <div style="padding: 8px 10px; background: var(--bg); border: 1px solid ${p._isBench ? 'rgba(168,85,247,0.35)' : 'var(--border)'}; border-radius: 7px; display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 0.82em;">
+          <div onclick="openPlayerProfileModal(${Number(p.id)}, ${Number(campId)})" style="padding: 8px 10px; background: var(--bg); border: 1px solid ${p._isBench ? 'rgba(168,85,247,0.35)' : 'var(--border)'}; border-radius: 7px; display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 0.82em; cursor: pointer;" title="Xem lịch sử &amp; thành tích ${p.ign}">
             <div style="min-width: 0;">
               <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
                 <span>${p.nationality_flag || '🏳️'}</span>
-                <strong style="color: #fff;">${p.ign}</strong>
+                <strong class="player-clickable-name" style="color: #fff;">${p.ign}</strong>
                 <span style="color: var(--dim); font-size: 0.85em;">${p.age}t</span>
                 ${p._isBench ? '<span style="font-size:0.72em; padding:1px 4px; border-radius:3px; background:rgba(168,85,247,0.18); color:#c084fc;">DỰ BỊ</span>' : ''}
               </div>
@@ -426,7 +432,11 @@ function renderTeamProfileModal(profile, campId) {
                 <span style="color: var(--dim); font-size: 0.82em;">$${p.salary}K</span>
               </div>
             </div>
-            <span style="padding: 3px 7px; border-radius: 5px; background: rgba(255,255,255,0.06); color: ${bonusCol}; font-weight: 900; font-size: 1em;">+${b}</span>
+            <div style="display:flex; flex-direction:column; align-items:flex-end; gap:2px; flex-shrink:0;">
+              <span style="padding: 3px 7px; border-radius: 5px; background: rgba(255,255,255,0.06); color: ${bonusCol}; font-weight: 900; font-size: 1em;">+${b}</span>
+              ${(b < 5 && gp > 0) ? `<span style="font-size:0.74em; color:#fbbf24; font-weight:700;" title="Tích lũy Thưởng Ảo: ${gp}/${gth}">⭐${gp}/${gth}</span>` : ''}
+              ${(b > 0 && wp > 0) ? `<span style="font-size:0.74em; color:#fb923c; font-weight:700;" title="Cảnh báo phong độ: ${wp}/${wth}">⚠️${wp}/${wth}</span>` : ''}
+            </div>
           </div>
         `;
       }).join('');
@@ -437,7 +447,7 @@ function renderTeamProfileModal(profile, campId) {
   if (troEl) troEl.textContent = `${trophies.total_titles || 0} 🏆`;
 
   const troDetEl = document.getElementById('tpm-stat-trophies-detail');
-  if (troDetEl) troDetEl.textContent = `${trophies.champions_titles || 0} Ch. / ${trophies.major_titles || 0} Maj. / ${trophies.masters_titles || 0} M. / ${trophies.ewc_titles || 0} EWC / ${trophies.regional_titles || 0} Reg.`;
+  if (troDetEl) troDetEl.textContent = `${trophies.champions_titles || 0} Ch. / ${trophies.masters_titles || trophies.major_titles || 0} Mas. / ${trophies.gauntlet_titles || 0} Gnt. / ${trophies.ewc_titles || 0} EWC / ${trophies.regional_titles || 0} Reg.`;
 
   const streakEl = document.getElementById('tpm-stat-streak');
   if (streakEl) {
