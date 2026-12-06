@@ -9,35 +9,63 @@ def _calc_region_bonus(region, tour_type, is_grand_final, is_champions, is_maste
     """Calculate regional meta modifier for international matches.
 
     Regional Meta Traits:
-    - Americas: Heavily buffed (+3% base, +3% at Champions, +3% in Grand Finals/BO5).
-    - EMEA: Slightly buffed in regular rounds (+3% macro), but suffers 'Silver Curse' (-5%) in Grand Finals.
-    - China: Heavily debuffed (-7% international pace), with 8% chance of 'ZmjjKK God Mode' (+8%).
-    - Pacific: Buffed in Masters (+5% explosive Masters tempo).
+    - Americas: Heavily buffed (+5% base, +3% at Champions, +3% in Grand Finals/BO5).
+    - EMEA: Slightly buffed in regular rounds (+3% macro), eases 'Silver Curse' (-3%) in Grand Finals.
+    - China: Heavily debuffed (-9% international pace), with 9% chance of 'ZmjjKK God Mode' (+8%).
+    - Pacific: Moderately buffed in Masters/Gauntlet (+4% explosive tempo).
     """
     if not region:
         return 0.0
 
     bonus = 0.0
     if region == 'americas':
-        bonus += 0.03  # Base Americas buff in international LAN
+        bonus += 0.05  # Base Americas buff in international LAN
         if is_champions:
             bonus += 0.03  # Champions world stage Kings
         if is_grand_final:
             bonus += 0.03  # Grand final clutch & mental factor
     elif region == 'emea':
         if is_grand_final:
-            bonus -= 0.05  # 'Silver Curse' - choke in Grand Finals
+            bonus -= 0.03  # 'Silver Curse' - mild choke in Grand Finals
         else:
             bonus += 0.03  # Solid macro in groups & early playoffs
     elif region == 'china':
-        if random.random() < 0.08:
-            bonus += 0.08  # 'ZmjjKK Mode' (8% chance of god-tier carry)
+        if random.random() < 0.09:
+            bonus += 0.08  # 'ZmjjKK Mode' (9% chance of god-tier carry)
         else:
-            bonus -= 0.07  # Heavy debuff against international opposition
+            bonus -= 0.09  # Heavy debuff against international opposition
     elif region == 'pacific':
         if is_masters:
-            bonus += 0.05  # Masters specialist (fast tempo & aim duel)
+            bonus += 0.04  # Masters/Gauntlet specialist (fast tempo & aim duel)
     return bonus
+
+
+def compute_intra_tournament_win_streak(completed_matches, team_id) -> int:
+    """Count trailing consecutive completed series wins for team_id inside a tournament."""
+    if team_id is None or not completed_matches:
+        return 0
+    streak = 0
+    for m in reversed(list(completed_matches)):
+        if isinstance(m, dict):
+            if m.get('status') != 'completed':
+                continue
+            ta = m.get('team_a_id')
+            tb = m.get('team_b_id')
+            win_id = m.get('winner_id')
+        else:
+            if getattr(m, 'status', None) != 'completed':
+                continue
+            ta = getattr(m, 'team_a_id', None)
+            tb = getattr(m, 'team_b_id', None)
+            win_id = getattr(m, 'winner_id', None)
+
+        if team_id != ta and team_id != tb:
+            continue
+        if win_id == team_id:
+            streak += 1
+        else:
+            break
+    return streak
 
 
 def calc_pure_international_win_rate(
@@ -58,10 +86,9 @@ def calc_pure_international_win_rate(
     Philosophy:
     - Base probability is strictly 0.50 (50/50 equal ground). Rating is NOT added.
     - Seed difference advantage: ~1% per seed step.
-    - Seed 1 Curse: Teams entering playoffs directly without warm-up suffer 'Cold Start' (-4%).
-    - Warm-up / Match Rhythm: Teams having fought through Swiss or lower bracket gain momentum (+3%).
-    - Streak Bonus: +1.5% per consecutive win (clamped to max 3).
+    - Streak Bonus: +1.5% per consecutive win (clamped to max 3 -> +4.5%).
     - Regional Meta DNA: Cross-region modifiers (Americas, EMEA Silver Curse, China debuff/ZmjjKK carry, Pacific Masters).
+    - Seed 1 Curse and Warm-up rhythm modifiers are disabled by design.
     - Returns clamped probability in [0.18, 0.82].
     """
     prob_a = 0.50
@@ -73,19 +100,7 @@ def calc_pure_international_win_rate(
     seed_diff = (seed_b or 2) - (seed_a or 2)
     prob_a += seed_diff * 0.01
 
-    # 'Seed 1 Curse' (Cold Start in first playoff match)
-    if seed_a == 1 and prior_a == 0 and is_playoff:
-        prob_a -= 0.04  # Team A cold start
-    if seed_b == 1 and prior_b == 0 and is_playoff:
-        prob_a += 0.04  # Team B cold start (favors Team A)
-
-    # Warm-up / Match Rhythm (teams having fought through Swiss or lower bracket)
-    if prior_a >= 2 and prior_b < 2:
-        prob_a += 0.03
-    elif prior_b >= 2 and prior_a < 2:
-        prob_a -= 0.03
-
-    # Streak Bonus (hot hands)
+    # Streak Bonus (hot hands across all international tournaments)
     streak_diff = min(streak_a or 0, 3) - min(streak_b or 0, 3)
     prob_a += streak_diff * 0.015
 
@@ -105,10 +120,8 @@ def _calc_win_rate(rating_a, rating_b, streak_a=0, streak_b=0, match=None):
     - In-tournament 'Cỏ lúa bằng nhau': Base probability starts at 0.50 (50%).
       Power rating does NOT affect win/loss probability at all.
       (Power rating is only used for pre-tournament seeding and map score generation).
-    - Seed 1 Curse: Teams entering playoffs directly without warm-up suffer 'Cold Start' (-4%).
-    - Warm-up / Momentum: Teams playing multiple matches from Swiss/lower bracket gain momentum (+3%).
-    - Regional DNA: Buffs/debuffs applied in cross-region matches (Americas buff, EMEA choke in finals,
-      China heavy debuff with rare god-carry, Pacific Masters buff).
+    - Streak Bonus: +1.5% per consecutive win (max 3).
+    - Regional DNA: Buffs/debuffs applied in cross-region matches.
     - Returns clamped probability (0.18 - 0.82).
     """
     # Context from match (Tournament, Seeds, Rounds, Regions)
@@ -165,7 +178,7 @@ def _calc_win_rate(rating_a, rating_b, streak_a=0, streak_b=0, match=None):
         # Fallback if match instance not passed
         form_bonus_a = min(streak_a * 1, 3)
         form_bonus_b = min(streak_b * 1, 3)
-        prob_a = 0.50 + (form_bonus_a - form_bonus_b) * 0.01
+        prob_a = 0.50 + (form_bonus_a - form_bonus_b) * 0.015
         return max(0.18, min(0.82, prob_a))
 
 
@@ -298,7 +311,16 @@ def simulate_match(match, streak_a=0, streak_b=0):
     rating_a = match.team_a.base_rating if match.team_a.base_rating else match.team_a.current_rating
     rating_b = match.team_b.base_rating if match.team_b.base_rating else match.team_b.current_rating
 
-    # Tỉ lệ thắng thuần túy theo gameplay (cỏ lúa bằng nhau, vùng miền, seed curse)
+    # Auto-derive intra-tournament streaks when not explicitly supplied by caller
+    if streak_a == 0 and streak_b == 0 and getattr(match, 'tournament', None) and getattr(match.tournament, 'matches', None):
+        ordered_completed = sorted(
+            [m for m in match.tournament.matches if m.status == 'completed' and m.id != match.id],
+            key=lambda m: (m.id or 0),
+        )
+        streak_a = compute_intra_tournament_win_streak(ordered_completed, match.team_a_id)
+        streak_b = compute_intra_tournament_win_streak(ordered_completed, match.team_b_id)
+
+    # Tỉ lệ thắng thuần túy theo gameplay (cỏ lúa bằng nhau, khu vực, win streak)
     win_rate_a = _calc_win_rate(rating_a, rating_b, streak_a, streak_b, match=match)
 
     is_bo5 = False

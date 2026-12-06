@@ -24,6 +24,7 @@ from engine.format.playoffs_se import (
     resolve_se_playoff_match,
     simulate_v2_series,
 )
+from engine.match import compute_intra_tournament_win_streak
 from engine.format.swiss_v2 import (
     compute_swiss_standings,
     init_swiss_stage_state,
@@ -69,11 +70,20 @@ def _build_waiting_main_swiss(direct_teams: List[Dict[str, Any]]) -> Dict[str, A
     }
 
 
-def _sim_ewc_swiss(ta: Dict[str, Any], tb: Dict[str, Any], override: Optional[Dict[str, Any]], prior_a: int, prior_b: int) -> Dict[str, Any]:
+def _sim_ewc_swiss(
+    ta: Dict[str, Any],
+    tb: Dict[str, Any],
+    override: Optional[Dict[str, Any]],
+    prior_a: int,
+    prior_b: int,
+    streak_a: int = 0,
+    streak_b: int = 0,
+) -> Dict[str, Any]:
     return simulate_v2_series(
         ta, tb, tour_type='ewc', bo=3,
         is_playoff=False, is_grand_final=False,
         override=override, prior_a=prior_a, prior_b=prior_b,
+        streak_a=streak_a, streak_b=streak_b,
     )
 
 
@@ -297,8 +307,16 @@ def resolve_ewc_match(
             if stage_order.get(state.get('status', 'swiss_qualifier'), 1) > stage_order[s_key]:
                 _reset_downstream_ewc(state, s_key)
 
+            def _sw_sim(ta, tb, override, prior_a, prior_b):
+                completed_before = [m for m in get_ewc_all_matches(state) if m.get('status') == 'completed' and m.get('id') != match_id]
+                return _sim_ewc_swiss(
+                    ta, tb, override, prior_a, prior_b,
+                    streak_a=compute_intra_tournament_win_streak(completed_before, _cid(ta)),
+                    streak_b=compute_intra_tournament_win_streak(completed_before, _cid(tb)),
+                )
+
             resolved = resolve_swiss_stage_match(
-                sw, match_id, _sim_ewc_swiss, winner_id=winner_id, maps=maps,
+                sw, match_id, _sw_sim, winner_id=winner_id, maps=maps,
             )
             if sw.get('status') == 'completed':
                 if s_key == 'swiss_qualifier':

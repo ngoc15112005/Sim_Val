@@ -132,16 +132,15 @@ class TestMatrixPhase1Core(unittest.TestCase):
         )
         self.assertAlmostEqual(p_same, 0.50, delta=0.001)
 
-        # Americas (+3%) vs China (-7%) -> +10% diff => 0.60
-        # (Assuming random for China didn't trigger 8% ZmjjKK mode)
+        # Americas (+5%) vs China (-9%, or +8% on 9% ZmjjKK trigger) -> +14% diff (0.64) or -3% (0.47)
         p_vs_china = calc_pure_international_win_rate(
             region_a='americas', region_b='china', tour_type='major',
             is_grand_final=False, is_playoff=False,
             seed_a=2, seed_b=2, prior_a=0, prior_b=0, streak_a=0, streak_b=0
         )
-        self.assertIn(round(p_vs_china, 2), [0.60, 0.45])  # 0.60 standard, 0.45 if ZmjjKK
+        self.assertIn(round(p_vs_china, 2), [0.64, 0.47])  # 0.64 standard, 0.47 if ZmjjKK
 
-        # Americas vs EMEA in Grand Final (EMEA Silver Curse -5%, Americas GF buff +3% + base +3% -> diff +11% => 0.61)
+        # Americas vs EMEA in Grand Final (EMEA Silver Curse -3%, Americas +5% base +3% GF => diff +11% => 0.61)
         p_gf = calc_pure_international_win_rate(
             region_a='americas', region_b='emea', tour_type='major',
             is_grand_final=True, is_playoff=True,

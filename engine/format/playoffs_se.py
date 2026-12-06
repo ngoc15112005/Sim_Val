@@ -17,7 +17,12 @@ Specs (User-confirmed VCT International v1.1 rules):
 import random
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from engine.match import _gen_map_score, calc_pure_international_win_rate, validate_and_normalize_manual_maps
+from engine.match import (
+    _gen_map_score,
+    calc_pure_international_win_rate,
+    compute_intra_tournament_win_streak,
+    validate_and_normalize_manual_maps,
+)
 
 
 VALORANT_MAPS = ['Ascent', 'Bind', 'Breeze', 'Haven', 'Lotus', 'Pearl', 'Split', 'Sunset', 'Abyss']
@@ -65,6 +70,8 @@ def simulate_v2_series(
     override: Optional[Dict[str, Any]] = None,
     prior_a: int = 0,
     prior_b: int = 0,
+    streak_a: int = 0,
+    streak_b: int = 0,
 ) -> Dict[str, Any]:
     """Simulate (or apply manual result to) a V2 Bo3 or Bo5 series."""
     id_a = _cid(team_a)
@@ -124,6 +131,8 @@ def simulate_v2_series(
         seed_b=sb_seed,
         prior_a=prior_a,
         prior_b=prior_b,
+        streak_a=streak_a,
+        streak_b=streak_b,
     )
 
     chosen_maps = random.sample(VALORANT_MAPS, k=min(bo, len(VALORANT_MAPS)))
@@ -360,6 +369,27 @@ def reset_downstream_se_playoffs(state: Dict[str, Any], edited_match_id: str) ->
     state['standings'] = []
 
 
+def _collect_state_completed_matches(state: Dict[str, Any], exclude_id: str) -> List[Dict[str, Any]]:
+    """Collect completed matches across Swiss stages and earlier SE Playoffs in chronological order."""
+    out: List[Dict[str, Any]] = []
+    swiss_stages = state.get('swiss_stages') or {}
+    ordered_keys = ('swiss_qualifier', 'main_swiss', 'swiss_1', 'swiss_2', 'swiss_3')
+    seen_keys = set()
+    for sk in ordered_keys:
+        if sk in swiss_stages and isinstance(swiss_stages[sk], dict):
+            seen_keys.add(sk)
+            out.extend(m for m in swiss_stages[sk].get('matches', []) if m.get('status') == 'completed' and m.get('id') != exclude_id)
+    for sk, sw in swiss_stages.items():
+        if sk not in seen_keys and isinstance(sw, dict):
+            out.extend(m for m in sw.get('matches', []) if m.get('status') == 'completed' and m.get('id') != exclude_id)
+    po_matches = state.get('playoffs', {}).get('matches', {})
+    for m_id in SE_MATCH_IDS:
+        pm = po_matches.get(m_id)
+        if pm and pm.get('status') == 'completed' and m_id != exclude_id and pm.get('id') != exclude_id:
+            out.append(pm)
+    return out
+
+
 def resolve_se_playoff_match(
     state: Dict[str, Any],
     match_id: str,
@@ -381,6 +411,9 @@ def resolve_se_playoff_match(
 
     bo = int(m.get('bo') or 3)
     override = {'winner_id': winner_id, 'maps': maps or []} if (winner_id is not None or maps) else None
+    prior_completed = _collect_state_completed_matches(state, match_id)
+    streak_a = compute_intra_tournament_win_streak(prior_completed, _cid(m['team_a']))
+    streak_b = compute_intra_tournament_win_streak(prior_completed, _cid(m['team_b']))
     res = simulate_v2_series(
         m['team_a'],
         m['team_b'],
@@ -389,6 +422,8 @@ def resolve_se_playoff_match(
         is_playoff=True,
         is_grand_final=(match_id == 'grand_final'),
         override=override,
+        streak_a=streak_a,
+        streak_b=streak_b,
     )
     m['status'] = 'completed'
     m['team_a_score'] = res['team_a_score']

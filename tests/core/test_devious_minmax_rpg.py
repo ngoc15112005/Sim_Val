@@ -77,26 +77,25 @@ class TestDeviousMinMaxRPG(unittest.TestCase):
         self.assertGreaterEqual(prob_super_underdog, 0.18)
         self.assertLessEqual(prob_super_underdog, 0.82)
 
-    def test_case_14_seed_1_curse_vs_warmup(self):
-        """Case 14: Seed 1 entering direct playoffs has -4% Cold Start.
-        Seed 3 coming from swiss with >= 2 matches has +3% Warm-up.
-        Total swing = -7% against Seed 1."""
-        prob_seed1_cold = calc_pure_international_win_rate(
+    def test_case_14_seed1_curse_and_warmup_disabled_streak_active(self):
+        """Case 14: Seed 1 curse & warm-up are disabled; only seed diff (+1%) and win streak apply."""
+        prob_seed1_direct = calc_pure_international_win_rate(
             region_a='emea',
             region_b='emea',
             tour_type='master',
             is_playoff=True,
             seed_a=1,
             seed_b=2,
-            prior_a=0,  # Cold Start (-4%)
-            prior_b=3,  # Opponent Warm (+3% favors B, so -3% for A)
+            prior_a=0,
+            prior_b=3,
+            streak_a=2,
+            streak_b=0,
         )
         # Base: 0.50
         # Seed diff: (2 - 1) * 0.01 = +0.01
-        # Cold start team A: -0.04
-        # Opponent warm (prior_b >= 2, prior_a < 2): -0.03
-        # Expected: 0.50 + 0.01 - 0.04 - 0.03 = 0.44
-        self.assertAlmostEqual(prob_seed1_cold, 0.44, places=2)
+        # Win streak diff: 2 * 0.015 = +0.03
+        # Seed 1 curse & Warm-up removed -> Expected: 0.54
+        self.assertAlmostEqual(prob_seed1_direct, 0.54, places=2)
 
     def test_case_19_form_modifier_bounds(self):
         """Case 19: Form modifier in CampaignClubState must stay strictly in [-10, +10]."""

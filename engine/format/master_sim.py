@@ -39,7 +39,12 @@ from engine.format.master import (
     generate_master_playoffs,
     resolve_slot,
 )
-from engine.match import _calc_region_bonus, _gen_map_score, calc_pure_international_win_rate
+from engine.match import (
+    _calc_region_bonus,
+    _gen_map_score,
+    calc_pure_international_win_rate,
+    compute_intra_tournament_win_streak,
+)
 from engine.points import get_stage_points
 
 
@@ -571,6 +576,8 @@ def resolve_master_match(master_data: Dict[str, Any], match_id_or_round_name: st
     id_b = target['team_b']['id'] if 'id' in target['team_b'] else target['team_b'].get('club_id')
     prior_a = sum(1 for m in all_completed if m.get('team_a_id') == id_a or m.get('team_b_id') == id_a)
     prior_b = sum(1 for m in all_completed if m.get('team_a_id') == id_b or m.get('team_b_id') == id_b)
+    streak_a = compute_intra_tournament_win_streak(all_completed, id_a)
+    streak_b = compute_intra_tournament_win_streak(all_completed, id_b)
 
     res = simulate_master_single_match(
         target['team_a'], target['team_b'],
@@ -579,6 +586,8 @@ def resolve_master_match(master_data: Dict[str, Any], match_id_or_round_name: st
         is_playoff=is_playoff,
         prior_a=prior_a,
         prior_b=prior_b,
+        streak_a=streak_a,
+        streak_b=streak_b,
         manual_override=override
     )
 

@@ -70,32 +70,109 @@ class TestInternationalParity(unittest.TestCase):
         self.assertAlmostEqual(p_champ, 0.50, places=2)
 
     def test_regional_dna_applied_consistently(self):
-        """Cross-region matches should apply Americas/Pacific/China/EMEA buffs/debuffs."""
+        """Cross-region matches should apply Americas (+5%), Pacific (+4%), China (-9%/+8%), EMEA (+3%/-3%)."""
         team_americas = {'id': 10, 'region': 'americas', 'story_rating': 85, 'seed': 2}
         team_pacific = {'id': 20, 'region': 'pacific', 'story_rating': 85, 'seed': 2}
 
-        # In Masters, Americas gets +3%, Pacific gets +5% -> Pacific has net +2% advantage (prob Americas = 0.48)
+        # In Masters, Americas gets +5%, Pacific gets +4% -> Americas has net +1% advantage (0.51)
         p_americas_vs_pacific = master_win_rate(team_americas, team_pacific)
-        self.assertAlmostEqual(p_americas_vs_pacific, 0.48, places=2)
+        self.assertAlmostEqual(p_americas_vs_pacific, 0.51, places=2)
 
-    def test_seed_1_curse_applied(self):
-        """Seed 1 entering playoffs with 0 prior matches suffers -4% cold start."""
+    def test_seed1_curse_and_warmup_removed_win_streak_kept(self):
+        """Seed 1 curse and warm-up must be 0%; only seed diff (+1%) and win streak (+1.5%/win) apply."""
         team_seed1 = {'id': 1, 'region': 'americas', 'seed': 1, 'regional_seed': 1}
         team_seed2 = {'id': 2, 'region': 'americas', 'seed': 2, 'regional_seed': 2}
 
-        # Seed diff advantage: (2 - 1) * 0.01 = +1%
-        # Seed 1 curse in playoff cold start: -4%
-        # Net: 0.50 + 0.01 - 0.04 = 0.47
-        p = master_win_rate(team_seed1, team_seed2, is_playoff=True, prior_a=0, prior_b=1)
-        self.assertAlmostEqual(p, 0.47, places=2)
+        # Seed diff: (2 - 1) * 0.01 = +1%; Seed 1 curse & warm-up removed -> strictly 0.51
+        p = master_win_rate(team_seed1, team_seed2, is_playoff=True, prior_a=0, prior_b=3)
+        self.assertAlmostEqual(p, 0.51, places=2)
 
-    def test_warmup_momentum_applied(self):
-        """Team fighting through swiss (prior >= 2) gains +3% against a cold team (< 2)."""
-        team_warm = {'id': 1, 'region': 'emea', 'seed': 2}
-        team_cold = {'id': 2, 'region': 'emea', 'seed': 2}
+        # Warm-up removed even for equal seeds
+        team_a = {'id': 3, 'region': 'emea', 'seed': 2}
+        team_b = {'id': 4, 'region': 'emea', 'seed': 2}
+        self.assertAlmostEqual(major_win_rate(team_a, team_b, prior_a=4, prior_b=0), 0.50, places=2)
 
-        p = major_win_rate(team_warm, team_cold, prior_a=3, prior_b=1)
-        self.assertAlmostEqual(p, 0.53, places=2)
+        # Win streak bonus (+1.5% per win, capped at 3 -> +4.5%) works across all international tournaments
+        for fn in (master_win_rate, major_win_rate, ewc_win_rate, champion_win_rate):
+            p_hot = fn(team_a, team_b, streak_a=5, streak_b=0)
+            self.assertAlmostEqual(p_hot, 0.545, places=3)
+
+    def test_intra_tournament_win_streak_helper_all_engines(self):
+        """compute_intra_tournament_win_streak counts trailing consecutive wins accurately."""
+        from engine.match import compute_intra_tournament_win_streak
+        matches = [
+            {'status': 'completed', 'team_a_id': 1, 'team_b_id': 2, 'winner_id': 1},
+            {'status': 'completed', 'team_a_id': 1, 'team_b_id': 3, 'winner_id': 3},
+            {'status': 'completed', 'team_a_id': 1, 'team_b_id': 4, 'winner_id': 1},
+            {'status': 'completed', 'team_a_id': 1, 'team_b_id': 5, 'winner_id': 1},
+            {'status': 'pending', 'team_a_id': 1, 'team_b_id': 6, 'winner_id': None},
+        ]
+        self.assertEqual(compute_intra_tournament_win_streak(matches, 1), 2)
+        self.assertEqual(compute_intra_tournament_win_streak(matches, 2), 0)
+        self.assertEqual(compute_intra_tournament_win_streak(matches, 3), 1)
+
+    def test_all_international_engines_pass_live_win_streak(self):
+        """Masters, Gauntlet, EWC, Champions compute and pass non-zero streaks as teams win."""
+        from unittest.mock import patch
+        from engine.format.master_sim import init_master_state, resolve_master_match
+        from engine.format.gauntlet_sim import init_gauntlet_state, sim_gauntlet_remaining
+        from engine.format.ewc_sim import init_ewc_state, sim_ewc_remaining
+        from engine.format.champion_sim import init_champion_state, sim_champion_remaining
+
+        def mk_teams(n, regs):
+            return [
+                {
+                    'id': idx + 1,
+                    'club_id': idx + 1,
+                    'name': f'Club {idx + 1}',
+                    'short_code': f'C{idx + 1:02d}',
+                    'region_slug': regs[idx % len(regs)],
+                    'region': regs[idx % len(regs)],
+                    'regional_seed': (idx // 4) + 1,
+                    'seed': idx + 1,
+                    'rating': 85,
+                }
+                for idx in range(n)
+            ]
+
+        observed_streaks = {}
+        orig = calc_pure_international_win_rate
+
+        def _spy(label):
+            def _wrapped(*args, **kwargs):
+                sa = kwargs.get('streak_a', 0)
+                sb = kwargs.get('streak_b', 0)
+                if sa > 0 or sb > 0:
+                    observed_streaks[label] = observed_streaks.get(label, 0) + 1
+                return orig(*args, **kwargs)
+            return _wrapped
+
+        # 1. Gauntlet
+        with patch('engine.format.gauntlet_sim.calc_pure_international_win_rate', side_effect=_spy('gauntlet')):
+            st_g = init_gauntlet_state(mk_teams(16, ['americas', 'emea', 'pacific', 'china']))
+            sim_gauntlet_remaining(st_g)
+        self.assertGreater(observed_streaks.get('gauntlet', 0), 0)
+
+        # 2. EWC (via playoffs_se.calc_pure_international_win_rate)
+        ewc_teams = mk_teams(24, ['americas', 'emea', 'pacific', 'china'])
+        with patch('engine.format.playoffs_se.calc_pure_international_win_rate', side_effect=_spy('ewc')):
+            st_e = init_ewc_state(ewc_teams, direct_main_swiss=ewc_teams[:8], qualifier_teams=ewc_teams[8:])
+            sim_ewc_remaining(st_e)
+        self.assertGreater(observed_streaks.get('ewc', 0), 0)
+
+        # 3. Champions (via playoffs_se.calc_pure_international_win_rate)
+        ch_teams = mk_teams(32, ['americas', 'emea', 'pacific', 'china'])
+        with patch('engine.format.playoffs_se.calc_pure_international_win_rate', side_effect=_spy('champion')):
+            st_c = init_champion_state(ch_teams, stage1_teams=ch_teams[16:], stage2_direct=ch_teams[8:16], stage3_direct=ch_teams[:8])
+            sim_champion_remaining(st_c)
+        self.assertGreater(observed_streaks.get('champion', 0), 0)
+
+        # 4. Masters
+        with patch('engine.format.master_sim.calc_pure_international_win_rate', side_effect=_spy('master')):
+            st_m = init_master_state(mk_teams(12, ['americas', 'emea', 'pacific', 'china']))
+            from engine.format.master_sim import sim_master_remaining
+            sim_master_remaining(st_m)
+        self.assertGreater(observed_streaks.get('master', 0), 0)
 
     def test_map_score_still_reflects_rating_gap(self):
         """High rating difference generates stomp scores (diff >= 25 -> 13-2..13-6)."""

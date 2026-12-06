@@ -22,6 +22,7 @@ from engine.format.swiss_v2 import (
 from engine.match import (
     _gen_map_score,
     calc_pure_international_win_rate,
+    compute_intra_tournament_win_streak,
     validate_and_normalize_manual_maps,
 )
 
@@ -60,6 +61,8 @@ def _sim_gauntlet_match(
     override: Optional[Dict[str, Any]] = None,
     prior_a: int = 0,
     prior_b: int = 0,
+    streak_a: int = 0,
+    streak_b: int = 0,
 ) -> Dict[str, Any]:
     """Simulate (or apply manual result to) one Gauntlet Bo3 or Bo5 series."""
     id_a = _cid(team_a)
@@ -119,6 +122,8 @@ def _sim_gauntlet_match(
         seed_b=sb_seed,
         prior_a=prior_a,
         prior_b=prior_b,
+        streak_a=streak_a,
+        streak_b=streak_b,
     )
 
     wins_a = 0
@@ -610,6 +615,20 @@ def _reset_downstream_playoffs(state: Dict[str, Any], edited_match_id: str) -> N
     state['final_standings'] = []
 
 
+def _get_gauntlet_completed_matches(state: Dict[str, Any], exclude_id: str) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    for sk in ('swiss_1', 'swiss_2', 'swiss_3'):
+        sw = state.get('swiss_stages', {}).get(sk)
+        if sw:
+            out.extend(m for m in sw.get('matches', []) if m.get('status') == 'completed' and m.get('id') != exclude_id)
+    po = state.get('playoffs', {}).get('matches', {})
+    for m_id in ('upper_sf_1', 'upper_sf_2', 'upper_final', 'lower_semifinal', 'lower_final', 'grand_final'):
+        pm = po.get(m_id)
+        if pm and pm.get('status') == 'completed' and m_id != exclude_id and pm.get('id') != exclude_id:
+            out.append(pm)
+    return out
+
+
 def resolve_gauntlet_match(
     state: Dict[str, Any],
     match_id: str,
@@ -628,9 +647,12 @@ def resolve_gauntlet_match(
                 _reset_downstream_stages(state, s_key)
 
             def _sw_sim(ta, tb, override, prior_a, prior_b):
+                completed_before = _get_gauntlet_completed_matches(state, match_id)
                 return _sim_gauntlet_match(
                     ta, tb, bo=3, is_playoff=False, is_grand_final=False,
                     override=override, prior_a=prior_a, prior_b=prior_b,
+                    streak_a=compute_intra_tournament_win_streak(completed_before, _cid(ta)),
+                    streak_b=compute_intra_tournament_win_streak(completed_before, _cid(tb)),
                 )
 
             resolved = resolve_swiss_stage_match(
@@ -651,6 +673,7 @@ def resolve_gauntlet_match(
 
         bo = int(m.get('bo') or 3)
         override = {'winner_id': winner_id, 'maps': maps or []} if (winner_id is not None or maps) else None
+        completed_before = _get_gauntlet_completed_matches(state, match_id)
         res = _sim_gauntlet_match(
             m['team_a'],
             m['team_b'],
@@ -658,6 +681,8 @@ def resolve_gauntlet_match(
             is_playoff=True,
             is_grand_final=(match_id == 'grand_final'),
             override=override,
+            streak_a=compute_intra_tournament_win_streak(completed_before, _cid(m['team_a'])),
+            streak_b=compute_intra_tournament_win_streak(completed_before, _cid(m['team_b'])),
         )
         m['status'] = 'completed'
         m['team_a_score'] = res['team_a_score']

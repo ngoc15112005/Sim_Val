@@ -23,6 +23,7 @@ from engine.format.playoffs_se import (
     resolve_se_playoff_match,
     simulate_v2_series,
 )
+from engine.match import compute_intra_tournament_win_streak
 from engine.format.swiss_v2 import (
     compute_swiss_standings,
     init_swiss_stage_state,
@@ -74,11 +75,14 @@ def _sim_champion_swiss(
     override: Optional[Dict[str, Any]],
     prior_a: int,
     prior_b: int,
+    streak_a: int = 0,
+    streak_b: int = 0,
 ) -> Dict[str, Any]:
     return simulate_v2_series(
         ta, tb, tour_type='champion', bo=3,
         is_playoff=False, is_grand_final=False,
         override=override, prior_a=prior_a, prior_b=prior_b,
+        streak_a=streak_a, streak_b=streak_b,
     )
 
 
@@ -330,8 +334,16 @@ def resolve_champion_match(
             if stage_order.get(state.get('status', 'swiss_1'), 1) > stage_order[s_key]:
                 _reset_downstream_champion(state, s_key)
 
+            def _sw_sim(ta, tb, override, prior_a, prior_b):
+                completed_before = [m for m in get_champion_all_matches(state) if m.get('status') == 'completed' and m.get('id') != match_id]
+                return _sim_champion_swiss(
+                    ta, tb, override, prior_a, prior_b,
+                    streak_a=compute_intra_tournament_win_streak(completed_before, _cid(ta)),
+                    streak_b=compute_intra_tournament_win_streak(completed_before, _cid(tb)),
+                )
+
             resolved = resolve_swiss_stage_match(
-                sw, match_id, _sim_champion_swiss, winner_id=winner_id, maps=maps,
+                sw, match_id, _sw_sim, winner_id=winner_id, maps=maps,
             )
             if sw.get('status') == 'completed':
                 _transition_after_swiss(state, s_key)
