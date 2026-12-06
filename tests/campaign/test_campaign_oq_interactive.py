@@ -36,7 +36,8 @@ class TestCampaignOQInteractive(unittest.TestCase):
         self.assertEqual(res['status'], 'completed')
         self.assertFalse(res['is_manual'])
         self.assertIn(res['winner_id'], [m1['team_a_id'], m1['team_b_id']])
-        self.assertEqual(len(res['maps']), 1)  # BO1
+        self.assertEqual(res['bo'], 3)
+        self.assertIn(len(res['maps']), [2, 3])  # BO3
         self.assertIn(res['maps'][0]['team_a_score'], range(0, 30))
 
         # Check standings updated
@@ -49,18 +50,26 @@ class TestCampaignOQInteractive(unittest.TestCase):
         m1 = self.state['swiss_matches'][0]
         m1_id = m1['id']
         winner_id = m1['team_a_id']
-        maps_data = [{
-            'map_number': 1,
-            'team_a_score': 13,
-            'team_b_score': 11,
-            'winner_id': winner_id,
-        }]
+        maps_data = [
+            {
+                'map_number': 1,
+                'team_a_score': 13,
+                'team_b_score': 11,
+                'winner_id': winner_id,
+            },
+            {
+                'map_number': 2,
+                'team_a_score': 13,
+                'team_b_score': 8,
+                'winner_id': winner_id,
+            },
+        ]
 
         res = resolve_open_qualifier_match(self.state, m1_id, winner_id=winner_id, maps=maps_data)
         self.assertEqual(res['status'], 'completed')
         self.assertTrue(res['is_manual'])
         self.assertEqual(res['winner_id'], winner_id)
-        self.assertEqual(res['team_a_score'], 1)
+        self.assertEqual(res['team_a_score'], 2)
         self.assertEqual(res['team_b_score'], 0)
         self.assertEqual(res['maps'][0]['team_a_score'], 13)
         self.assertEqual(res['maps'][0]['team_b_score'], 11)

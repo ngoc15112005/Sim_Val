@@ -570,6 +570,11 @@ def heal_stage_regional_state(campaign: Campaign, stage: CampaignStage, stage_ke
         reg_data = reg_map.get(r_slug)
         if not reg_data:
             continue
+        if stage_key in ['open_qualifier', 'oq_stage1', 'oq_stage2']:
+            for sm in reg_data.get('swiss_matches', []):
+                if sm.get('status') == 'pending' and sm.get('bo') == 1:
+                    sm['bo'] = 3
+                    repaired = True
         is_done, _ = is_stage_region_actually_completed(stage_key, reg_data)
         if not is_done:
             # If falsely flagged as confirmed or completed, repair it!

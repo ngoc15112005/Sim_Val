@@ -200,9 +200,9 @@ class TestMatrixPhase5LongevityChaos(unittest.TestCase):
         m1 = oq_data['regions']['pacific']['swiss_matches'][0]
         m2 = oq_data['regions']['pacific']['swiss_matches'][1]
 
-        # Inject manual override into matches 1 and 2
-        resolve_oq_match(camp.id, 'pacific', m1['id'], winner_id=m1['team_a_id'], maps=[{'team_a_score': 13, 'team_b_score': 0}])
-        resolve_oq_match(camp.id, 'pacific', m2['id'], winner_id=m2['team_b_id'], maps=[{'team_a_score': 2, 'team_b_score': 13}])
+        # Inject manual override into matches 1 and 2 (full BO3 maps)
+        resolve_oq_match(camp.id, 'pacific', m1['id'], winner_id=m1['team_a_id'], maps=[{'team_a_score': 13, 'team_b_score': 0}, {'team_a_score': 13, 'team_b_score': 4}])
+        resolve_oq_match(camp.id, 'pacific', m2['id'], winner_id=m2['team_b_id'], maps=[{'team_a_score': 2, 'team_b_score': 13}, {'team_a_score': 5, 'team_b_score': 13}])
 
         # Complete the rest of the stage
         run_open_qualifier_stage(camp.id)

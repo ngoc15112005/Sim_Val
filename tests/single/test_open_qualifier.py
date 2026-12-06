@@ -32,12 +32,12 @@ class TestOpenQualifier(unittest.TestCase):
         team_a = self.teams[0]
         team_b = self.teams[1]
         
-        # Test BO1
-        res_bo1 = simulate_single_match(team_a, team_b, bo=1)
-        self.assertEqual(res_bo1['bo'], 1)
-        self.assertIn(res_bo1['winner_id'], [team_a['id'], team_b['id']])
-        self.assertEqual(len(res_bo1['maps']), 1)
-        self.assertIn((res_bo1['team_a_score'], res_bo1['team_b_score']), [(1, 0), (0, 1)])
+        # Default must be BO3
+        res_default = simulate_single_match(team_a, team_b)
+        self.assertEqual(res_default['bo'], 3)
+        self.assertIn(res_default['winner_id'], [team_a['id'], team_b['id']])
+        self.assertIn(len(res_default['maps']), [2, 3])
+        self.assertIn((res_default['team_a_score'], res_default['team_b_score']), [(2, 0), (2, 1), (0, 2), (1, 2)])
 
         # Test BO3
         res_bo3 = simulate_single_match(team_a, team_b, bo=3)
@@ -50,33 +50,33 @@ class TestOpenQualifier(unittest.TestCase):
         """Simulate Swiss step by step and verify rounds, BO types, and no rematches."""
         completed_matches = []
 
-        # Round 1: 8 BO1
+        # Round 1: 8 BO3
         r1_pairs = generate_swiss_round_pairings(self.teams, 1, completed_matches)
         self.assertEqual(len(r1_pairs), 8)
         for p in r1_pairs:
-            self.assertEqual(p['bo'], 1)
+            self.assertEqual(p['bo'], 3)
             self.assertFalse(p['is_decider'])
             sim = simulate_single_match(p['team_a'], p['team_b'], bo=p['bo'])
             sim['round'] = 1
             completed_matches.append(sim)
 
-        # Round 2: 8 BO1
+        # Round 2: 8 BO3
         r2_pairs = generate_swiss_round_pairings(self.teams, 2, completed_matches)
         self.assertEqual(len(r2_pairs), 8)
         for p in r2_pairs:
-            self.assertEqual(p['bo'], 1)
+            self.assertEqual(p['bo'], 3)
             self.assertFalse(p['is_decider'])
             sim = simulate_single_match(p['team_a'], p['team_b'], bo=p['bo'])
             sim['round'] = 2
             completed_matches.append(sim)
 
-        # Round 3: 4 BO3 + 4 BO1 = 8 matches
+        # Round 3: All 8 matches BO3
         r3_pairs = generate_swiss_round_pairings(self.teams, 3, completed_matches)
         self.assertEqual(len(r3_pairs), 8)
         bo3_count_r3 = sum(1 for p in r3_pairs if p['bo'] == 3)
         bo1_count_r3 = sum(1 for p in r3_pairs if p['bo'] == 1)
-        self.assertEqual(bo3_count_r3, 4)
-        self.assertEqual(bo1_count_r3, 4)
+        self.assertEqual(bo3_count_r3, 8)
+        self.assertEqual(bo1_count_r3, 0)
         for p in r3_pairs:
             sim = simulate_single_match(p['team_a'], p['team_b'], bo=p['bo'])
             sim['round'] = 3
@@ -148,8 +148,10 @@ class TestOpenQualifier(unittest.TestCase):
             self.assertEqual(len(res['swiss_matches']), 33)
             # Exactly 10 Playoff matches
             self.assertEqual(len(res['playoff_matches']), 10)
-            # Exactly 43 total matches
+            # Exactly 43 total matches, and EVERY match must be BO3
             self.assertEqual(res['total_matches_count'], 43)
+            self.assertTrue(all(m['bo'] == 3 for m in res['swiss_matches'] + res['playoff_matches']))
+            self.assertTrue(all(len(m['maps']) in (2, 3) for m in res['swiss_matches'] + res['playoff_matches']))
 
             # Exactly 8 Swiss qualifiers
             self.assertEqual(len(res['swiss_qualifiers']), 8)

@@ -101,13 +101,16 @@ class TestMatrixPhase4ApiWeb(unittest.TestCase):
         m1 = oq_data['regions']['pacific']['swiss_matches'][0]
         id_a = m1['team_a_id']
 
-        manual_maps = [{'team_a_score': 13, 'team_b_score': 7}]
+        manual_maps = [
+            {'team_a_score': 13, 'team_b_score': 7},
+            {'team_a_score': 13, 'team_b_score': 9},
+        ]
         res = resolve_oq_match(camp.id, 'pacific', m1['id'], winner_id=id_a, maps=manual_maps)
 
         self.assertEqual(res['match']['status'], 'completed')
         self.assertTrue(res['match']['is_manual'])
         self.assertEqual(res['match']['winner_id'], id_a)
-        self.assertEqual(res['match']['team_a_score'], 1)
+        self.assertEqual(res['match']['team_a_score'], 2)
         self.assertEqual(res['match']['team_b_score'], 0)
 
     def test_tc_o02_manual_override_on_completed_match(self):
@@ -118,13 +121,19 @@ class TestMatrixPhase4ApiWeb(unittest.TestCase):
         id_a = m1['team_a_id']
         id_b = m1['team_b_id']
 
-        # 1st time: A wins
-        resolve_oq_match(camp.id, 'americas', m1['id'], winner_id=id_a, maps=[{'team_a_score': 13, 'team_b_score': 9}])
+        # 1st time: A wins 2-0
+        resolve_oq_match(
+            camp.id, 'americas', m1['id'], winner_id=id_a,
+            maps=[{'team_a_score': 13, 'team_b_score': 9}, {'team_a_score': 13, 'team_b_score': 7}],
+        )
 
-        # 2nd time: Flip to B wins
-        res2 = resolve_oq_match(camp.id, 'americas', m1['id'], winner_id=id_b, maps=[{'team_a_score': 10, 'team_b_score': 13}])
+        # 2nd time: Flip to B wins 2-0
+        res2 = resolve_oq_match(
+            camp.id, 'americas', m1['id'], winner_id=id_b,
+            maps=[{'team_a_score': 10, 'team_b_score': 13}, {'team_a_score': 8, 'team_b_score': 13}],
+        )
         self.assertEqual(res2['match']['winner_id'], id_b)
-        self.assertEqual(res2['match']['team_b_score'], 1)
+        self.assertEqual(res2['match']['team_b_score'], 2)
 
     def test_tc_o03_simulation_continues_after_manual_override(self):
         """TC-O03: Sim round runs smoothly after a manual override on match 1."""
@@ -133,7 +142,10 @@ class TestMatrixPhase4ApiWeb(unittest.TestCase):
         m1 = oq_data['regions']['emea']['swiss_matches'][0]
 
         # Manual override match 1
-        resolve_oq_match(camp.id, 'emea', m1['id'], winner_id=m1['team_a_id'], maps=[{'team_a_score': 13, 'team_b_score': 5}])
+        resolve_oq_match(
+            camp.id, 'emea', m1['id'], winner_id=m1['team_a_id'],
+            maps=[{'team_a_score': 13, 'team_b_score': 5}, {'team_a_score': 13, 'team_b_score': 6}],
+        )
 
         # Sim remainder of round via API
         resp = self.client.post(f'/api/campaign/{camp.id}/open_qualifier/sim-round', json={'region_slug': 'emea'})

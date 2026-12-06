@@ -4,10 +4,10 @@ engine/format/open_qualifier.py — Open Qualifier Format Engine
 Format Specification:
 - 16 Non-partner clubs per region
 - Objective: Select exactly 4 teams for Kickoff (joining 8 partner teams)
-- Stage 1: Swiss Stage (16 teams, 3-Win advance / 3-Loss eliminate, max 5 rounds, exactly 33 matches)
-  * Round 1: 8 BO1 (all 0-0)
-  * Round 2: 8 BO1 (4 High 1-0, 4 Low 0-1)
-  * Round 3: 4 BO3 + 4 BO1 (2 High 2-0 BO3, 4 Mid 1-1 BO1, 2 Low 0-2 BO3)
+- Stage 1: Swiss Stage (16 teams, 3-Win advance / 3-Loss eliminate, max 5 rounds, exactly 33 BO3 matches)
+  * Round 1: 8 BO3 (all 0-0)
+  * Round 2: 8 BO3 (4 High 1-0, 4 Low 0-1)
+  * Round 3: 8 BO3 (2 High 2-0 BO3, 4 Mid 1-1 BO3, 2 Low 0-2 BO3)
   * Round 4: 6 BO3 (3 High 2-1 BO3, 3 Low 1-2 BO3)
   * Round 5: 3 BO3 (3 Decider 2-2 BO3)
   Total Swiss = 8 + 8 + 8 + 6 + 3 = 33 matches.
@@ -198,7 +198,7 @@ def generate_swiss_round_pairings(teams: List[Dict[str, Any]], current_round: in
     records = compute_swiss_records(teams, completed_matches)
     past_opponents = {t['id']: set(records[t['id']]['opponents']) for t in teams}
 
-    # Round 1: 16 teams, all 0-0. 8 BO1 matches.
+    # Round 1: 16 teams, all 0-0. 8 BO3 matches.
     if current_round == 1:
         shuffled = list(teams)
         # Sort or randomize: Seed 1-8 vs Seed 9-16 or random
@@ -208,7 +208,7 @@ def generate_swiss_round_pairings(teams: List[Dict[str, Any]], current_round: in
             pairings.append({
                 'round': 1,
                 'match_name': f'swiss_r1_m{i+1}',
-                'bo': 1,
+                'bo': 3,
                 'team_a': shuffled[i * 2],
                 'team_b': shuffled[i * 2 + 1],
                 'is_decider': False,
@@ -229,8 +229,8 @@ def generate_swiss_round_pairings(teams: List[Dict[str, Any]], current_round: in
     match_counter = 1
 
     if current_round == 2:
-        # High (1-0): 8 teams -> 4 BO1
-        # Low (0-1): 8 teams -> 4 BO1
+        # High (1-0): 8 teams -> 4 BO3
+        # Low (0-1): 8 teams -> 4 BO3
         for key in [(1, 0), (0, 1)]:
             grp = groups.get(key, [])
             pairs = _pair_bracket_group(grp, past_opponents)
@@ -241,7 +241,7 @@ def generate_swiss_round_pairings(teams: List[Dict[str, Any]], current_round: in
                 pairings.append({
                     'round': 2,
                     'match_name': f'swiss_r2_m{match_counter}',
-                    'bo': 1,
+                    'bo': 3,
                     'team_a': t_a,
                     'team_b': t_b,
                     'is_decider': False,
@@ -251,9 +251,9 @@ def generate_swiss_round_pairings(teams: List[Dict[str, Any]], current_round: in
 
     elif current_round == 3:
         # High (2-0): 4 teams -> 2 BO3 (Decider for Playoffs)
-        # Mid (1-1): 8 teams -> 4 BO1 (Non-deciding)
+        # Mid (1-1): 8 teams -> 4 BO3 (Non-deciding)
         # Low (0-2): 4 teams -> 2 BO3 (Decider for Elimination)
-        for key, bo, is_decider in [((2, 0), 3, True), ((1, 1), 1, False), ((0, 2), 3, True)]:
+        for key, bo, is_decider in [((2, 0), 3, True), ((1, 1), 3, False), ((0, 2), 3, True)]:
             grp = groups.get(key, [])
             pairs = _pair_bracket_group(grp, past_opponents)
             if pairs is None:
@@ -466,7 +466,7 @@ def _gen_map_score_internal(winner_rating: int, loser_rating: int) -> Tuple[int,
     return random.choice(score_pool)
 
 
-def simulate_single_match(team_a: Dict[str, Any], team_b: Dict[str, Any], bo: int = 1,
+def simulate_single_match(team_a: Dict[str, Any], team_b: Dict[str, Any], bo: int = 3,
                           rating_lookup: Optional[Dict[int, int]] = None,
                           form_lookup: Optional[Dict[int, int]] = None) -> Dict[str, Any]:
     """Simulate a match between team_a and team_b using effective rating (story_rating + form).
@@ -567,7 +567,7 @@ def _get_playoff_label(round_name: str) -> str:
 def init_open_qualifier_region_state(region_slug: str, teams: List[Dict[str, Any]]) -> Dict[str, Any]:
     """Initialize state for Open Qualifier in one region:
     - 16 teams normalized
-    - Swiss Round 1 (8 BO1 matches) generated in 'pending' status
+    - Swiss Round 1 (8 BO3 matches) generated in 'pending' status
     - Initial standings (all 0-0)
     - Ready for match-by-match interaction (Roll, Manual Score, Sim Round, Sim All)
     """
@@ -689,7 +689,7 @@ def resolve_open_qualifier_match(region_data: Dict[str, Any], match_id: str,
     t_b = match_obj['team_b']
     id_a = t_a['id']
     id_b = t_b['id']
-    bo = match_obj.get('bo', 1)
+    bo = match_obj.get('bo', 3)
 
     r_a = (rating_lookup.get(id_a) if rating_lookup else None) or t_a.get('story_rating') or t_a.get('current_rating') or 80
     r_b = (rating_lookup.get(id_b) if rating_lookup else None) or t_b.get('story_rating') or t_b.get('current_rating') or 80

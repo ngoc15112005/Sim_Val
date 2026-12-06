@@ -62,6 +62,12 @@ class TestCampaignChampionIntegration(unittest.TestCase):
         campaign = db.session.get(Campaign, cid)
         self.assertEqual(campaign.current_stage, 'champion')
 
+        # Snapshot pre-Champions story_rating before Champions runs
+        pre_champ_ratings = {
+            cs.club_id: cs.story_rating
+            for cs in CampaignClubState.query.filter_by(campaign_id=cid).all()
+        }
+
         # 3. Verify Champions data structure and 32-team unique roster
         ch_data = get_champion_data(cid)
         self.assertIsNotNone(ch_data)
@@ -142,11 +148,11 @@ class TestCampaignChampionIntegration(unittest.TestCase):
         self.assertEqual(len(final_res['final_standings']), 32)
         self.assertEqual([r['rank'] for r in final_res['final_standings']], list(range(1, 33)))
 
-        # 10. Check Story rating reward applied to World Champion
+        # 10. Check Story rating reward (+10) applied to World Champion
         champ_id = final_res['champion']['id'] if 'id' in final_res['champion'] else final_res['champion']['club_id']
         champ_state = CampaignClubState.query.filter_by(campaign_id=cid, club_id=champ_id).first()
         self.assertIsNotNone(champ_state)
-        self.assertGreaterEqual(champ_state.story_rating, 90)
+        self.assertEqual(champ_state.story_rating, min(99, pre_champ_ratings[champ_id] + 10))
 
         # 11. Check campaign transitioned to 'season_summary'
         campaign = db.session.get(Campaign, cid)

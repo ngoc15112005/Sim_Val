@@ -11,7 +11,7 @@
     </div>
     <h1 style="font-size: 1.8em; margin: 4px 0;">Open Qualifier Stage 2 (16 Đội / Khu vực)</h1>
     <div style="font-size: 0.9em; color: var(--dim);">
-      Thể thức: Thụy Sĩ (Swiss 33 trận) + Double Elimination Playoffs (10 trận) = <strong>43 trận/khu vực</strong>. Chọn 4 đội vào Stage 2.
+      Thể thức: Thụy Sĩ (Swiss 33 trận BO3) + Double Elimination Playoffs (10 trận BO3) = <strong>43 trận BO3/khu vực</strong>. Chọn 4 đội vào Stage 2.
     </div>
   </div>
   <div style="display: flex; gap: 10px; align-items: center;">
@@ -209,7 +209,7 @@
             Vòng {{ r_num }} ({{ r_matches|length }} trận)
           </h3>
           <span style="font-size: 0.8em; color: var(--dim);">
-            {% if r_num == 1 %}Tất cả đội 0-0 (BO1){% elif r_num == 2 %}Nhánh 1-0 & Nhánh 0-1 (BO1){% elif r_num == 3 %}Nhánh 2-0 (BO3), Nhánh 1-1 (BO1), Nhánh 0-2 (BO3){% elif r_num == 4 %}Nhánh 2-1 & Nhánh 1-2 (Tất cả BO3){% elif r_num == 5 %}Trận sinh tử 2-2 (BO3){% endif %}
+            {% if r_num == 1 %}Tất cả đội 0-0 (BO3){% elif r_num == 2 %}Nhánh 1-0 & Nhánh 0-1 (BO3){% elif r_num == 3 %}Nhánh 2-0, Nhánh 1-1 & Nhánh 0-2 (Tất cả BO3){% elif r_num == 4 %}Nhánh 2-1 & Nhánh 1-2 (Tất cả BO3){% elif r_num == 5 %}Trận sinh tử 2-2 (BO3){% endif %}
           </span>
         </div>
 
@@ -393,7 +393,7 @@ let currentModalTeamAId = null;
 let currentModalTeamAName = '';
 let currentModalTeamBId = null;
 let currentModalTeamBName = '';
-let currentModalBo = 1;
+let currentModalBo = 3;
 
 function switchOqRegion(rSlug, evt) {
   activeOqRegion = rSlug;
@@ -534,7 +534,7 @@ function openOqManualModal(matchId, matchLabel, teamAId, teamACode, teamAName, t
   currentModalTeamAName = teamAName;
   currentModalTeamBId = teamBId;
   currentModalTeamBName = teamBName;
-  currentModalBo = bo || 1;
+  currentModalBo = bo || 3;
 
   document.getElementById('modal-match-title').textContent = `${matchLabel} (BO${currentModalBo})`;
   document.getElementById('modal-team-a-code').textContent = teamACode;
