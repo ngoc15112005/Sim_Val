@@ -1,0 +1,10 @@
+# Bỏ qua dữ liệu save game, ảnh tĩnh và môi trường Python để đồ thị code sạch và nhẹ
+saves/
+static/logos/
+static/flags/
+instance/
+.venv/
+__pycache__/
+*.pyc
+*.db
+graphify-out/
