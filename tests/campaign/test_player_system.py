@@ -130,14 +130,28 @@ class TestPlayerSystemV2(unittest.TestCase):
             )
             self.assertGreaterEqual(cs.roster_base_rating, 65)
 
-        # Verify updated 2026 championship rosters are properly seeded
+        # Verify updated 2027 off-season / rumored-confirmed rosters are properly seeded
         expected_club_players = [
-            ('LOUD', 'erde'),
-            ('NS', 'Dambi'),
-            ('LEV', 'Neon'),
+            ('PRX', 'primmie'),
+            ('T1', 'TenZ'),
+            ('GEN', 'MaKo'),
+            ('CR', 'Meiy'),
+            ('GAM', 'crazyguy'),
+            ('G2', 'HYUNMIN'),
+            ('LEV', 'erde'),
+            ('NRG', 'zekken'),
+            ('SEN', 'keiko'),
             ('100T', 'Timotino'),
-            ('GE', 'PatMen'),
+            ('FNC', 'valyn'),
+            ('M8', 'Alfajer'),
+            ('FUT', 'aspas'),
             ('KC', 'dos9'),
+            ('XLG', 'ZmjjKK'),
+            ('TE', 'CHICHOO'),
+            ('BLG', 'Smoggy'),
+            ('AG', 'Jinggg'),
+            ('EDG', 'Rossy'),
+            ('WBG', 'Lysoar'),
             ('TYL', 'slowly'),
         ]
         for club_code, ign in expected_club_players:
@@ -147,7 +161,7 @@ class TestPlayerSystemV2(unittest.TestCase):
                 CampaignPlayer.ign == ign,
                 CampaignPlayer.roster_slot == 'starter',
             ).first()
-            self.assertIsNotNone(p, f"Expected 2026 starter '{ign}' on '{club_code}'")
+            self.assertIsNotNone(p, f"Expected 2027 starter '{ign}' on '{club_code}'")
 
     def test_prx_strength_formula_and_bonus_clamp(self):
         self.assertEqual(clamp_bonus(-4), 0)
