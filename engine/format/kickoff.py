@@ -54,12 +54,14 @@ def kickoff_config() -> Dict[str, Any]:
 
 def seed_kickoff_participants(participants: List[Dict[str, Any]]) -> Dict[str, Any]:
     """Seed the 12 participants into:
-    - 4 Bye teams (Seeds 1..4):
-      * Priority 1: Teams that qualified for Champions the previous year (prev_champions_qualified == True).
-        Can be Partner or Non-Partner (who qualified via Open Qualifier).
-        Sorted by prev_champions_seed ascending (1..4) or rating descending.
-      * Priority 2 (Fallback / Year 1): If fewer than 4 Champions qualifiers are present (e.g. Year 1 save,
-        or a non-partner Champions team failed in Open Qualifier), the remaining Bye slots
+    - 4 Bye teams (Seeds 1..4 -> vào thẳng Upper Bracket Quarterfinals `up-qt`):
+      * Priority 1 (Year 2+): Top 4 đội có thứ hạng ưu tiên cao nhất từ mùa trước
+        (theo Global Elo cuối mùa trước trong khu vực, lưu vào `prev_champions_seed`)
+        trong số 12 đội thực sự góp mặt ở Kickoff. Non-Partner bắt buộc phải vượt qua
+        Open Qualifier năm mới mới xuất hiện trong `participants` để được xét ưu tiên.
+        Sorted by prev_champions_seed ascending (1..N) or story_rating descending.
+      * Priority 2 (Fallback / Year 1): If fewer than 4 prioritized teams are present
+        (e.g. Year 1 save or fewer than 4 prior-season ranked clubs), the remaining Bye slots
         are awarded to the Partner teams with highest Story/Current Rating.
     - 4 Upper R1 High Seeds (Seeds 5..8):
       * The top 4 of the remaining 8 teams (prioritizing Partner teams, then rating).

@@ -15,7 +15,7 @@ from models import (
     db, Club, Campaign, CampaignClubState, CampaignStage,
     CampaignSeason, CampaignStagePlacement, CampaignPartnershipReview,
     CampaignPlayer, CampaignPlayerTeamStint, CampaignPlayerPlacement,
-    CampaignPlayerEvent, CampaignTransferLog,
+    CampaignPlayerEvent, CampaignTransferLog, CampaignStoryline,
 )
 
 
@@ -53,6 +53,14 @@ def export_campaign_save(campaign_id: int) -> Dict[str, Any]:
             'story_rating': cs.story_rating,
             'player_bonus': cs.player_bonus or 0,
             'salary_cap': cs.salary_cap or 1200,
+            'owner_tier': cs.owner_tier if cs.owner_tier is not None else 2,
+            'owner_archetype': cs.owner_archetype or 'Tổ chức Tầm trung',
+            'media_rating': cs.media_rating if cs.media_rating is not None else 65,
+            'cash_reserve': cs.cash_reserve if cs.cash_reserve is not None else 900,
+            'last_revenue_k': cs.last_revenue_k or 0,
+            'last_expense_k': cs.last_expense_k or 0,
+            'last_net_k': cs.last_net_k or 0,
+            'consecutive_deficit_years': cs.consecutive_deficit_years or 0,
             'form_modifier': cs.form_modifier,
             'championship_points': cs.championship_points,
             'is_partner': cs.is_partner,
@@ -145,6 +153,7 @@ def export_campaign_save(campaign_id: int) -> Dict[str, Any]:
             'primary_role': pl.primary_role,
             'secondary_role': pl.secondary_role,
             'is_flex': bool(pl.is_flex),
+            'is_igl': bool(pl.is_igl),
             'bonus_rating': pl.bonus_rating,
             'growth_points': int(pl.growth_points or 0),
             'warning_points': int(pl.warning_points or 0),
@@ -251,6 +260,23 @@ def export_campaign_save(campaign_id: int) -> Dict[str, Any]:
         'player_placements': player_placements_data,
         'player_events': player_events_data,
         'transfer_logs': transfer_logs_data,
+        'storylines': [
+            {
+                'year': st.year,
+                'scenario_key': st.scenario_key,
+                'title': st.title,
+                'headline': st.headline,
+                'description': st.description,
+                'badge': st.badge,
+                'badge_color': st.badge_color,
+                'club_short_code': st.club.short_code if st.club else None,
+                'target_type': st.target_type,
+                'impact_value': st.impact_value,
+                'is_global': bool(st.is_global),
+                'metadata_json': st.metadata_json or '{}',
+            }
+            for st in CampaignStoryline.query.filter_by(campaign_id=campaign.id).all()
+        ],
     }
 
 
@@ -308,12 +334,23 @@ def import_campaign_save(payload: Dict[str, Any], custom_name: Optional[str] = N
             continue
 
         imported_club_ids.add(club.id)
+        from engine.finance import get_club_financial_profile
+        reg_sl = club.region.slug if club.region else 'pacific'
+        def_fin = get_club_financial_profile(club.short_code, reg_sl, bool(cs_data.get('is_partner', False)))
         new_cs = CampaignClubState(
             campaign_id=new_campaign.id,
             club_id=club.id,
             story_rating=cs_data.get('story_rating', 80),
             player_bonus=cs_data.get('player_bonus', 0),
-            salary_cap=cs_data.get('salary_cap', 1200),
+            salary_cap=cs_data.get('salary_cap', def_fin['initial_salary_cap']),
+            owner_tier=cs_data.get('owner_tier', def_fin['owner_tier']),
+            owner_archetype=cs_data.get('owner_archetype') or def_fin['owner_archetype'],
+            media_rating=cs_data.get('media_rating', def_fin['media_rating']),
+            cash_reserve=cs_data.get('cash_reserve', def_fin['cash_reserve']),
+            last_revenue_k=cs_data.get('last_revenue_k', 0),
+            last_expense_k=cs_data.get('last_expense_k', 0),
+            last_net_k=cs_data.get('last_net_k', 0),
+            consecutive_deficit_years=cs_data.get('consecutive_deficit_years', 0),
             form_modifier=cs_data.get('form_modifier', 0),
             championship_points=cs_data.get('championship_points', 0),
             is_partner=cs_data.get('is_partner', False),
@@ -332,12 +369,18 @@ def import_campaign_save(payload: Dict[str, Any], custom_name: Optional[str] = N
     # If any clubs in system weren't in save file, initialize default state
     for club in all_clubs:
         if club.id not in imported_club_ids:
+            from engine.finance import get_club_financial_profile
+            def_fin = get_club_financial_profile(club.short_code, club.region.slug if club.region else 'pacific', False)
             db.session.add(CampaignClubState(
                 campaign_id=new_campaign.id,
                 club_id=club.id,
                 story_rating=club.current_rating or club.base_rating or 80,
                 player_bonus=0,
-                salary_cap=850,
+                salary_cap=def_fin['initial_salary_cap'],
+                owner_tier=def_fin['owner_tier'],
+                owner_archetype=def_fin['owner_archetype'],
+                media_rating=def_fin['media_rating'],
+                cash_reserve=def_fin['cash_reserve'],
                 form_modifier=0,
                 championship_points=0,
                 is_partner=False,
@@ -473,6 +516,7 @@ def import_campaign_save(payload: Dict[str, Any], custom_name: Optional[str] = N
             primary_role=pl_data.get('primary_role', 'Duelist'),
             secondary_role=pl_data.get('secondary_role'),
             is_flex=bool(pl_data.get('is_flex', False)),
+            is_igl=bool(pl_data.get('is_igl', False)),
             bonus_rating=max(0, min(5, int(pl_data.get('bonus_rating', 0)))),
             growth_points=max(0, int(pl_data.get('growth_points', 0))),
             warning_points=max(0, int(pl_data.get('warning_points', 0))),
@@ -636,6 +680,25 @@ def import_campaign_save(payload: Dict[str, Any], custom_name: Optional[str] = N
             headline=tl_data.get('headline', ''),
             reason=tl_data.get('reason'),
             is_featured=bool(tl_data.get('is_featured', False)),
+        ))
+
+    for st_data in payload.get('storylines', []):
+        c_code = st_data.get('club_short_code')
+        club_obj = clubs_by_code.get(c_code) if c_code else None
+        db.session.add(CampaignStoryline(
+            campaign_id=new_campaign.id,
+            year=st_data.get('year', new_campaign.current_year),
+            scenario_key=st_data.get('scenario_key', 'SC_CUSTOM'),
+            title=st_data.get('title', 'Kịch bản'),
+            headline=st_data.get('headline', ''),
+            description=st_data.get('description', ''),
+            badge=st_data.get('badge', '📰'),
+            badge_color=st_data.get('badge_color', 'amber'),
+            club_id=club_obj.id if club_obj else None,
+            target_type=st_data.get('target_type', 'form'),
+            impact_value=st_data.get('impact_value', 0),
+            is_global=bool(st_data.get('is_global', False)),
+            metadata_json=st_data.get('metadata_json', '{}'),
         ))
 
     db.session.commit()

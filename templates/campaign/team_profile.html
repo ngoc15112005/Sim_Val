@@ -159,14 +159,60 @@
       </div>
     </div>
 
-    <!-- Prize Money & Best Finish Card -->
+    <!-- Club Financial Foundation, Treasury, Media & Prize Money Card -->
     <div class="card" style="border: 1px solid rgba(16, 185, 129, 0.4); background: linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(15, 23, 42, 0.8) 100%); padding: 18px;">
-      <h3 style="margin: 0 0 10px; font-size: 1.05em; color: #34d399; display: flex; align-items: center; gap: 8px;">
-        <span>💰</span> Tài Chính &amp; Tiền Thưởng Giải Đấu
-      </h3>
-      <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px;">
+      {% set fin = profile.finances or {} %}
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px;">
+        <h3 style="margin: 0; font-size: 1.05em; color: #34d399; display: flex; align-items: center; gap: 8px;">
+          <span>💰</span> Tài Chính &amp; Tiền Thưởng Giải Đấu
+        </h3>
+        {% if fin.status_label %}
+        <span style="font-size: 0.74em; font-weight: 800; padding: 2px 8px; border-radius: 99px; background: rgba(15,23,42,0.75); color: {{ fin.status_color or '#34d399' }}; border: 1px solid {{ fin.status_color or '#34d399' }};">
+          {{ fin.status_label }}
+        </span>
+        {% endif %}
+      </div>
+
+      {% if fin %}
+      <div style="background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; font-size: 0.82em;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px;">
+          <span style="color: var(--dim);">Chủ sở hữu (Tier-{{ fin.owner_tier }}):</span>
+          <strong style="color: {{ fin.owner_color or '#fbbf24' }};">{{ fin.owner_badge }}</strong>
+        </div>
+        <div style="color: #cbd5e1; font-size: 0.88em; margin-bottom: 6px;">{{ fin.owner_archetype }}</div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.06);">
+          <div>
+            <div style="font-size: 0.8em; color: var(--dim);">🏦 Quỹ Dự Trữ</div>
+            <strong style="font-size: 1.1em; color: {{ '#34d399' if fin.cash_reserve >= 1000 else ('#38bdf8' if fin.cash_reserve >= 200 else '#f87171') }};">${{ fin.cash_reserve }}K</strong>
+          </div>
+          <div>
+            <div style="font-size: 0.8em; color: var(--dim);">🛡️ Gồng Lỗ Tối Đa</div>
+            <strong style="font-size: 1.1em; color: #c084fc;">-${{ fin.loss_tolerance_k }}K/mùa</strong>
+          </div>
+        </div>
+        <div style="margin-top: 8px;">
+          <div style="display: flex; justify-content: space-between; font-size: 0.85em; margin-bottom: 3px;">
+            <span style="color: var(--dim);">📱 Media &amp; Marketing:</span>
+            <strong style="color: #c084fc;">{{ fin.media_rating }} / 99</strong>
+          </div>
+          <div style="height: 5px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden;">
+            <div style="width: {{ [fin.media_rating, 100]|min }}%; height: 100%; background: linear-gradient(90deg, #818cf8, #c084fc);"></div>
+          </div>
+        </div>
+        {% if fin.last_revenue_k > 0 or fin.last_expense_k > 0 %}
+        <div style="margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.06); display: flex; justify-content: space-between; font-size: 0.85em;">
+          <span style="color: var(--dim);">Dòng tiền mùa trước:</span>
+          <strong style="color: {{ '#4ade80' if fin.last_net_k >= 0 else '#f87171' }};">
+            Thu ${{ fin.last_revenue_k }}K / Chi ${{ fin.last_expense_k }}K ({{ '+' if fin.last_net_k >= 0 else '' }}${{ fin.last_net_k }}K)
+          </strong>
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px;">
         <span style="font-size: 0.84em; color: var(--dim);">Tổng thưởng sự nghiệp:</span>
-        <strong style="font-size: 1.45em; font-weight: 900; color: #34d399;">{{ profile.career_stats.lifetime_prize_money_display or '$0' }}</strong>
+        <strong style="font-size: 1.35em; font-weight: 900; color: #34d399;">{{ profile.career_stats.lifetime_prize_money_display or '$0' }}</strong>
       </div>
       <div style="display: flex; justify-content: space-between; font-size: 0.84em; color: var(--dim); margin-bottom: 10px;">
         <span>Mùa giải {{ campaign.current_year }}:</span>
@@ -178,7 +224,7 @@
       {% set pay_pct = ((pay / cap * 100)|round|int) if cap > 0 else 0 %}
       <div style="padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08);">
         <div style="display: flex; justify-content: space-between; font-size: 0.82em; margin-bottom: 4px;">
-          <span style="color: var(--dim);">Quỹ lương đội hình:</span>
+          <span style="color: var(--dim);">Quỹ lương động (Cap):</span>
           <strong style="color: {{ '#f87171' if pay > cap else '#fff' }};">${{ pay }}K / ${{ cap }}K</strong>
         </div>
         <div style="height: 6px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden;">
@@ -395,6 +441,7 @@
                 <button type="button" onclick="openPlayerProfileModal({{ p.id }}, {{ campaign.id }})" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#fff;font-weight:800;font-size:inherit;text-align:left;" title="Xem hồ sơ &amp; lịch sử tuyển thủ {{ p.ign }}">
                   {{ p.ign }}
                 </button>
+                {% if p.is_igl %}<span style="margin-left: 5px; font-size: 0.7em; padding: 1px 5px; border-radius: 3px; background: rgba(192,132,252,0.2); color: #d8b4fe; border: 1px solid rgba(192,132,252,0.35); font-weight: 800;">IGL</span>{% endif %}
                 {% if p.is_custom %}<span style="margin-left: 5px; font-size: 0.7em; padding: 1px 5px; border-radius: 3px; background: rgba(244,114,182,0.18); color: #f472b6;">CUSTOM</span>{% endif %}
               </td>
               <td style="text-align: center;">{{ p.nationality_flag }} <span style="color: var(--dim); font-size: 0.84em;">{{ p.nationality_name }}</span></td>

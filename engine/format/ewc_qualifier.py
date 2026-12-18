@@ -704,8 +704,28 @@ def resolve_ewc_qualifier_match(region_data: Dict[str, Any], match_id: str,
 
         target_wins = (bo // 2) + 1
         if maps and len(maps) > 0:
-            wins_a = sum(1 for mp in maps if mp.get('winner') == team_a.get('short_code'))
-            wins_b = sum(1 for mp in maps if mp.get('winner') == team_b.get('short_code'))
+            a_labels = {str(x).strip() for x in (team_a.get('short_code'), team_a.get('name')) if x}
+            b_labels = {str(x).strip() for x in (team_b.get('short_code'), team_b.get('name')) if x}
+            wins_a = sum(
+                1 for mp in maps
+                if mp.get('winner_id') == team_a.get('id')
+                or str(mp.get('winner') or '').strip() in a_labels
+                or (
+                    not mp.get('winner_id')
+                    and str(mp.get('winner') or '').strip() not in b_labels
+                    and int(mp.get('team_a_score', 0) or 0) > int(mp.get('team_b_score', 0) or 0)
+                )
+            )
+            wins_b = sum(
+                1 for mp in maps
+                if mp.get('winner_id') == team_b.get('id')
+                or str(mp.get('winner') or '').strip() in b_labels
+                or (
+                    not mp.get('winner_id')
+                    and str(mp.get('winner') or '').strip() not in a_labels
+                    and int(mp.get('team_b_score', 0) or 0) > int(mp.get('team_a_score', 0) or 0)
+                )
+            )
         else:
             wins_a = target_wins if winner_id == team_a['id'] else max(0, target_wins - 1)
             wins_b = target_wins if winner_id == team_b['id'] else max(0, target_wins - 1)

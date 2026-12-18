@@ -57,9 +57,9 @@ class TestPartnershipEvaluationSystem(unittest.TestCase):
         self.assertFalse(ok2)
         self.assertTrue(any('100.0' in e for e in errors2))
 
-        # Thử sửa sàn điểm vượt quá trọng số
+        # Thử sửa sàn điểm vượt quá trọng số (weight của competitive_success là 28.0)
         bad_floor_cfg = copy.deepcopy(DEFAULT_PARTNERSHIP_CONFIG)
-        bad_floor_cfg['criteria']['competitive_success']['minimum_score'] = 20.0
+        bad_floor_cfg['criteria']['competitive_success']['minimum_score'] = 35.0
         ok3, errors3 = validate_partnership_config(bad_floor_cfg)
         self.assertFalse(ok3)
 
@@ -321,6 +321,175 @@ class TestPartnershipEvaluationSystem(unittest.TestCase):
         status_after = get_partnership_cycle_status(self.campaign.id, year=2028)
         self.assertTrue(status_after['is_committed'])
         self.assertFalse(status_after['is_due'])
+
+    def test_merit_over_legacy_cinderella_beats_collapsing_partner(self):
+        """Kiểm tra hệ thống v2.0 không còn máy móc theo org_tier tĩnh:
+        - Đội Tier-3 bứt phá vô địch khu vực, đi Quốc tế, tiền thưởng cao được thăng org_tier động và thắng áp đảo.
+        - Đội Tier-1 Partner cũ bết bát 2 năm, khủng hoảng tài chính sẽ tụt hạng mạnh và mất vé.
+        """
+        pacific_states = (
+            CampaignClubState.query
+            .join(Club)
+            .filter(CampaignClubState.campaign_id == self.campaign.id, Club.region.has(slug='pacific'))
+            .all()
+        )
+        evaluated_clubs = []
+        bld_id = None
+        zeta_id = None
+
+        for cs in pacific_states:
+            code = cs.club.short_code
+            c_dict = cs.club.to_dict()
+            cs_dict = cs.to_dict()
+            placements = []
+            storylines = []
+            telemetry = {
+                'has_player_telemetry': True,
+                'starters_count': 5,
+                'bench_count': 1,
+                'roles_ok': True,
+                'imports_count': 1,
+                'payroll': 850,
+                'salary_cap': 1200 if cs.is_partner else 850,
+                'player_bonus_sum': 4,
+                'stars_count': 0,
+                'has_igl': True,
+                'young_starters_count': 1,
+                'domestic_ratio': 0.8,
+                'mvp_awards_24m': 2,
+                'svp_awards_24m': 1,
+                'player_upgrades_24m': 1,
+                'rookie_debuts_24m': 0,
+                'roster_releases_24m': 2,
+                'loyalty_events_24m': 0,
+                'campaign_has_matches': True,
+            }
+
+            if code == 'BLD':
+                bld_id = cs.club_id
+                cs_dict['story_rating'] = 88
+                cs_dict['team_elo'] = 1690.0
+                cs_dict['power_score'] = 1690.0
+                cs_dict['is_partner'] = False
+                placements = [
+                    {'stage_key': 'open_qualifier', 'rank': 1, 'year': 2027, 'matches_won': 4, 'matches_lost': 1, 'stage_points_earned': 0, 'prize_money': 0},
+                    {'stage_key': 'stage1', 'rank': 2, 'year': 2027, 'matches_won': 5, 'matches_lost': 2, 'stage_points_earned': 10, 'prize_money': 50000},
+                    {'stage_key': 'stage2', 'rank': 1, 'year': 2028, 'matches_won': 7, 'matches_lost': 1, 'stage_points_earned': 15, 'prize_money': 100000},
+                    {'stage_key': 'master', 'rank': 2, 'year': 2028, 'matches_won': 5, 'matches_lost': 2, 'stage_points_earned': 12, 'prize_money': 200000},
+                ]
+                storylines = [{'scenario_key': 'SC_CINDERELLA', 'title': 'Cổ Tích Ngựa Ô', 'impact_value': 20, 'year': 2028}]
+                telemetry.update({
+                    'player_bonus_sum': 11, 'stars_count': 2, 'young_starters_count': 3,
+                    'mvp_awards_24m': 9, 'player_upgrades_24m': 4, 'loyalty_events_24m': 1,
+                    'prize_money_24m': 350000, 'career_intl_titles': 0, 'career_regional_titles': 1,
+                })
+            elif code == 'ZETA':
+                zeta_id = cs.club_id
+                cs_dict['story_rating'] = 72
+                cs_dict['team_elo'] = 1385.0
+                cs_dict['power_score'] = 1385.0
+                cs_dict['is_partner'] = True
+                placements = [
+                    {'stage_key': 'kickoff', 'rank': 11, 'year': 2027, 'matches_won': 0, 'matches_lost': 3, 'stage_points_earned': 0, 'prize_money': 0},
+                    {'stage_key': 'stage1', 'rank': 12, 'year': 2027, 'matches_won': 1, 'matches_lost': 5, 'stage_points_earned': 0, 'prize_money': 5000},
+                    {'stage_key': 'stage2', 'rank': 11, 'year': 2028, 'matches_won': 1, 'matches_lost': 5, 'stage_points_earned': 0, 'prize_money': 5000},
+                ]
+                storylines = [{'scenario_key': 'SC_FIRE_SALE', 'title': 'Khủng Hoảng Bán Máu', 'impact_value': -14, 'year': 2028}]
+                telemetry.update({
+                    'player_bonus_sum': 1, 'stars_count': 0, 'mvp_awards_24m': 0,
+                    'roster_releases_24m': 7, 'prize_money_24m': 10000, 'payroll': 400, 'salary_cap': 1500,
+                })
+            else:
+                placements = [
+                    {'stage_key': 'stage1', 'rank': 5, 'year': 2027, 'matches_won': 3, 'matches_lost': 3, 'stage_points_earned': 2, 'prize_money': 15000},
+                    {'stage_key': 'stage2', 'rank': 5, 'year': 2028, 'matches_won': 3, 'matches_lost': 3, 'stage_points_earned': 2, 'prize_money': 15000},
+                ]
+                telemetry['prize_money_24m'] = 30000
+
+            evaluated_clubs.append(
+                evaluate_club_partnership(
+                    club_dict=c_dict,
+                    club_state_dict=cs_dict,
+                    placements_24m=placements,
+                    storylines_24m=storylines,
+                    evaluation_year=2028,
+                    telemetry_24m=telemetry,
+                )
+            )
+
+        reg = evaluate_region_partnership('pacific', evaluated_clubs)
+        by_id = {c['club_id']: c for c in reg['clubs']}
+        bld = by_id[bld_id]
+        zeta = by_id[zeta_id]
+
+        # BLD Tier-3 gốc phải thăng lên effective_org_tier=1, tổng điểm vượt trội ZETA và được đề xuất Partner
+        self.assertEqual(bld['seed_org_tier'], 3)
+        self.assertLess(bld['effective_org_tier'], 3)
+        self.assertGreater(bld['total_score'], zeta['total_score'] + 20.0)
+        self.assertGreaterEqual(bld['total_score'], 75.0)
+        self.assertTrue(bld['ai_recommended'])
+        self.assertEqual(bld['recommendation_status'], 'promoted')
+
+        # ZETA Tier-1 Partner cũ bết bát phải rớt chuẩn và bị thu hồi vé
+        self.assertFalse(zeta['ai_recommended'])
+        self.assertLess(zeta['total_score'], 60.0)
+        # Q8 khớp total_score và biểu đồ Q1..Q8 phản ánh đà thăng tiến của BLD
+        self.assertAlmostEqual(bld['quarterly_trend'][-1]['total_score'], bld['total_score'], places=2)
+        self.assertGreater(bld['quarterly_trend'][-1]['total_score'], bld['quarterly_trend'][0]['total_score'])
+
+    def test_live_db_telemetry_and_salary_cap_gate(self):
+        """Verify generate_partnership_evaluation reads real DB prize_money, Match MVP, SC_* storylines & salary cap gate."""
+        from models import CampaignStagePlacement, CampaignStoryline, CampaignMatchRecord, CampaignPlayer
+
+        self.campaign.current_year = 2028
+        self.campaign.current_stage = 'season_summary'
+
+        gam = Club.query.filter_by(short_code='GAM').first()
+        fc = Club.query.filter_by(short_code='FC').first()
+        self.assertIsNotNone(gam)
+        self.assertIsNotNone(fc)
+
+        # GAM wins Masters 2028 ($350K) + has SC_OIL_TYCOON + 3 Match MVPs
+        db.session.add(CampaignStagePlacement(
+            campaign_id=self.campaign.id, year=2028, stage_key='master',
+            tournament_name='VCT Masters 2028', club_id=gam.id,
+            rank=1, rank_display='1st', stage_points_earned=25,
+            prize_money=350000, matches_won=6, matches_lost=1,
+        ))
+        db.session.add(CampaignStoryline(
+            campaign_id=self.campaign.id, year=2028, scenario_key='SC_OIL_TYCOON',
+            title='Đại Gia Bơm Tiền Đổi Đời', headline='GAM đổi đời',
+            club_id=gam.id, target_type='rating', impact_value=14,
+        ))
+        gam_starter = CampaignPlayer.query.filter_by(
+            campaign_id=self.campaign.id, club_id=gam.id, roster_slot='starter'
+        ).first()
+        for m_i in range(3):
+            db.session.add(CampaignMatchRecord(
+                campaign_id=self.campaign.id, year=2028, stage_key='master',
+                stage_name='VCT Masters 2028', region_slug='intl',
+                match_key=f'm_{m_i}', pair_low_id=min(gam.id, fc.id), pair_high_id=max(gam.id, fc.id),
+                team_a_id=gam.id, team_b_id=fc.id, score_a=2, score_b=0,
+                winner_id=gam.id, mvp_player_id=gam_starter.id, mvp_ign=gam_starter.ign,
+            ))
+
+        # Force FC to violate salary cap -> must fail contract_compliance Eligibility Gate!
+        fc_cs = CampaignClubState.query.filter_by(campaign_id=self.campaign.id, club_id=fc.id).first()
+        fc_cs.salary_cap = 100
+        db.session.commit()
+
+        review = generate_partnership_evaluation(self.campaign.id, year=2028, force_recalculate=True)
+        pac_by_id = {c['club_id']: c for c in review['regions']['pacific']['clubs']}
+        gam_ev = pac_by_id[gam.id]
+        fc_ev = pac_by_id[fc.id]
+
+        self.assertGreaterEqual(gam_ev['stats_24m']['prize_money_24m'], 350000)
+        self.assertGreaterEqual(gam_ev['stats_24m']['mvp_count'], 3)
+        self.assertTrue(len(gam_ev['stats_24m']['storyline_notes']) >= 1)
+        self.assertTrue(gam_ev['eligibility_gate']['passed'])
+
+        self.assertFalse(fc_ev['eligibility_gate']['passed'])
+        self.assertEqual(fc_ev['recommendation_status'], 'gate_failed')
 
 
 if __name__ == '__main__':

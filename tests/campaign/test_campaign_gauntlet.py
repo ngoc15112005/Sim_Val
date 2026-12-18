@@ -91,15 +91,19 @@ class TestCampaignGauntlet(unittest.TestCase):
         self.assertIsNotNone(final_res['champion'])
         self.assertEqual([r['rank'] for r in final_res['final_standings']], list(range(1, 17)))
 
-        # Each Swiss stage had 8 teams and 4 advancing, and zero carryover losses into Stage 2/3
+        # Each Swiss stage had 8 teams and 4 advancing, and uses 2W/2L (max 3 rounds, 10 matches)
         for sk in ('swiss_1', 'swiss_2', 'swiss_3'):
             sw = final_res['swiss_stages'][sk]
             self.assertEqual(sw['status'], 'completed')
+            self.assertEqual(sw['win_target'], 2)
+            self.assertEqual(sw['loss_target'], 2)
+            self.assertEqual(sw['max_rounds'], 3)
+            self.assertEqual(len(sw['matches']), 10)
             self.assertEqual(len(sw['advancing_teams']), 4)
             self.assertEqual(len(sw['eliminated_teams']), 4)
             for row in sw['standings']:
                 self.assertEqual(row['wins'] + row['losses'], len(row['opponents']))
-                self.assertLessEqual(max(row['wins'], row['losses']), 3)
+                self.assertLessEqual(max(row['wins'], row['losses']), 2)
 
         # Verify Placements recorded for all 16 ranks and CP/GPR paused at 0
         placements = CampaignStagePlacement.query.filter_by(

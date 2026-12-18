@@ -10,7 +10,7 @@
       <div>
         <div style="display: flex; align-items: center; gap: 8px;">
           <span style="background: #fbbf24; color: #000; font-weight: 900; font-size: 0.72rem; padding: 2px 8px; border-radius: 4px; letter-spacing: 0.6px; text-transform: uppercase;">
-            VCT PARTNERSHIP EVALUATION SYSTEM v1.0
+            VCT PARTNERSHIP EVALUATION SYSTEM v2.0
           </span>
           <span id="pr-cycle-badge" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); font-size: 0.75rem; font-weight: 700; padding: 2px 8px; border-radius: 4px;">
             Chu kỳ 24 Tháng
@@ -490,6 +490,16 @@ function renderPartnershipModal() {
       `;
     };
 
+    const effTier = c.effective_org_tier || c.org_tier || 2;
+    const seedTier = c.seed_org_tier || effTier;
+    const tierShiftHtml = effTier < seedTier
+      ? `<span style="font-size:0.68rem;background:rgba(16,185,129,0.18);color:#34d399;padding:1px 5px;border-radius:3px;font-weight:800;" title="Uy tín tổ chức thăng hạng nhờ thành tích 24M">📈 Tier-${seedTier}➔${effTier}</span>`
+      : (effTier > seedTier
+        ? `<span style="font-size:0.68rem;background:rgba(239,68,68,0.16);color:#f87171;padding:1px 5px;border-radius:3px;font-weight:800;" title="Uy tín tổ chức suy giảm">📉 Tier-${seedTier}➔${effTier}</span>`
+        : `<span style="font-size:0.68rem;background:rgba(255,255,255,0.06);color:#94a3b8;padding:1px 5px;border-radius:3px;">Tier-${effTier}</span>`);
+    const prizeDisp = (c.stats_24m && c.stats_24m.prize_money_display) ? c.stats_24m.prize_money_display : '$0';
+    const insightHint = (c.evaluation_insights && c.evaluation_insights.length > 0) ? c.evaluation_insights[0] : '';
+
     return `
       <tr class="${isSelected ? 'pr-row-selected' : (c.recommendation_status === 'cap_blocked' ? 'pr-row-cap-blocked' : '')}">
         <td style="font-weight: 900; color: #94a3b8;">#${c.region_rank}</td>
@@ -497,17 +507,19 @@ function renderPartnershipModal() {
           <div style="display: flex; align-items: center; gap: 10px;">
             ${c.logo_url ? `<img src="${c.logo_url}" alt="" style="width: 28px; height: 28px; object-fit: contain;">` : ''}
             <div>
-              <div style="font-weight: 800; color: #fff; display: flex; align-items: center; gap: 6px;">
+              <div style="font-weight: 800; color: #fff; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                 <span>${c.name}</span>
                 <span style="color: #94a3b8; font-size: 0.76rem;">(${c.short_code})</span>
+                ${tierShiftHtml}
               </div>
-              <div style="display: flex; gap: 6px; align-items: center; margin-top: 2px;">
+              <div style="display: flex; gap: 6px; align-items: center; margin-top: 2px; flex-wrap: wrap;">
                 ${c.was_partner
                   ? `<span style="font-size: 0.68rem; background: rgba(234,179,8,0.15); color: #fbbf24; padding: 1px 6px; border-radius: 3px; font-weight: 700;">★ PARTNER CŨ</span>`
                   : `<span style="font-size: 0.68rem; background: rgba(148,163,184,0.12); color: #94a3b8; padding: 1px 6px; border-radius: 3px;">CHALLENGER</span>`
                 }
-                <span style="font-size: 0.7rem; color: #64748b;">Global Elo: ${Number(c.global_elo || c.power_score || 1500).toFixed(1)} • W-L: ${c.stats_24m.matches_won || 0}-${c.stats_24m.matches_lost || 0}</span>
+                <span style="font-size: 0.7rem; color: #64748b;">Elo: ${Number(c.global_elo || c.power_score || 1500).toFixed(0)} • W-L: ${c.stats_24m.matches_won || 0}-${c.stats_24m.matches_lost || 0} • 💰 ${prizeDisp}</span>
               </div>
+              ${insightHint ? `<div style="font-size: 0.69rem; color: #94a3b8; margin-top: 2px;">${insightHint}</div>` : ''}
             </div>
           </div>
         </td>
@@ -547,6 +559,12 @@ function renderPartnershipModal() {
     `;
   }).join('');
 
+  const crit = (PR_STATE.reviewData.config && PR_STATE.reviewData.config.criteria) || {};
+  const floorTitle = (key, label) => {
+    const cCfg = crit[key];
+    return cCfg ? `${label} (Trọng số: ${cCfg.weight}đ · Sàn: ${cCfg.minimum_score}đ)` : label;
+  };
+
   document.getElementById('pr-table-container').innerHTML = `
     <table class="pr-eval-table">
       <thead>
@@ -555,11 +573,11 @@ function renderPartnershipModal() {
           <th>Đội Tuyển</th>
           <th>Quốc Gia / Tiểu KV</th>
           <th>Tổng Điểm</th>
-          <th title="A. Community Growth (Sàn: 12.5/25)">A. Cộng Đồng</th>
-          <th title="B. Fandom & Content (Sàn: 12.5/25)">B. Fan & Media</th>
-          <th title="C. Business Sustainability (Sàn: 12.0/20)">C. Tài Chính</th>
-          <th title="D. Operational Excellence (Sàn: 9.0/15)">D. Vận Hành</th>
-          <th title="E. Competitive Success (Sàn: 5.0/15)">E. Thi Đấu</th>
+          <th title="${floorTitle('community_growth', 'A. Community Growth')}">A. Cộng Đồng (${crit.community_growth ? crit.community_growth.weight : 20})</th>
+          <th title="${floorTitle('fandom_content', 'B. Fandom & Content')}">B. Fan & Media (${crit.fandom_content ? crit.fandom_content.weight : 20})</th>
+          <th title="${floorTitle('business_sustainability', 'C. Business Sustainability')}">C. Tài Chính (${crit.business_sustainability ? crit.business_sustainability.weight : 20})</th>
+          <th title="${floorTitle('operational_excellence', 'D. Operational Excellence')}">D. Vận Hành (${crit.operational_excellence ? crit.operational_excellence.weight : 12})</th>
+          <th title="${floorTitle('competitive_success', 'E. Competitive Success')}">E. Thi Đấu (${crit.competitive_success ? crit.competitive_success.weight : 28})</th>
           <th>Đề Xuất AI & Trạng Thái</th>
           <th>Kiểm Toán</th>
           <th>Quyết Định Của Bạn</th>
@@ -638,7 +656,56 @@ function openClubPartnershipAudit(clubId) {
     `;
   }).join('');
 
+  const s24 = club.stats_24m || {};
+  const gateChecksHtml = ((club.eligibility_gate && club.eligibility_gate.checks) || []).map(ch => `
+    <div style="display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:6px;font-size:0.75rem;background:${ch.passed ? 'rgba(16,185,129,0.1)' : 'rgba(239,68,68,0.14)'};border:1px solid ${ch.passed ? 'rgba(16,185,129,0.3)' : 'rgba(239,68,68,0.4)'};color:${ch.passed ? '#6ee7b7' : '#fca5a5'};">
+      <span>${ch.passed ? '✅' : '❌'}</span>
+      <span>${ch.label}</span>
+    </div>
+  `).join('');
+
+  const insightsList = (club.evaluation_insights || []).map(txt => `<li>${txt}</li>`).join('');
+  const telemetryBannerHtml = `
+    <div style="margin-bottom:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;">
+      <div style="padding:8px 10px;background:rgba(15,23,42,0.75);border:1px solid rgba(255,255,255,0.08);border-radius:8px;">
+        <div style="font-size:0.7rem;color:#94a3b8;">💰 Tiền thưởng 24M</div>
+        <div style="font-size:0.95rem;font-weight:800;color:#34d399;">${s24.prize_money_display || '$0'}</div>
+      </div>
+      <div style="padding:8px 10px;background:rgba(15,23,42,0.75);border:1px solid rgba(255,255,255,0.08);border-radius:8px;">
+        <div style="font-size:0.7rem;color:#94a3b8;">⚔️ Thành tích 24M</div>
+        <div style="font-size:0.95rem;font-weight:800;color:#fff;">${s24.matches_won || 0}W - ${s24.matches_lost || 0}L (${s24.win_rate || 0}%)</div>
+      </div>
+      <div style="padding:8px 10px;background:rgba(15,23,42,0.75);border:1px solid rgba(255,255,255,0.08);border-radius:8px;">
+        <div style="font-size:0.7rem;color:#94a3b8;">⭐ Sức mạnh & MVP</div>
+        <div style="font-size:0.95rem;font-weight:800;color:#fbbf24;">+${s24.player_bonus || 0} (${s24.stars_count || 0} sao · ${s24.mvp_count || 0} MVP)</div>
+      </div>
+      <div style="padding:8px 10px;background:rgba(15,23,42,0.75);border:1px solid rgba(255,255,255,0.08);border-radius:8px;">
+        <div style="font-size:0.7rem;color:#94a3b8;">💵 Quỹ lương &amp; IGL</div>
+        <div style="font-size:0.95rem;font-weight:800;color:${(s24.payroll || 0) > (s24.salary_cap || 1200) ? '#f87171' : '#38bdf8'};">$${s24.payroll || 0}K / $${s24.salary_cap || 1200}K ${s24.has_igl === undefined ? '' : (s24.has_igl ? '· 🎖️ IGL' : '· ⚠️ Thiếu IGL')}</div>
+      </div>
+      <div style="padding:8px 10px;background:rgba(15,23,42,0.75);border:1px solid rgba(255,255,255,0.08);border-radius:8px;">
+        <div style="font-size:0.7rem;color:#94a3b8;">🏦 Quỹ Dự Trữ &amp; Gồng Lỗ</div>
+        <div style="font-size:0.95rem;font-weight:800;color:${(s24.cash_reserve ?? 900) >= 1000 ? '#34d399' : ((s24.cash_reserve ?? 900) < -(s24.loss_tolerance_k ?? 300) ? '#f87171' : '#38bdf8')};">$${s24.cash_reserve ?? 900}K <span style="font-size:0.78em;color:#94a3b8;">(Chủ T${s24.owner_tier ?? 2})</span></div>
+      </div>
+      <div style="padding:8px 10px;background:rgba(15,23,42,0.75);border:1px solid rgba(255,255,255,0.08);border-radius:8px;">
+        <div style="font-size:0.7rem;color:#94a3b8;">📱 Media &amp; Dòng tiền</div>
+        <div style="font-size:0.95rem;font-weight:800;color:#c084fc;">Media ${s24.media_rating ?? 65}/99 <span style="font-size:0.78em;color:${(s24.last_net_k ?? 0) >= 0 ? '#4ade80' : '#f87171'};">(${(s24.last_net_k ?? 0) >= 0 ? '+' : ''}$${s24.last_net_k ?? 0}K)</span></div>
+      </div>
+    </div>
+    ${insightsList ? `
+      <div style="margin-bottom:14px;padding:10px 14px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.28);border-radius:8px;">
+        <div style="font-size:0.74rem;font-weight:800;color:#7dd3fc;margin-bottom:4px;">📌 NHẬN ĐỊNH TRỌNG TÂM CHU KỲ 24 THÁNG</div>
+        <ul style="margin:0;padding-left:18px;font-size:0.8rem;color:#e2e8f0;line-height:1.5;">${insightsList}</ul>
+      </div>
+    ` : ''}
+    <div style="margin-bottom:14px;padding:10px 14px;background:rgba(15,23,42,0.65);border:1px solid rgba(255,255,255,0.08);border-radius:8px;">
+      <div style="font-size:0.74rem;font-weight:800;color:#cbd5e1;margin-bottom:8px;">🛡️ CỔNG KIỂM DUYỆT TƯ CÁCH (ELIGIBILITY GATE — ${club.eligibility_gate && club.eligibility_gate.passed ? 'ĐẠT' : 'KHÔNG ĐẠT'})</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:6px;">${gateChecksHtml}</div>
+    </div>
+  `;
+
   document.getElementById('pr-detail-body').innerHTML = `
+    ${telemetryBannerHtml}
     <div style="margin-bottom: 16px; padding: 12px 16px; background: rgba(30, 41, 59, 0.45); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px;">
       <div style="font-size: 0.78rem; font-weight: 800; color: #fbbf24; text-transform: uppercase; margin-bottom: 10px;">
         📈 BIỂU ĐỒ GIÁM SÁT 8 QUÝ TRONG CHU KỲ 24 THÁNG (QUARTERLY DASHBOARD Q1–Q8)

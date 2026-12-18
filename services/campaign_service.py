@@ -191,7 +191,7 @@ def create_campaign(name: str = "VCT 2027 Circuit Journey", start_year: int = 20
     - player_bonus calculated from 5 Starters (each 0..+5, never negative)
     - salary_cap set based on Partner status & Org Tier
     """
-    from engine.player_engine import get_club_salary_cap
+    from engine.finance import get_club_financial_profile
     from services.player_service import initialize_campaign_players
 
     campaign = Campaign(
@@ -219,14 +219,22 @@ def create_campaign(name: str = "VCT 2027 Circuit Journey", start_year: int = 20
 
         base_r = club.current_rating or club.base_rating or 80
         init_elo = DEFAULT_BASE_ELO
-        sal_cap = get_club_salary_cap(club.short_code, is_partner, reg_slug or 'pacific')
+        fin_prof = get_club_financial_profile(club.short_code, reg_slug or 'pacific', is_partner)
 
         state = CampaignClubState(
             campaign_id=campaign.id,
             club_id=club.id,
             story_rating=base_r,
             player_bonus=0,
-            salary_cap=sal_cap,
+            salary_cap=fin_prof['initial_salary_cap'],
+            owner_tier=fin_prof['owner_tier'],
+            owner_archetype=fin_prof['owner_archetype'],
+            media_rating=fin_prof['media_rating'],
+            cash_reserve=fin_prof['cash_reserve'],
+            last_revenue_k=0,
+            last_expense_k=0,
+            last_net_k=0,
+            consecutive_deficit_years=0,
             form_modifier=0,
             championship_points=0,
             is_partner=is_partner,
@@ -911,16 +919,80 @@ def run_open_qualifier_stage(campaign_id: int, region_slug: Optional[str] = None
 
 
 def _get_prev_champions_qualifiers_map(campaign_id: int, year: Optional[int]) -> Dict[str, Dict[int, Dict[str, Any]]]:
-    """Retrieve mapping of region_slug -> {club_id: {'champions_seed': int, 'slot_type': str}}
-    for the champions stage of year - 1.
+    """Retrieve Year (N-1) regional Bye priority map for Kickoff Upper Quarterfinals (up-qt).
+
+    Cách 2 (VCT Global Elo cuối mùa trước):
+    - Xếp hạng toàn bộ đội trong từng khu vực theo Global Elo cuối mùa (year - 1, sau Champions).
+    - Non-Partner bắt buộc phải tham dự & vượt qua Open Qualifier năm mới mới xuất hiện trong
+      danh sách Kickoff để nhận quyền ưu tiên up-qt; đội Non-Partner rớt OQ sẽ tự động bị bỏ qua
+      và suất Bye đẩy xuống đội có Elo cuối mùa trước cao kế tiếp đang góp mặt ở Kickoff.
+    - Fallback sang champ_roster['champions_seed'] chỉ dùng cho unit test mock không có dữ liệu trận đấu.
     """
     result = {'pacific': {}, 'americas': {}, 'emea': {}, 'china': {}}
-    if not year or year <= 2026:
+    if not year or int(year) <= 1:
         return result
 
-    clubs_by_id = {c.id: c for c in Club.query.all()}
+    prev_year = int(year) - 1
+    prev_stages = CampaignStage.query.filter_by(campaign_id=campaign_id, year=prev_year).all()
+    if not prev_stages:
+        return result
+
+    prev_replay = _compute_season_global_elo_state(
+        campaign_id, target_year=prev_year, max_stage_cutoff='champion'
+    )
+    ranked_standings = prev_replay.get('standings', [])
+    elo_ranked = (
+        build_elo_snapshot_ranked(ranked_standings, h2h_matrix=prev_replay.get('h2h_matrix'))
+        if ranked_standings else []
+    )
+    has_elo_history = any(
+        abs(float(r.get('exact_elo', DEFAULT_BASE_ELO)) - DEFAULT_BASE_ELO) > 1e-6
+        or int(r.get('wins') or 0) > 0
+        or int(r.get('losses') or 0) > 0
+        for r in elo_ranked
+    )
+    if not has_elo_history:
+        hof_stage = CampaignStage.query.filter_by(
+            campaign_id=campaign_id, year=prev_year, stage_key=f'hof_year_{prev_year}'
+        ).first()
+        if hof_stage and hof_stage.stage_data:
+            try:
+                snap = json.loads(hof_stage.stage_data).get('global_elo_snapshot')
+                if isinstance(snap, list) and snap:
+                    elo_ranked = snap
+                    has_elo_history = any(
+                        abs(float(r.get('exact_elo', DEFAULT_BASE_ELO)) - DEFAULT_BASE_ELO) > 1e-6
+                        or int(r.get('wins') or 0) > 0
+                        or int(r.get('losses') or 0) > 0
+                        for r in elo_ranked
+                    )
+            except Exception:
+                pass
+
+    clubs_by_id = {c.id: c for c in Club.query.options(joinedload(Club.region)).all()}
+    if has_elo_history and elo_ranked:
+        reg_ranks = {'pacific': 0, 'americas': 0, 'emea': 0, 'china': 0}
+        for row in elo_ranked:
+            cid = _extract_team_id(row)
+            if not cid:
+                continue
+            reg = row.get('region_slug') or row.get('region')
+            if not reg and cid in clubs_by_id and clubs_by_id[cid].region:
+                reg = clubs_by_id[cid].region.slug
+            if reg not in result:
+                continue
+            reg_ranks[reg] += 1
+            reg_rank = reg_ranks[reg]
+            result[reg][cid] = {
+                'champions_seed': reg_rank,
+                'prev_elo_rank': reg_rank,
+                'prev_season_elo': float(row.get('exact_elo', row.get('global_elo', DEFAULT_BASE_ELO))),
+                'slot_type': f"Elo Mùa {prev_year} #{reg_rank}",
+            }
+        return result
+
     prev_champ_stage = CampaignStage.query.filter_by(
-        campaign_id=campaign_id, year=year - 1, stage_key='champion'
+        campaign_id=campaign_id, year=prev_year, stage_key='champion'
     ).first()
 
     if prev_champ_stage and prev_champ_stage.stage_data:
@@ -943,6 +1015,142 @@ def _get_prev_champions_qualifiers_map(campaign_id: int, year: Optional[int]) ->
         except Exception:
             pass
     return result
+
+
+def _extract_team_id(team_obj: Any) -> Optional[int]:
+    """Return canonical club id from a team dict or integer id."""
+    if isinstance(team_obj, dict):
+        tid = team_obj.get('id') or team_obj.get('club_id')
+        return int(tid) if tid else None
+    if isinstance(team_obj, (int, str)) and str(team_obj).isdigit():
+        return int(team_obj)
+    return None
+
+
+def _is_prereq_stage_ready(campaign_id: int, year: Optional[int], stage_key: str) -> bool:
+    """Return True only when a prerequisite stage has completed (status, locked snapshot, or all 4 regions)."""
+    if not year:
+        return False
+    prereq = get_stage_record(campaign_id, stage_key, year=year)
+    if not prereq:
+        return False
+    if prereq.status == 'completed':
+        return True
+    if not prereq.stage_data:
+        return False
+    try:
+        pdata = json.loads(prereq.stage_data)
+    except Exception:
+        return False
+    if stage_key == 'stage2':
+        s2_alloc = pdata.get('champions_allocation')
+        if isinstance(s2_alloc, dict) and s2_alloc.get('snapshot_locked'):
+            return True
+    reg_map = (
+        pdata.get('regions')
+        if stage_key in ('open_qualifier', 'oq_stage1', 'oq_stage2', 'ewc_qualifier')
+        else pdata.get('regional_results')
+    )
+    if isinstance(reg_map, dict) and all(r in reg_map for r in ('pacific', 'americas', 'emea', 'china')):
+        return all(
+            reg_map[r].get('status') == 'completed' or reg_map[r].get('matches_completed')
+            for r in ('pacific', 'americas', 'emea', 'china')
+        )
+    return False
+
+
+def _sync_unconfirmed_regional_results(
+    stage_record: CampaignStage,
+    curr_data: Dict[str, Any],
+    regions_key: str,
+    rosters_by_region: Dict[str, List[Dict[str, Any]]],
+    fresh_states_by_region: Dict[str, Dict[str, Any]],
+) -> None:
+    """Rebuild unconfirmed regional bracket states if participant rosters changed before confirmation."""
+    reg_map = curr_data.setdefault(regions_key, {})
+    for r_slug, fresh_state in fresh_states_by_region.items():
+        existing = reg_map.get(r_slug)
+        if not existing:
+            reg_map[r_slug] = fresh_state
+            continue
+        if stage_record.status == 'completed' or existing.get('is_confirmed'):
+            continue
+        existing_list = existing.get('teams') or existing.get('participants') or []
+        existing_ids = {_extract_team_id(t) for t in existing_list if _extract_team_id(t)}
+        target_ids = {_extract_team_id(t) for t in rosters_by_region.get(r_slug, []) if _extract_team_id(t)}
+        if target_ids and existing_ids != target_ids:
+            reg_map[r_slug] = fresh_state
+
+
+def _tournament_result_matches_roster(
+    res: Optional[Dict[str, Any]],
+    roster: List[Dict[str, Any]],
+    expected_len: int,
+) -> bool:
+    """Return True when an international tournament result matches the exact expected roster club IDs."""
+    if not isinstance(res, dict) or not res or len(roster) != expected_len:
+        return False
+    roster_ids = {_extract_team_id(t) for t in roster if _extract_team_id(t)}
+    res_ids = {_extract_team_id(t) for t in (res.get('teams') or []) if _extract_team_id(t)}
+    return len(roster_ids) == expected_len and res_ids == roster_ids
+
+
+def _champion_result_matches_roster(res: Optional[Dict[str, Any]], roster: List[Dict[str, Any]]) -> bool:
+    """Verify Champions result matches both all 32 team IDs and exact Stage 1/2/3 entry tiers."""
+    if not isinstance(res, dict) or not res.get('swiss_stages'):
+        return False
+    if not _tournament_result_matches_roster(res, roster, 32):
+        return False
+
+    s1_expected = {_extract_team_id(t) for t in roster if t.get('entry_stage') == 'stage1'}
+    s2_expected = {_extract_team_id(t) for t in roster if t.get('entry_stage') == 'stage2'}
+    s3_expected = {_extract_team_id(t) for t in roster if t.get('entry_stage') == 'stage3'}
+    s1_expected.discard(None)
+    s2_expected.discard(None)
+    s3_expected.discard(None)
+
+    if len(s1_expected) == 16:
+        res_s1 = {_extract_team_id(t) for t in (res.get('stage1_teams') or [])}
+        sw1_teams = {_extract_team_id(t) for t in ((res.get('swiss_stages', {}).get('swiss_1') or {}).get('teams') or [])}
+        res_s1.discard(None)
+        sw1_teams.discard(None)
+        if res_s1 != s1_expected or sw1_teams != s1_expected:
+            return False
+
+    if len(s2_expected) == 8:
+        if res.get('waiting_stage2'):
+            w2 = {_extract_team_id(t) for t in res.get('waiting_stage2', [])}
+            w2.discard(None)
+            if w2 != s2_expected:
+                return False
+        elif (res.get('swiss_stages', {}).get('swiss_2') or {}).get('teams'):
+            sw2 = {_extract_team_id(t) for t in res['swiss_stages']['swiss_2']['teams']}
+            sw2.discard(None)
+            if not s2_expected.issubset(sw2):
+                return False
+
+    if len(s3_expected) == 8:
+        if res.get('waiting_stage3'):
+            w3 = {_extract_team_id(t) for t in res.get('waiting_stage3', [])}
+            w3.discard(None)
+            if w3 != s3_expected:
+                return False
+        elif (res.get('swiss_stages', {}).get('swiss_3') or {}).get('teams'):
+            sw3 = {_extract_team_id(t) for t in res['swiss_stages']['swiss_3']['teams']}
+            sw3.discard(None)
+            if not s3_expected.issubset(sw3):
+                return False
+
+    return True
+
+
+def _clear_stage_match_records(campaign_id: int, year: int, stage_key: str) -> None:
+    """Remove persisted CampaignMatchRecord rows before replacing a stale unconfirmed stage result."""
+    CampaignMatchRecord.query.filter_by(
+        campaign_id=campaign_id,
+        year=year,
+        stage_key=stage_key,
+    ).delete(synchronize_session=False)
 
 
 def _prepare_kickoff_stage(campaign: Campaign, oq_regions_data: Dict[str, Any]):
@@ -976,9 +1184,15 @@ def _prepare_kickoff_stage(campaign: Campaign, oq_regions_data: Dict[str, Any]):
                 'story_rating': cs.story_rating,
                 'effective_rating': cs.effective_rating,
                 'is_partner': True,
-                'entry_source': f"Champions Seed #{champ_info.get('champions_seed')}" if is_prev_champ else 'Partner Direct Entry',
+                'entry_source': (
+                    f"Partner ({champ_info['slot_type']})"
+                    if champ_info.get('prev_elo_rank')
+                    else (f"Champions Seed #{champ_info.get('champions_seed')}" if is_prev_champ else 'Partner Direct Entry')
+                ),
                 'prev_champions_qualified': is_prev_champ,
                 'prev_champions_seed': champ_info.get('champions_seed') if is_prev_champ else None,
+                'prev_elo_rank': champ_info.get('prev_elo_rank') if is_prev_champ else None,
+                'prev_season_elo': champ_info.get('prev_season_elo') if is_prev_champ else None,
             })
 
         # 4 Qualified teams from Open Qualifier
@@ -997,9 +1211,18 @@ def _prepare_kickoff_stage(campaign: Campaign, oq_regions_data: Dict[str, Any]):
                 'effective_rating': t.get('effective_rating', t.get('story_rating', 80)),
                 'is_partner': False,
                 'oq_seed': idx + 1,
-                'entry_source': f"Open Qualifier Seed #{idx + 1} (Champions Seed #{champ_info.get('champions_seed')})" if is_prev_champ else f'Open Qualifier Seed #{idx + 1}',
+                'entry_source': (
+                    f"Open Qualifier Seed #{idx + 1} ({champ_info['slot_type']})"
+                    if champ_info.get('prev_elo_rank')
+                    else (
+                        f"Open Qualifier Seed #{idx + 1} (Champions Seed #{champ_info.get('champions_seed')})"
+                        if is_prev_champ else f'Open Qualifier Seed #{idx + 1}'
+                    )
+                ),
                 'prev_champions_qualified': is_prev_champ,
                 'prev_champions_seed': champ_info.get('champions_seed') if is_prev_champ else None,
+                'prev_elo_rank': champ_info.get('prev_elo_rank') if is_prev_champ else None,
+                'prev_season_elo': champ_info.get('prev_season_elo') if is_prev_champ else None,
             })
 
         kickoff_rosters[r_slug] = partner_teams + qual_teams
@@ -1021,8 +1244,7 @@ def _prepare_kickoff_stage(campaign: Campaign, oq_regions_data: Dict[str, Any]):
     else:
         current_data = json.loads(kickoff_stage.stage_data) if kickoff_stage.stage_data else {}
         current_data['rosters'] = kickoff_rosters
-        if 'regional_results' not in current_data or not current_data['regional_results']:
-            current_data['regional_results'] = regional_results
+        _sync_unconfirmed_regional_results(kickoff_stage, current_data, 'regional_results', kickoff_rosters, regional_results)
         kickoff_stage.stage_data = json.dumps(current_data)
 
 
@@ -1061,8 +1283,17 @@ def get_kickoff_data(campaign_id: int, year: Optional[int] = None) -> Optional[D
                         for t in r_roster:
                             cid = t.get('id') or t.get('club_id')
                             if cid in prev_champs:
+                                champ_info = prev_champs[cid]
                                 t['prev_champions_qualified'] = True
-                                t['prev_champions_seed'] = prev_champs[cid]['champions_seed']
+                                t['prev_champions_seed'] = champ_info['champions_seed']
+                                if champ_info.get('prev_elo_rank'):
+                                    t['prev_elo_rank'] = champ_info['prev_elo_rank']
+                                    t['prev_season_elo'] = champ_info.get('prev_season_elo')
+                                    if t.get('is_partner'):
+                                        t['entry_source'] = f"Partner ({champ_info['slot_type']})"
+                                    else:
+                                        oq_s = t.get('oq_seed') or '?'
+                                        t['entry_source'] = f"Open Qualifier Seed #{oq_s} ({champ_info['slot_type']})"
                             else:
                                 t['prev_champions_qualified'] = False
                         data['regional_results'][r_slug] = init_kickoff_region_state(r_slug, r_roster)
@@ -1425,7 +1656,18 @@ def _prepare_master_stage(campaign: Campaign, kickoff_regional_results: Dict[str
     else:
         m_data = json.loads(master_stage.stage_data) if master_stage.stage_data else {}
         m_data['roster'] = master_roster
-        if 'result' not in m_data or not m_data['result']:
+        existing_res = m_data.get('result')
+        if (
+            not existing_res
+            or (
+                initial_result
+                and master_stage.status != 'completed'
+                and not existing_res.get('is_confirmed')
+                and not existing_res.get('rewards_awarded')
+                and not _tournament_result_matches_roster(existing_res, master_roster, 12)
+            )
+        ):
+            _clear_stage_match_records(campaign.id, campaign.current_year, 'master')
             m_data['result'] = initial_result
         if 'host_city' not in m_data or not m_data['host_city']:
             m_data['host_city'] = master_host
@@ -1455,7 +1697,22 @@ def get_master_data(campaign_id: int, year: Optional[int] = None) -> Optional[Di
     if stage.stage_name != t_name:
         stage.stage_name = t_name
 
-    if roster and len(roster) == 12 and ('result' not in data or not data['result'] or not data['result'].get('swiss_matches')):
+    if (
+        roster
+        and len(roster) == 12
+        and (
+            'result' not in data
+            or not data['result']
+            or not data['result'].get('swiss_matches')
+            or (
+                stage.status != 'completed'
+                and not data['result'].get('is_confirmed')
+                and not data['result'].get('rewards_awarded')
+                and not _tournament_result_matches_roster(data['result'], roster, 12)
+            )
+        )
+    ):
+        _clear_stage_match_records(campaign_id, stage.year, stage.stage_key)
         data['result'] = init_master_state(roster, tournament_name=t_name, tournament_label=t_label)
         stage.stage_data = json.dumps(data)
         db.session.commit()
@@ -1869,8 +2126,8 @@ def _prepare_oq_stage1_stage(campaign: Campaign):
     else:
         curr_data = json.loads(stage_record.stage_data) if stage_record.stage_data else {}
         curr_data['retained_teams'] = retained_all
-        if 'regions' not in curr_data or not curr_data['regions']:
-            curr_data['regions'] = regions_data
+        oq_rosters = {r: reg.get('teams', []) for r, reg in regions_data.items()}
+        _sync_unconfirmed_regional_results(stage_record, curr_data, 'regions', oq_rosters, regions_data)
         stage_record.stage_data = json.dumps(curr_data)
 
 
@@ -1881,9 +2138,10 @@ def get_oq_stage1_data(campaign_id: int, year: Optional[int] = None) -> Optional
     is_current = campaign and target_year == campaign.current_year
     stage = get_stage_record(campaign_id, 'oq_stage1', year=target_year)
     if (not stage or not stage.stage_data) and is_current:
-        _prepare_oq_stage1_stage(campaign)
-        db.session.commit()
-        stage = get_stage_record(campaign_id, 'oq_stage1', year=target_year)
+        if _is_prereq_stage_ready(campaign_id, target_year, 'kickoff'):
+            _prepare_oq_stage1_stage(campaign)
+            db.session.commit()
+            stage = get_stage_record(campaign_id, 'oq_stage1', year=target_year)
     if not stage or not stage.stage_data:
         return None
     data = json.loads(stage.stage_data)
@@ -2138,8 +2396,7 @@ def _prepare_stage1_stage(campaign: Campaign):
     else:
         s1_data = json.loads(stage1_record.stage_data) if stage1_record.stage_data else {}
         s1_data['rosters'] = rosters
-        if 'regional_results' not in s1_data or not s1_data['regional_results']:
-            s1_data['regional_results'] = regional_results
+        _sync_unconfirmed_regional_results(stage1_record, s1_data, 'regional_results', rosters, regional_results)
         stage1_record.stage_data = json.dumps(s1_data)
 
 
@@ -2213,7 +2470,20 @@ def _prepare_gauntlet_stage(campaign: Campaign, s1_regional_results: Dict[str, A
     else:
         g_data = json.loads(gauntlet_stage.stage_data) if gauntlet_stage.stage_data else {}
         g_data['roster'] = gauntlet_roster
-        if init_state and not g_data.get('result'):
+        existing_res = g_data.get('result')
+        if (
+            init_state
+            and (
+                not existing_res
+                or (
+                    gauntlet_stage.status != 'completed'
+                    and not existing_res.get('is_confirmed')
+                    and not existing_res.get('rewards_awarded')
+                    and not _tournament_result_matches_roster(existing_res, gauntlet_roster, 16)
+                )
+            )
+        ):
+            _clear_stage_match_records(campaign.id, campaign.current_year, 'gauntlet')
             g_data['result'] = init_state
         if gauntlet_host:
             g_data['host_city'] = gauntlet_host
@@ -2328,9 +2598,10 @@ def _prepare_ewc_stage(campaign: Campaign, s1_regional_results: Dict[str, Any]):
         db.session.add(ewc_stage)
     else:
         e_data = json.loads(ewc_stage.stage_data) if ewc_stage.stage_data else {}
-        if len(e_data.get('roster', [])) < 24:
-            e_data['roster'] = prelim_roster
-        e_data['direct_by_region'] = direct_by_reg
+        if not e_data.get('snapshot_locked'):
+            if len(e_data.get('roster', [])) < 24:
+                e_data['roster'] = prelim_roster
+            e_data['direct_by_region'] = direct_by_reg
         if 'host_city' not in e_data or not e_data['host_city']:
             e_data['host_city'] = ewc_host
         ewc_stage.stage_name = st_name
@@ -2579,11 +2850,13 @@ def get_ewc_qualifier_data(campaign_id: int, year: Optional[int] = None) -> Opti
     stage = get_stage_record(campaign_id, 'ewc_qualifier', year=year)
     if not stage or not stage.stage_data:
         campaign = get_campaign(campaign_id)
-        if campaign:
-            s1_data = get_stage1_data(campaign_id, year=year)
+        target_year = year or (campaign.current_year if campaign else None)
+        is_current = campaign and target_year == campaign.current_year
+        if is_current and _is_prereq_stage_ready(campaign_id, target_year, 'stage1'):
+            s1_data = get_stage1_data(campaign_id, year=target_year)
             if s1_data and s1_data.get('regional_results'):
                 _prepare_ewc_qualifier_stage(campaign, s1_data.get('regional_results', {}))
-                stage = get_stage_record(campaign_id, 'ewc_qualifier', year=year)
+                stage = get_stage_record(campaign_id, 'ewc_qualifier', year=target_year)
     if not stage or not stage.stage_data:
         return None
     data = json.loads(stage.stage_data)
@@ -2593,6 +2866,48 @@ def get_ewc_qualifier_data(campaign_id: int, year: Optional[int] = None) -> Opti
         # Self-heal / state recovery: if all 28 matches are completed for a region, ensure status and matches_completed reflect this
         updated = False
         for r_slug, reg_data in data.get('regions', {}).items():
+            for m in reg_data.get('phase1_matches', []) + reg_data.get('phase2_matches', []):
+                if m.get('status') == 'completed' and m.get('team_a_score', 0) == 0 and m.get('team_b_score', 0) == 0:
+                    ta = m.get('team_a') or {}
+                    tb = m.get('team_b') or {}
+                    ta_labels = {str(x).strip() for x in (ta.get('short_code'), ta.get('name')) if x}
+                    tb_labels = {str(x).strip() for x in (tb.get('short_code'), tb.get('name')) if x}
+                    maps = m.get('maps') or []
+                    if maps:
+                        wa = sum(
+                            1 for mp in maps
+                            if mp.get('winner_id') == ta.get('id')
+                            or str(mp.get('winner') or '').strip() in ta_labels
+                            or (
+                                not mp.get('winner_id')
+                                and str(mp.get('winner') or '').strip() not in tb_labels
+                                and int(mp.get('team_a_score', 0) or 0) > int(mp.get('team_b_score', 0) or 0)
+                            )
+                        )
+                        wb = sum(
+                            1 for mp in maps
+                            if mp.get('winner_id') == tb.get('id')
+                            or str(mp.get('winner') or '').strip() in tb_labels
+                            or (
+                                not mp.get('winner_id')
+                                and str(mp.get('winner') or '').strip() not in ta_labels
+                                and int(mp.get('team_b_score', 0) or 0) > int(mp.get('team_a_score', 0) or 0)
+                            )
+                        )
+                        if wa > 0 or wb > 0:
+                            m['team_a_score'] = wa
+                            m['team_b_score'] = wb
+                            updated = True
+                    elif m.get('winner_id') in (ta.get('id'), tb.get('id')):
+                        target_wins = (int(m.get('bo') or 3) // 2) + 1
+                        if m['winner_id'] == ta.get('id'):
+                            m['team_a_score'] = target_wins
+                            m['team_b_score'] = 0
+                        else:
+                            m['team_a_score'] = 0
+                            m['team_b_score'] = target_wins
+                        updated = True
+
             for m in reg_data.get('phase2_matches', []):
                 if m.get('round_name') in ('p2_lb_f', 'p2_gf') and m.get('bo') != 3:
                     m['bo'] = 3
@@ -2955,7 +3270,22 @@ def get_gauntlet_data(campaign_id: int, year: Optional[int] = None) -> Optional[
     if stage.stage_name != t_name:
         stage.stage_name = t_name
 
-    if roster and len(roster) == 16 and ('result' not in data or not data['result'] or not data['result'].get('swiss_stages')):
+    if (
+        roster
+        and len(roster) == 16
+        and (
+            'result' not in data
+            or not data['result']
+            or not data['result'].get('swiss_stages')
+            or (
+                stage.status != 'completed'
+                and not data['result'].get('is_confirmed')
+                and not data['result'].get('rewards_awarded')
+                and not _tournament_result_matches_roster(data['result'], roster, 16)
+            )
+        )
+    ):
+        _clear_stage_match_records(campaign_id, stage.year, 'gauntlet')
         data['result'] = init_gauntlet_state(roster)
         stage.stage_data = json.dumps(data)
         db.session.commit()
@@ -3096,7 +3426,22 @@ def get_ewc_data(campaign_id: int, year: Optional[int] = None) -> Optional[Dict[
             stage.stage_name = f"Esports World Cup {data['host_city']['city_name']} {stage.year}"
         dirty = True
 
-    if roster and len(roster) == 24 and ('result' not in data or not data['result'] or not data['result'].get('swiss_stages')):
+    if (
+        roster
+        and len(roster) == 24
+        and (
+            'result' not in data
+            or not data['result']
+            or not data['result'].get('swiss_stages')
+            or (
+                stage.status != 'completed'
+                and not data['result'].get('is_confirmed')
+                and not data['result'].get('rewards_awarded')
+                and not _tournament_result_matches_roster(data['result'], roster, 24)
+            )
+        )
+    ):
+        _clear_stage_match_records(campaign_id, stage.year, 'ewc')
         alloc = data.get('allocation') or {}
         st_name = stage.stage_name or f"Esports World Cup {stage.year}"
         data['result'] = init_ewc_state(
@@ -3120,7 +3465,7 @@ def get_ewc_data(campaign_id: int, year: Optional[int] = None) -> Optional[Dict[
 
 
 def _apply_ewc_rewards(res: Dict[str, Any], club_states: Dict[int, CampaignClubState]) -> None:
-    """Award story ratings for EWC (Champion +5, Runner-up +3, Tied 3rd-4th +2 each)."""
+    """Award story ratings for EWC (Champion +5, Runner-up +3, 3rd +2, 4th +1)."""
     def _boost(team_obj, pts):
         if not team_obj:
             return
@@ -3130,13 +3475,19 @@ def _apply_ewc_rewards(res: Dict[str, Any], club_states: Dict[int, CampaignClubS
 
     _boost(res.get('champion'), 5)
     _boost(res.get('runner_up'), 3)
-    sf_teams = res.get('semifinalists') or [t for t in (res.get('third_place'), res.get('fourth_place')) if t]
-    seen_sf = set()
-    for t in sf_teams:
-        cid = t.get('id') or t.get('club_id') if isinstance(t, dict) else t
-        if cid and cid not in seen_sf:
-            seen_sf.add(cid)
-            _boost(t, 2)
+    third = res.get('third_place')
+    fourth = res.get('fourth_place')
+    if third or fourth:
+        _boost(third, 2)
+        _boost(fourth, 1)
+    else:
+        sf_teams = res.get('semifinalists') or []
+        seen_sf = set()
+        for idx, t in enumerate(sf_teams, start=3):
+            cid = t.get('id') or t.get('club_id') if isinstance(t, dict) else t
+            if cid and cid not in seen_sf:
+                seen_sf.add(cid)
+                _boost(t, 2 if idx == 3 else 1)
 
 
 def _check_and_finalize_ewc(campaign: Campaign, stage: CampaignStage, data: Dict[str, Any], auto_confirm: bool = True):
@@ -3439,8 +3790,8 @@ def _prepare_oq_stage2_stage(campaign: Campaign):
     else:
         curr_data = json.loads(stage_record.stage_data) if stage_record.stage_data else {}
         curr_data['retained_teams'] = retained_all
-        if 'regions' not in curr_data or not curr_data['regions']:
-            curr_data['regions'] = regions_data
+        oq_rosters = {r: reg.get('teams', []) for r, reg in regions_data.items()}
+        _sync_unconfirmed_regional_results(stage_record, curr_data, 'regions', oq_rosters, regions_data)
         stage_record.stage_data = json.dumps(curr_data)
 
 
@@ -3451,9 +3802,10 @@ def get_oq_stage2_data(campaign_id: int, year: Optional[int] = None) -> Optional
     is_current = campaign and target_year == campaign.current_year
     stage = get_stage_record(campaign_id, 'oq_stage2', year=target_year)
     if (not stage or not stage.stage_data) and is_current:
-        _prepare_oq_stage2_stage(campaign)
-        db.session.commit()
-        stage = get_stage_record(campaign_id, 'oq_stage2', year=target_year)
+        if _is_prereq_stage_ready(campaign_id, target_year, 'stage1') and _is_prereq_stage_ready(campaign_id, target_year, 'ewc'):
+            _prepare_oq_stage2_stage(campaign)
+            db.session.commit()
+            stage = get_stage_record(campaign_id, 'oq_stage2', year=target_year)
     if not stage or not stage.stage_data:
         return None
     data = json.loads(stage.stage_data)
@@ -3730,20 +4082,21 @@ def _prepare_stage2_stage(campaign: Campaign):
     else:
         s2_data = json.loads(stage2_record.stage_data) if stage2_record.stage_data else {}
         s2_data['rosters'] = rosters
-        if 'regional_results' not in s2_data or not s2_data['regional_results']:
-            s2_data['regional_results'] = regional_results
+        _sync_unconfirmed_regional_results(stage2_record, s2_data, 'regional_results', rosters, regional_results)
         stage2_record.stage_data = json.dumps(s2_data)
 
 
 def get_stage2_data(campaign_id: int, year: Optional[int] = None) -> Optional[Dict[str, Any]]:
     """Retrieve full Stage 2 data (rosters, regional_results) for a campaign."""
-    stage = get_stage_record(campaign_id, 'stage2', year=year)
-    if not stage or not stage.stage_data:
-        campaign = get_campaign(campaign_id)
-        if campaign:
+    campaign = get_campaign(campaign_id)
+    target_year = year or (campaign.current_year if campaign else None)
+    is_current = campaign and target_year == campaign.current_year
+    stage = get_stage_record(campaign_id, 'stage2', year=target_year)
+    if (not stage or not stage.stage_data) and is_current:
+        if _is_prereq_stage_ready(campaign_id, target_year, 'oq_stage2') and _is_prereq_stage_ready(campaign_id, target_year, 'stage1'):
             _prepare_stage2_stage(campaign)
             db.session.commit()
-            stage = get_stage_record(campaign_id, 'stage2', year=year)
+            stage = get_stage_record(campaign_id, 'stage2', year=target_year)
     if not stage or not stage.stage_data:
         return None
     data = json.loads(stage.stage_data)
@@ -3835,7 +4188,7 @@ def _prepare_champion_stage(campaign: Campaign, qualifiers: Optional[Any] = None
     alloc: Optional[Dict[str, Any]] = None
     if isinstance(qualifiers, dict) and len(qualifiers.get('roster', [])) == 32:
         alloc = qualifiers
-    else:
+    elif _is_prereq_stage_ready(campaign.id, campaign.current_year, 'stage2'):
         s2_stage = get_stage_record(campaign.id, 'stage2', year=campaign.current_year)
         if s2_stage and s2_stage.stage_data:
             s2_data = json.loads(s2_stage.stage_data)
@@ -3872,6 +4225,7 @@ def _prepare_champion_stage(campaign: Campaign, qualifiers: Optional[Any] = None
             tournament_name=st_name,
         )
         alloc_meta = {
+            'stage1_teams': alloc.get('stage1_teams', alloc.get('stage1_regional', []) + alloc.get('stage1_at_large', [])),
             'stage1_regional': alloc.get('stage1_regional', []),
             'stage1_at_large': alloc.get('stage1_at_large', []),
             'stage2_direct': alloc.get('stage2_direct', []),
@@ -3906,14 +4260,29 @@ def _prepare_champion_stage(campaign: Campaign, qualifiers: Optional[Any] = None
         db.session.add(champ_stage)
     else:
         c_data = json.loads(champ_stage.stage_data) if champ_stage.stage_data else {}
-        if not (c_data.get('snapshot_locked') and len(c_data.get('roster', [])) == 32):
+        prev_locked = bool(c_data.get('snapshot_locked'))
+        if len(roster) == 32 and not (prev_locked and len(c_data.get('roster', [])) == 32):
             c_data['roster'] = roster
             c_data['allocation'] = alloc_meta
             if ch_snapshot:
                 c_data['elo_snapshot'] = ch_snapshot
-                c_data['snapshot_locked'] = ch_locked
-        if 'result' not in c_data or not c_data['result'] or not c_data['result'].get('swiss_stages'):
-            c_data['result'] = champ_result
+            c_data['snapshot_locked'] = ch_locked
+        existing_res = c_data.get('result')
+        active_roster = c_data.get('roster', [])
+        if len(active_roster) == 32 and champ_result:
+            needs_rebuild = (
+                not existing_res
+                or not existing_res.get('swiss_stages')
+                or (
+                    champ_stage.status != 'completed'
+                    and not existing_res.get('is_confirmed')
+                    and not existing_res.get('rewards_awarded')
+                    and (not prev_locked or not _champion_result_matches_roster(existing_res, active_roster))
+                )
+            )
+            if needs_rebuild:
+                _clear_stage_match_records(campaign.id, campaign.current_year, 'champion')
+                c_data['result'] = champ_result
         if 'host_city' not in c_data or not c_data['host_city']:
             c_data['host_city'] = champ_host
         champ_stage.stage_name = st_name
@@ -4102,17 +4471,25 @@ def sim_stage2_all_interactive(campaign_id: int, auto_confirm: bool = True) -> D
 
 def get_champion_data(campaign_id: int, year: Optional[int] = None) -> Optional[Dict[str, Any]]:
     """Retrieve full 32-team Champions data (3 Swiss stages, Playoffs, standings) for a campaign."""
-    stage = get_stage_record(campaign_id, 'champion', year=year)
-    if not stage or not stage.stage_data:
-        campaign = get_campaign(campaign_id)
-        if campaign:
+    campaign = get_campaign(campaign_id)
+    target_year = year or (campaign.current_year if campaign else None)
+    is_current = campaign and target_year == campaign.current_year
+    stage = get_stage_record(campaign_id, 'champion', year=target_year)
+    if (not stage or not stage.stage_data) and is_current:
+        if _is_prereq_stage_ready(campaign_id, target_year, 'stage2'):
             _prepare_champion_stage(campaign)
             db.session.commit()
-            stage = get_stage_record(campaign_id, 'champion', year=year)
+            stage = get_stage_record(campaign_id, 'champion', year=target_year)
     if not stage or not stage.stage_data:
         return None
     data = json.loads(stage.stage_data)
     roster = data.get('roster', [])
+    if is_current and len(roster) != 32 and _is_prereq_stage_ready(campaign_id, target_year, 'stage2'):
+        _prepare_champion_stage(campaign)
+        db.session.commit()
+        stage = get_stage_record(campaign_id, 'champion', year=target_year)
+        data = json.loads(stage.stage_data) if stage and stage.stage_data else data
+        roster = data.get('roster', [])
     dirty = False
 
     if 'host_city' not in data or not data['host_city']:
@@ -4122,15 +4499,32 @@ def get_champion_data(campaign_id: int, year: Optional[int] = None) -> Optional[
             stage.stage_name = f"VALORANT Champions {data['host_city']['city_name']} {stage.year}"
         dirty = True
 
-    if roster and len(roster) == 32 and ('result' not in data or not data['result'] or not data['result'].get('swiss_stages')):
+    existing_res = data.get('result')
+    if (
+        roster
+        and len(roster) == 32
+        and (
+            not existing_res
+            or not existing_res.get('swiss_stages')
+            or (
+                stage.status != 'completed'
+                and not existing_res.get('is_confirmed')
+                and not existing_res.get('rewards_awarded')
+                and not _champion_result_matches_roster(existing_res, roster)
+            )
+        )
+    ):
+        _clear_stage_match_records(campaign_id, stage.year, 'champion')
         alloc = data.get('allocation') or {}
         st_name = stage.stage_name or f"VALORANT Champions {stage.year}"
-        s1 = (alloc.get('stage1_regional', []) + alloc.get('stage1_at_large', [])) or None
+        s1 = (alloc.get('stage1_regional', []) + alloc.get('stage1_at_large', [])) or alloc.get('stage1_teams') or None
+        s2 = alloc.get('stage2_direct') or None
+        s3 = alloc.get('stage3_direct') or None
         data['result'] = init_champion_state(
             roster,
             stage1_teams=s1,
-            stage2_direct=alloc.get('stage2_direct'),
-            stage3_direct=alloc.get('stage3_direct'),
+            stage2_direct=s2,
+            stage3_direct=s3,
             tournament_name=st_name,
         )
         dirty = True
@@ -4148,7 +4542,7 @@ def get_champion_data(campaign_id: int, year: Optional[int] = None) -> Optional[
 
 
 def _apply_champion_rewards(res: Dict[str, Any], club_states: Dict[int, CampaignClubState]) -> None:
-    """Award story ratings & stage ranks for VALORANT Champions (+10 / +6 / Tied 3rd-4th +4)."""
+    """Award story ratings & stage ranks for VALORANT Champions (+10 / +6 / +4 / +2)."""
     def _award(team_obj, pts, rk):
         if not team_obj:
             return
@@ -4159,13 +4553,19 @@ def _apply_champion_rewards(res: Dict[str, Any], club_states: Dict[int, Campaign
 
     _award(res.get('champion'), 10, 1)
     _award(res.get('runner_up'), 6, 2)
-    sf_teams = res.get('semifinalists') or [t for t in (res.get('third_place'), res.get('fourth_place')) if t]
-    seen_sf = set()
-    for idx, t in enumerate(sf_teams, start=3):
-        cid = t.get('id') or t.get('club_id') if isinstance(t, dict) else t
-        if cid and cid not in seen_sf:
-            seen_sf.add(cid)
-            _award(t, 4, idx)
+    third = res.get('third_place')
+    fourth = res.get('fourth_place')
+    if third or fourth:
+        _award(third, 4, 3)
+        _award(fourth, 2, 4)
+    else:
+        sf_teams = res.get('semifinalists') or []
+        seen_sf = set()
+        for idx, t in enumerate(sf_teams, start=3):
+            cid = t.get('id') or t.get('club_id') if isinstance(t, dict) else t
+            if cid and cid not in seen_sf:
+                seen_sf.add(cid)
+                _award(t, 4 if idx == 3 else 2, idx)
 
 
 def _check_and_finalize_champion(campaign: Campaign, stage: CampaignStage, data: Dict[str, Any], auto_confirm: bool = True):
@@ -4709,12 +5109,13 @@ def get_season_summary_data(
 def advance_campaign_to_next_year(
     campaign_id: int,
     personnel_decisions: Optional[Dict[str, Any]] = None,
+    storylines_payload: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Advance campaign to Year N+1:
     - Archive current season summary into Hall of Fame
-    - Increment current_year
-    - Reset current_stage to 'open_qualifier'
-    - Age ratings with mean regression (carryover) and reset seasonal points
+    - Settle Year N Club Finances (Prizes, Media/Marketing, Owner Backing, Payroll -> Cash Reserve & Dynamic Cap)
+    - Increment current_year and reset current_stage to 'open_qualifier'
+    - Apply Season N+1 Director Room Storylines (so financial/cap shifts apply BEFORE AI transfers!)
     - Apply Pre-season Player Lifecycle decisions (retirements, comebacks, role/Flex evolutions, rookies, AI transfers)
     - Initialize next year's Open Qualifier
     """
@@ -4781,11 +5182,100 @@ def advance_campaign_to_next_year(
         import re
         campaign.name = re.sub(r'\b20\d\d\b', str(campaign.current_year), campaign.name)
 
-    # 3. Seasonal Reset: strictly reset Global Elo to 1,500.0 for new season (Spec §1.3 / §2.3)
-    club_states = CampaignClubState.query.filter_by(campaign_id=campaign.id).all()
+    # 3. Annual Financial Settlement (Season old_year) + Seasonal Elo Reset (Spec §1.3 / §2.3)
+    from models import CampaignPlayer, CampaignMatchRecord
+    from engine.finance import settle_season_finances, get_club_financial_profile
+    from engine.partnership import get_club_country_info
+    from engine.player_engine import calculate_roster_payroll, clamp_bonus
+
+    club_states = (
+        CampaignClubState.query
+        .options(joinedload(CampaignClubState.club).joinedload(Club.region))
+        .filter_by(campaign_id=campaign.id)
+        .all()
+    )
     campaign.league_ratings = json.dumps({"pacific": 1500.0, "americas": 1500.0, "emea": 1500.0, "china": 1500.0})
 
+    # Thu thập dữ liệu tài chính thực tế năm vừa qua cho tất cả 96 CLB
+    old_placements = CampaignStagePlacement.query.filter_by(campaign_id=campaign.id, year=old_year).all()
+    perf_by_club: Dict[int, Dict[str, Any]] = {}
+    intl_set = {'major', 'master', 'gauntlet', 'ewc', 'champion'}
+    main_set = {'kickoff', 'stage1', 'stage2'} | intl_set
+    for pl in old_placements:
+        b = perf_by_club.setdefault(pl.club_id, {
+            'prize_usd': 0,
+            'main_played': False,
+            'intl_cnt': 0,
+            'best_intl': None,
+            'best_reg': None,
+        })
+        b['prize_usd'] += int(pl.prize_money or get_stage_prize_money(pl.stage_key, pl.rank))
+        if pl.stage_key in main_set:
+            b['main_played'] = True
+        if pl.stage_key in intl_set:
+            b['intl_cnt'] += 1
+            if b['best_intl'] is None or pl.rank < b['best_intl']:
+                b['best_intl'] = pl.rank
+        elif pl.stage_key in ('kickoff', 'stage1', 'stage2'):
+            if b['best_reg'] is None or pl.rank < b['best_reg']:
+                b['best_reg'] = pl.rank
+
+    mvp_by_club: Dict[int, int] = {}
+    for mr in CampaignMatchRecord.query.filter_by(campaign_id=campaign.id, year=old_year).all():
+        if mr.winner_id and mr.mvp_player_id is not None:
+            mvp_by_club[mr.winner_id] = mvp_by_club.get(mr.winner_id, 0) + 1
+
+    players_by_club: Dict[int, Dict[str, List[Dict[str, Any]]]] = {}
+    for pl in CampaignPlayer.query.filter_by(campaign_id=campaign.id, status='active').all():
+        if pl.club_id:
+            slot = 'bench' if pl.roster_slot == 'bench' else 'starter'
+            players_by_club.setdefault(pl.club_id, {'starter': [], 'bench': []})[slot].append(pl.to_dict())
+
     for cs in club_states:
+        club_obj = cs.club
+        reg_slug = (club_obj.region.slug if club_obj and club_obj.region else 'pacific')
+        scode = club_obj.short_code if club_obj else 'PRX'
+        c_info = get_club_country_info(scode, reg_slug)
+        if cs.owner_tier is None or not cs.owner_archetype:
+            init_fp = get_club_financial_profile(scode, reg_slug, bool(cs.is_partner))
+            if cs.owner_tier is None:
+                cs.owner_tier = init_fp['owner_tier']
+            if not cs.owner_archetype:
+                cs.owner_archetype = init_fp['owner_archetype']
+            if cs.media_rating is None:
+                cs.media_rating = init_fp['media_rating']
+            if cs.cash_reserve is None:
+                cs.cash_reserve = init_fp['cash_reserve']
+
+        ro = players_by_club.get(cs.club_id, {'starter': [], 'bench': []})
+        payroll_k = calculate_roster_payroll(ro['starter'], ro['bench'])
+        stars_cnt = sum(1 for sp in ro['starter'] if clamp_bonus(sp.get('bonus_rating', 0)) >= 3)
+        pf = perf_by_club.get(cs.club_id, {})
+
+        settled = settle_season_finances(
+            owner_tier=int(cs.owner_tier or 2),
+            is_partner=bool(cs.is_partner),
+            media_rating=int(cs.media_rating if cs.media_rating is not None else 65),
+            cash_reserve=int(cs.cash_reserve if cs.cash_reserve is not None else 900),
+            consecutive_deficit_years=int(cs.consecutive_deficit_years or 0),
+            payroll_k=payroll_k,
+            prize_money_usd=int(pf.get('prize_usd', 0)),
+            main_stage_played=bool(pf.get('main_played', False)),
+            intl_appearances=int(pf.get('intl_cnt', 0)),
+            best_intl_rank=pf.get('best_intl'),
+            best_regional_rank=pf.get('best_reg'),
+            stars_count=stars_cnt,
+            mvp_count=mvp_by_club.get(cs.club_id, 0),
+            market_norm=float(c_info.get('market_norm', 1.0)),
+        )
+        cs.cash_reserve = settled['new_reserve_k']
+        cs.media_rating = settled['new_media_rating']
+        cs.last_revenue_k = settled['total_revenue_k']
+        cs.last_expense_k = settled['total_expense_k']
+        cs.last_net_k = settled['net_k']
+        cs.consecutive_deficit_years = settled['consecutive_deficit_years']
+        cs.salary_cap = settled['new_salary_cap']
+
         # Story Rating (in-match team prestige/strength) decays gently while Elo resets strictly to 1,500.0
         curr_r = cs.story_rating or 80
         cs.story_rating = max(60, min(99, int(round(curr_r * 0.85 + 80 * 0.15))))
@@ -4802,8 +5292,14 @@ def advance_campaign_to_next_year(
         cs.power_score = DEFAULT_BASE_ELO
         cs.power_rating = elo_to_season_rating_display(DEFAULT_BASE_ELO)
 
+    db.session.flush()
+
+    # 3a. Áp dụng Kịch bản Đạo Diễn Mùa Giải Mới TRƯỚC kỳ Chuyển nhượng (để thay đổi Quỹ lương & Tiền dự trữ có tác dụng ngay)
+    if isinstance(storylines_payload, list) and len(storylines_payload) > 0:
+        from services.storyline_engine import commit_season_storylines
+        commit_season_storylines(campaign.id, storylines_payload, year=campaign.current_year, auto_commit=False)
+
     # 3b. Run Pre-season Player Lifecycle (Retirements, Comebacks, Role Evolutions, Rookies & AI Free Agency)
-    from models import CampaignPlayer
     if CampaignPlayer.query.filter_by(campaign_id=campaign.id).count() > 0 or personnel_decisions is not None:
         from services.player_service import commit_preseason_personnel_decisions
         commit_preseason_personnel_decisions(
@@ -4858,8 +5354,6 @@ def _get_rank_display(rank: int, stage_key: Optional[str] = None) -> str:
         return '1st (Vô địch)'
     elif rank == 2:
         return '2nd (Á quân)'
-    elif rank in (3, 4) and stage_key in ('ewc', 'champion'):
-        return '3rd - 4th (Bán kết)'
     elif rank == 3:
         return '3rd (Hạng 3)'
     elif rank == 4:
@@ -6331,11 +6825,51 @@ def get_team_profile_data(campaign_id: int, club_id: int) -> Optional[Dict[str, 
     # 4. Recent Matches
     recent_matches = _extract_recent_matches_for_club(campaign_id, club_id, limit=5)
 
+    from engine.finance import classify_club_financial_health, get_club_financial_profile, get_owner_profile
+    if c_state:
+        o_tier = int(c_state.owner_tier or 2)
+        m_rat = int(c_state.media_rating if c_state.media_rating is not None else 65)
+        c_res = int(c_state.cash_reserve if c_state.cash_reserve is not None else 900)
+        def_yrs = int(c_state.consecutive_deficit_years or 0)
+        l_rev = int(c_state.last_revenue_k or 0)
+        l_exp = int(c_state.last_expense_k or 0)
+        l_net = int(c_state.last_net_k or 0)
+        o_arch = c_state.owner_archetype or get_owner_profile(o_tier)['archetype']
+    else:
+        fp_def = get_club_financial_profile(club.short_code, c_reg, False)
+        o_tier = fp_def['owner_tier']
+        m_rat = fp_def['media_rating']
+        c_res = fp_def['cash_reserve']
+        def_yrs = 0
+        l_rev = l_exp = l_net = 0
+        o_arch = fp_def['owner_archetype']
+    fin_health = classify_club_financial_health(c_res, o_tier, m_rat, def_yrs, l_net)
+    finances_block = {
+        'owner_tier': o_tier,
+        'owner_archetype': o_arch,
+        'owner_badge': fin_health['owner_badge'],
+        'owner_color': fin_health['owner_color'],
+        'media_rating': m_rat,
+        'cash_reserve': c_res,
+        'loss_tolerance_k': fin_health['loss_tolerance_k'],
+        'runway_k': fin_health['runway_k'],
+        'last_revenue_k': l_rev,
+        'last_expense_k': l_exp,
+        'last_net_k': l_net,
+        'consecutive_deficit_years': def_yrs,
+        'salary_cap': sal_cap,
+        'payroll': roster_metrics.get('payroll', 0),
+        'status_key': fin_health['status_key'],
+        'status_label': fin_health['label'],
+        'status_color': fin_health['color'],
+    }
+
     return {
         'club': club.to_dict(),
         'campaign_id': campaign_id,
         'year': campaign.current_year,
         'state': c_state.to_dict() if c_state else None,
+        'finances': finances_block,
         'rankings': {
             'global_rank': global_rank,
             'regional_rank': regional_rank,

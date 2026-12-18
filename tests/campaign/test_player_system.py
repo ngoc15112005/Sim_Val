@@ -292,9 +292,32 @@ class TestPlayerSystemV2(unittest.TestCase):
         self.assertAlmostEqual(p35, 1e-13, places=16)
         self.assertAlmostEqual(p40, 1e-13, places=16)
 
-        # Retirement curve increases with age
-        self.assertLess(get_retirement_probability(19, 1, 'active'), get_retirement_probability(27, 4, 'active'))
-        self.assertLess(get_retirement_probability(27, 4, 'active'), get_retirement_probability(33, 8, 'active'))
+        # Retirement curve: sharp jump at 27 for Non-IGL (hard cap 33+), extended longevity for IGL (96% at 35, hard cap 36+)
+        self.assertAlmostEqual(get_retirement_probability(26, 4, 'active', is_igl=False), 0.035, places=4)
+        self.assertGreaterEqual(get_retirement_probability(27, 4, 'active', is_igl=False), 0.20)
+        self.assertLess(
+            get_retirement_probability(19, 1, 'active', is_igl=False),
+            get_retirement_probability(27, 4, 'active', is_igl=False),
+        )
+        self.assertLess(
+            get_retirement_probability(27, 4, 'active', is_igl=False),
+            get_retirement_probability(32, 8, 'active', is_igl=False),
+        )
+        self.assertLess(get_retirement_probability(32, 8, 'active', is_igl=False), 1.0)
+        self.assertEqual(get_retirement_probability(33, 8, 'active', is_igl=False), 1.0)
+
+        for age in range(27, 36):
+            self.assertLess(
+                get_retirement_probability(age, 6, 'active', is_igl=True),
+                get_retirement_probability(age, 6, 'active', is_igl=False),
+                f"Expected IGL retirement prob < Non-IGL at age {age}",
+            )
+        self.assertAlmostEqual(get_retirement_probability(35, 10, 'active', is_igl=True), 0.96, places=4)
+        self.assertEqual(get_retirement_probability(36, 10, 'active', is_igl=True), 1.0)
+
+        # Non-IGL retired >= 33 drops to 1e-13 comeback, while IGL at 33 retains slight >1e-13 comeback
+        self.assertAlmostEqual(get_comeback_probability(33, years_retired=2, is_igl=False), 1e-13, places=16)
+        self.assertGreater(get_comeback_probability(33, years_retired=2, is_igl=True), 1e-6)
 
     def test_preseason_draft_approval_reject_and_rollover(self):
         camp = create_campaign(name="Test Preseason Flow", start_year=2027)
@@ -1106,6 +1129,103 @@ class TestPlayerSystemV2(unittest.TestCase):
             campaign_id=imported.id, nationality='VN', is_custom=True
         ).count()
         self.assertGreaterEqual(imp_vn_cnt, 20)
+
+    def test_igl_tagging_toggle_offseason_and_export(self):
+        """Verify real-life IGL tagging, bulk/custom creation, API toggle/filter,
+        offseason hard-expiration (33 Non-IGL / 36 IGL), and export/import preservation.
+        """
+        from engine.player_engine import evaluate_offseason_player_events
+
+        camp = create_campaign(name="Test IGL Longevity System", start_year=2027)
+        self.cleanup_campaign_ids.append(camp.id)
+
+        # 1. Real-life IGLs vs Non-IGLs seeded accurately
+        for igl_ign in ('Boaster', 'stax', 'valyn', 'kiNgg', 'crazyguy'):
+            pl = CampaignPlayer.query.filter_by(campaign_id=camp.id, ign=igl_ign).first()
+            self.assertIsNotNone(pl, f"Missing real-life IGL {igl_ign}")
+            self.assertTrue(pl.is_igl, f"Expected {igl_ign} to have is_igl=True")
+
+        for non_igl_ign in ('aspas', 'ZmjjKK', 'Jinggg'):
+            pl = CampaignPlayer.query.filter_by(campaign_id=camp.id, ign=non_igl_ign).first()
+            self.assertIsNotNone(pl, f"Missing real-life non-IGL {non_igl_ign}")
+            self.assertFalse(pl.is_igl, f"Expected {non_igl_ign} to have is_igl=False")
+
+        # 2. Custom & Bulk creation + API toggle/filter
+        custom_igl = create_custom_player(camp.id, {
+            'ign': 'MasterCallerVN',
+            'age': 28,
+            'nationality': 'VN',
+            'primary_role': 'Controller',
+            'bonus_rating': 2,
+            'is_igl': True,
+        })
+        self.assertTrue(custom_igl['is_igl'])
+
+        bulk_res = self.client.post(f"/api/campaign/{camp.id}/players/bulk", json={
+            'count': 4,
+            'nationality': 'VN',
+            'role_mode': 'Initiator',
+            'igl_mode': 'all',
+        })
+        self.assertEqual(bulk_res.status_code, 200)
+        for bp in bulk_res.get_json()['players']:
+            self.assertTrue(bp['is_igl'])
+
+        # Toggle Jinggg to IGL and back to False via API
+        jinggg = CampaignPlayer.query.filter_by(campaign_id=camp.id, ign='Jinggg').first()
+        tog1 = self.client.post(f"/api/campaign/{camp.id}/players/{jinggg.id}/igl", json={'is_igl': True})
+        self.assertEqual(tog1.status_code, 200)
+        self.assertTrue(tog1.get_json()['player']['is_igl'])
+
+        list_igl = self.client.get(f"/api/campaign/{camp.id}/players?is_igl=true").get_json()['players']
+        self.assertTrue(any(p['id'] == jinggg.id for p in list_igl))
+        self.assertTrue(all(p['is_igl'] for p in list_igl))
+
+        tog2 = self.client.post(f"/api/campaign/{camp.id}/players/{jinggg.id}/igl", json={'is_igl': False})
+        self.assertEqual(tog2.status_code, 200)
+        self.assertFalse(tog2.get_json()['player']['is_igl'])
+
+        # 3. Offseason hard-expiration check in evaluate_offseason_player_events
+        synthetic_players = [
+            {
+                'id': 9001, 'ign': 'OldNonIGL32', 'age': 32, 'status': 'active',
+                'seasons_played': 10, 'bonus_rating': 2, 'region_slug': 'pacific',
+                'nationality': 'VN', 'primary_role': 'Duelist', 'is_igl': False,
+            },
+            {
+                'id': 9002, 'ign': 'OldIGL35', 'age': 35, 'status': 'active',
+                'seasons_played': 14, 'bonus_rating': 2, 'region_slug': 'emea',
+                'nationality': 'UK_NORD', 'primary_role': 'Controller', 'is_igl': True,
+            },
+            {
+                'id': 9003, 'ign': 'RetiredOldNonIGL', 'age': 33, 'status': 'retired',
+                'years_retired': 1, 'bonus_rating': 1, 'region_slug': 'americas',
+                'nationality': 'NA_EAST', 'primary_role': 'Duelist', 'is_igl': False,
+            },
+            {
+                'id': 9004, 'ign': 'YoungIGL27', 'age': 27, 'status': 'active',
+                'seasons_played': 5, 'bonus_rating': 2, 'region_slug': 'pacific',
+                'nationality': 'KR', 'primary_role': 'Initiator', 'is_igl': True,
+            },
+        ]
+        ev = evaluate_offseason_player_events(synthetic_players, next_year=2028, rng=random.Random(7))
+        retired_ids = {r['player_id'] for r in ev['retirements']}
+        self.assertIn(9001, retired_ids, "Non-IGL turning 33 must 100% retire")
+        self.assertIn(9002, retired_ids, "IGL turning 36 must 100% retire")
+        self.assertNotIn(9003, {c['player_id'] for c in ev['comebacks']})
+        # Verify down_prob only triggers from age_next >= 29 (YoungIGL27 -> 28 must never appear in rating_changes)
+        self.assertNotIn(9004, {rc['player_id'] for rc in ev['rating_changes']})
+
+        # 4. Export/Import preserves is_igl
+        exported = export_campaign_save(camp.id)
+        imported = import_campaign_save(exported, custom_name="Test Imported IGL")
+        self.cleanup_campaign_ids.append(imported.id)
+        imp_boaster = CampaignPlayer.query.filter_by(campaign_id=imported.id, ign='Boaster').first()
+        imp_custom = CampaignPlayer.query.filter_by(campaign_id=imported.id, ign='MasterCallerVN').first()
+        imp_aspas = CampaignPlayer.query.filter_by(campaign_id=imported.id, ign='aspas').first()
+        self.assertTrue(imp_boaster.is_igl)
+        self.assertTrue(imp_custom.is_igl)
+        self.assertFalse(imp_aspas.is_igl)
 
 
 if __name__ == '__main__':

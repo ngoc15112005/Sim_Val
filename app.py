@@ -83,6 +83,40 @@ def create_app():
                                     cursor.execute("ALTER TABLE campaign_club_states ADD COLUMN player_bonus INTEGER DEFAULT 0")
                                 if 'salary_cap' not in state_cols:
                                     cursor.execute("ALTER TABLE campaign_club_states ADD COLUMN salary_cap INTEGER DEFAULT 1200")
+                                finance_backfill_needed = False
+                                for fcol, fddl in (
+                                    ('owner_tier', 'INTEGER DEFAULT 2'),
+                                    ('owner_archetype', "VARCHAR(100) DEFAULT ''"),
+                                    ('media_rating', 'INTEGER DEFAULT 65'),
+                                    ('cash_reserve', 'INTEGER DEFAULT 900'),
+                                    ('last_revenue_k', 'INTEGER DEFAULT 0'),
+                                    ('last_expense_k', 'INTEGER DEFAULT 0'),
+                                    ('last_net_k', 'INTEGER DEFAULT 0'),
+                                    ('consecutive_deficit_years', 'INTEGER DEFAULT 0'),
+                                ):
+                                    if fcol not in state_cols:
+                                        cursor.execute(f"ALTER TABLE campaign_club_states ADD COLUMN {fcol} {fddl}")
+                                        finance_backfill_needed = True
+                                if finance_backfill_needed:
+                                    from engine.finance import get_club_financial_profile
+                                    cursor.execute("""
+                                        SELECT ccs.id, c.short_code, COALESCE(r.slug, 'pacific'), ccs.is_partner
+                                        FROM campaign_club_states ccs
+                                        JOIN clubs c ON c.id = ccs.club_id
+                                        LEFT JOIN regions r ON r.id = c.region_id
+                                    """)
+                                    for ccs_id, scode, rslug, is_part in cursor.fetchall():
+                                        fp = get_club_financial_profile(scode, rslug, bool(is_part))
+                                        cursor.execute(
+                                            """
+                                            UPDATE campaign_club_states
+                                            SET owner_tier = ?, owner_archetype = ?, media_rating = ?,
+                                                cash_reserve = ?, salary_cap = MAX(COALESCE(salary_cap, 650), ?)
+                                            WHERE id = ?
+                                            """,
+                                            (fp['owner_tier'], fp['owner_archetype'], fp['media_rating'],
+                                             fp['cash_reserve'], fp['initial_salary_cap'], ccs_id),
+                                        )
 
                             cursor.execute("PRAGMA table_info(campaign_stage_placements)")
                             pl_cols = [row[1] for row in cursor.fetchall()]
@@ -106,6 +140,15 @@ def create_app():
                                     cursor.execute("ALTER TABLE campaign_players ADD COLUMN growth_points INTEGER NOT NULL DEFAULT 0")
                                 if 'warning_points' not in cplayer_cols:
                                     cursor.execute("ALTER TABLE campaign_players ADD COLUMN warning_points INTEGER NOT NULL DEFAULT 0")
+                                if 'is_igl' not in cplayer_cols:
+                                    cursor.execute("ALTER TABLE campaign_players ADD COLUMN is_igl BOOLEAN NOT NULL DEFAULT 0")
+                                    from engine.players_data import REAL_LIFE_IGL_LOWER
+                                    if REAL_LIFE_IGL_LOWER:
+                                        placeholders = ",".join("?" for _ in REAL_LIFE_IGL_LOWER)
+                                        cursor.execute(
+                                            f"UPDATE campaign_players SET is_igl = 1 WHERE is_real_life = 1 AND LOWER(ign) IN ({placeholders})",
+                                            tuple(REAL_LIFE_IGL_LOWER),
+                                        )
 
                             cursor.execute("PRAGMA table_info(campaign_match_records)")
                             cmr_cols = [row[1] for row in cursor.fetchall()]

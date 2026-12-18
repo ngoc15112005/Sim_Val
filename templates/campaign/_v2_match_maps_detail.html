@@ -1,0 +1,11 @@
+{% macro render_v2_maps_detail(m) %}
+{% if m and m.status == 'completed' and m.maps %}
+<div class="v2-maps-detail" title="Tỷ số chi tiết từng map">
+  {% for map_item in m.maps %}
+  {% set s_a = map_item.team_a_score if map_item.team_a_score is defined else map_item.a_score %}
+  {% set s_b = map_item.team_b_score if map_item.team_b_score is defined else map_item.b_score %}
+  <span class="map-pill">{{ s_a }}-{{ s_b }}</span>
+  {% endfor %}
+</div>
+{% endif %}
+{% endmacro %}

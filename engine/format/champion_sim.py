@@ -87,22 +87,28 @@ def _sim_champion_swiss(
 
 
 def _finalize_champion_standings(state: Dict[str, Any]) -> None:
-    """Compute ranks 1..32 once Grand Final finishes (tied 3rd-4th, no 3rd-place match)."""
+    """Compute ranks 1..32 once Grand Final and 3rd-place decider finish."""
     po = state['playoffs']
     matches = po['matches']
     gf = matches['grand_final']
     sf1 = matches['semifinal_1']
     sf2 = matches['semifinal_2']
+    tp = matches.get('third_place_match')
     qfs = [matches[f'quarterfinal_{i}'] for i in range(1, 5)]
 
     champion = gf['winner']
     runner_up = gf['loser']
 
     seed_lookup = {_cid(t): int(t.get('playoff_seed') or 99) for t in po.get('seeds', [])}
-    sf_losers = [m['loser'] for m in (sf1, sf2) if m.get('loser')]
-    sf_losers.sort(key=lambda t: (seed_lookup.get(_cid(t), 99), _cid(t)))
-    third = sf_losers[0] if len(sf_losers) >= 1 else None
-    fourth = sf_losers[1] if len(sf_losers) >= 2 else None
+    if tp and tp.get('status') == 'completed' and tp.get('winner') and tp.get('loser'):
+        third = tp['winner']
+        fourth = tp['loser']
+        sf_losers = [third, fourth]
+    else:
+        sf_losers = [m['loser'] for m in (sf1, sf2) if m.get('loser')]
+        sf_losers.sort(key=lambda t: (seed_lookup.get(_cid(t), 99), _cid(t)))
+        third = sf_losers[0] if len(sf_losers) >= 1 else None
+        fourth = sf_losers[1] if len(sf_losers) >= 2 else None
 
     qf_losers = [m['loser'] for m in qfs if m.get('loser')]
     qf_losers.sort(key=lambda t: (seed_lookup.get(_cid(t), 99), _cid(t)))
@@ -148,7 +154,10 @@ def _finalize_champion_standings(state: Dict[str, Any]) -> None:
     _add(1, champion, 'World Champion', 'Nhà Vô Địch Thế Giới VALORANT Champions')
     _add(2, runner_up, 'Runner-up', 'Á quân Thế Giới')
     for idx, t in enumerate(sf_losers, start=3):
-        _add(idx, t, '3rd-4th', 'Đồng hạng 3-4 (Bán kết)')
+        if idx == 3:
+            _add(3, t, '3rd Place', 'Hạng 3 (Thắng trận tranh hạng 3)')
+        else:
+            _add(4, t, '4th Place', 'Hạng 4 (Thua trận tranh hạng 3)')
     for idx, t in enumerate(qf_losers, start=5):
         _add(idx, t, '5th-8th', 'Top 5-8 (Tứ kết)')
     for idx, s in enumerate(s3_elim, start=9):

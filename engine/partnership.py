@@ -1,9 +1,9 @@
 """
-VALORANT PARTNERSHIP EVALUATION SYSTEM (Version 1.0)
+VALORANT PARTNERSHIP EVALUATION SYSTEM (Version 2.0)
 ====================================================
-Engine đánh giá, chấm điểm 100 điểm (5 trụ cột, 19 chỉ số), kiểm duyệt tư cách (Eligibility Gate),
-kiểm tra điểm sàn danh mục (Category Floors), theo dõi tiến độ 8 Quý (24 tháng) và áp dụng
-quy tắc giới hạn Quốc gia / Tiểu khu vực (Country / Sub-region Cap <= 2 đội Partner).
+Engine đánh giá, chấm điểm 100 điểm (5 trụ cột, 19 chỉ số), kiểm duyệt tư cách thực chất (Eligibility Gate),
+kiểm tra điểm sàn danh mục (Category Floors), theo dõi tiến độ 8 Quý (24 tháng) từ dữ liệu thi đấu thực tế,
+uy tín tổ chức tiến hóa động (Dynamic Org Prestige) và giới hạn Quốc gia / Tiểu khu vực (<= 2 đội Partner).
 
 Lưu ý: Đây là hệ thống mô phỏng tùy chỉnh lấy cảm hứng từ 5 trụ cột đánh giá của Riot Games,
 không phải công thức hay trọng số công bố chính thức của Riot.
@@ -16,31 +16,31 @@ from typing import Dict, List, Any, Optional, Tuple
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 1. DEFAULT CONFIGURATION (SPECIFICATION SECTION 10)
+# 1. DEFAULT CONFIGURATION (v2.0 — Cân bằng Thực lực, Tài chính & Tổ chức)
 # ─────────────────────────────────────────────────────────────────────────────
 
 DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
-    "config_version": "1.0.0",
+    "config_version": "2.0.0",
     "program": {
         "cycle_months": 24,
         "evaluation_window_months": 24,
         "max_partners_per_country": 2,
         "regional_capacity": 8,
         "total_score": 100.0,
-        "minimum_total_score": 75.0,
+        "minimum_total_score": 70.0,
     },
     "criteria": {
         "community_growth": {
             "code": "A",
             "name_en": "Community Growth",
-            "name_vi": "Phát triển Cộng đồng",
-            "weight": 25.0,
-            "minimum_score": 12.5,
+            "name_vi": "Phát triển Cộng đồng & Đào tạo Trẻ",
+            "weight": 20.0,
+            "minimum_score": 9.0,
             "indicators": {
                 "grassroots_events": {
                     "code": "A1",
-                    "name_vi": "Giải đấu cộng đồng & phong trào (Grassroots)",
-                    "weight": 7.0,
+                    "name_vi": "Giải đấu cộng đồng & Đóng góp khu vực",
+                    "weight": 5.0,
                     "floor_value": 10.0,
                     "target_value": 100.0,
                     "direction": "higher_is_better",
@@ -49,7 +49,7 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
                 "new_players": {
                     "code": "A2",
                     "name_vi": "Thu hút người chơi mới (Chuẩn hóa quy mô thị trường)",
-                    "weight": 7.0,
+                    "weight": 5.0,
                     "floor_value": 15.0,
                     "target_value": 100.0,
                     "direction": "higher_is_better",
@@ -57,7 +57,7 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
                 },
                 "development_programs": {
                     "code": "A3",
-                    "name_vi": "Đào tạo trẻ, Học viện & Phát triển tài năng",
+                    "name_vi": "Đào tạo trẻ, Học viện & Phát triển tài năng thực tế",
                     "weight": 6.0,
                     "floor_value": 10.0,
                     "target_value": 100.0,
@@ -66,8 +66,8 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
                 },
                 "local_community": {
                     "code": "A4",
-                    "name_vi": "Sáng kiến gắn kết cộng đồng bản địa",
-                    "weight": 5.0,
+                    "name_vi": "Bản sắc nội địa & Gắn kết cộng đồng bản địa",
+                    "weight": 4.0,
                     "floor_value": 15.0,
                     "target_value": 100.0,
                     "direction": "higher_is_better",
@@ -78,14 +78,14 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
         "fandom_content": {
             "code": "B",
             "name_en": "Fandom & Content",
-            "name_vi": "Sức hút Fan & Nội dung",
-            "weight": 25.0,
-            "minimum_score": 12.5,
+            "name_vi": "Sức hút Fan & Truyền thông",
+            "weight": 20.0,
+            "minimum_score": 9.0,
             "indicators": {
                 "real_fanbase": {
                     "code": "B1",
-                    "name_vi": "Quy mô người hâm mộ thực tế (Đã lọc bot)",
-                    "weight": 6.0,
+                    "name_vi": "Quy mô người hâm mộ thực tế & Độ phủ quốc tế",
+                    "weight": 5.0,
                     "floor_value": 15.0,
                     "target_value": 100.0,
                     "direction": "higher_is_better",
@@ -93,8 +93,8 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
                 },
                 "engagement": {
                     "code": "B2",
-                    "name_vi": "Chất lượng tương tác & Lượt xem trực tiếp",
-                    "weight": 7.0,
+                    "name_vi": "Sức hút ngôi sao, Match MVP & Lượt xem trực tiếp",
+                    "weight": 6.0,
                     "floor_value": 15.0,
                     "target_value": 100.0,
                     "direction": "higher_is_better",
@@ -102,8 +102,8 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
                 },
                 "content_quality": {
                     "code": "B3",
-                    "name_vi": "Chất lượng sản xuất & Sáng tạo nội dung (Rubric 0-5)",
-                    "weight": 6.0,
+                    "name_vi": "Chất lượng truyền thông & Câu chuyện thương hiệu (Rubric 0-5)",
+                    "weight": 5.0,
                     "floor_value": 0.0,
                     "target_value": 5.0,
                     "direction": "qualitative_rubric",
@@ -111,8 +111,8 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
                 },
                 "fan_retention": {
                     "code": "B4",
-                    "name_vi": "Tỷ lệ giữ chân & Tương tác lặp lại của khán giả",
-                    "weight": 6.0,
+                    "name_vi": "Tỷ lệ giữ chân khán giả & Độ trung thành đội hình",
+                    "weight": 4.0,
                     "floor_value": 20.0,
                     "target_value": 95.0,
                     "direction": "higher_is_better",
@@ -125,12 +125,12 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
             "name_en": "Business Sustainability",
             "name_vi": "Bền vững Tài chính & Kinh doanh",
             "weight": 20.0,
-            "minimum_score": 12.0,
+            "minimum_score": 9.0,
             "indicators": {
                 "financial_health": {
                     "code": "C1",
-                    "name_vi": "Sức khỏe tài chính & Dòng tiền vận hành (Runway)",
-                    "weight": 8.0,
+                    "name_vi": "Sức khỏe tài chính, Tiền thưởng 24M & Dòng tiền",
+                    "weight": 7.0,
                     "floor_value": 20.0,
                     "target_value": 100.0,
                     "direction": "higher_is_better",
@@ -138,7 +138,7 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
                 },
                 "salary_compliance": {
                     "code": "C2",
-                    "name_vi": "Tuân thủ nghĩa vụ lương thưởng & hợp đồng",
+                    "name_vi": "Tuân thủ quỹ lương (Salary Cap) & Quy chuẩn đội hình",
                     "weight": 6.0,
                     "floor_value": 30.0,
                     "target_value": 100.0,
@@ -147,8 +147,8 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
                 },
                 "revenue_diversification": {
                     "code": "C3",
-                    "name_vi": "Đa dạng hóa doanh thu & Nhà tài trợ thương mại",
-                    "weight": 3.0,
+                    "name_vi": "Đa dạng hóa doanh thu & Giá trị tài trợ thương mại",
+                    "weight": 4.0,
                     "floor_value": 15.0,
                     "target_value": 100.0,
                     "direction": "higher_is_better",
@@ -156,7 +156,7 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
                 },
                 "governance": {
                     "code": "C4",
-                    "name_vi": "Minh bạch quản trị & Kiểm toán (Rubric 0-5)",
+                    "name_vi": "Minh bạch quản trị & Kỷ luật nội bộ (Rubric 0-5)",
                     "weight": 3.0,
                     "floor_value": 0.0,
                     "target_value": 5.0,
@@ -169,13 +169,13 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
             "code": "D",
             "name_en": "Operational Excellence",
             "name_vi": "Năng lực Vận hành Tổ chức",
-            "weight": 15.0,
-            "minimum_score": 9.0,
+            "weight": 12.0,
+            "minimum_score": 5.5,
             "indicators": {
                 "staffing": {
                     "code": "D1",
-                    "name_vi": "Cấu trúc Ban huấn luyện, Phân tích viên & Quản lý",
-                    "weight": 4.0,
+                    "name_vi": "Cấu trúc Chỉ huy (IGL), Dự bị & Ban huấn luyện",
+                    "weight": 3.5,
                     "floor_value": 20.0,
                     "target_value": 100.0,
                     "direction": "higher_is_better",
@@ -183,8 +183,8 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
                 },
                 "infrastructure": {
                     "code": "D2",
-                    "name_vi": "Cơ sở vật chất, Gaming House & Sân nhà",
-                    "weight": 3.0,
+                    "name_vi": "Cơ sở vật chất, Gaming House & Uy tín tổ chức",
+                    "weight": 2.5,
                     "floor_value": 20.0,
                     "target_value": 100.0,
                     "direction": "higher_is_better",
@@ -192,7 +192,7 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
                 },
                 "event_operations": {
                     "code": "D3",
-                    "name_vi": "Hậu cần, Tác phong sự kiện & Tuân thủ giải đấu",
+                    "name_vi": "Kinh nghiệm sân khấu lớn & Tuân thủ giải đấu",
                     "weight": 3.0,
                     "floor_value": 25.0,
                     "target_value": 100.0,
@@ -201,8 +201,8 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
                 },
                 "player_welfare": {
                     "code": "D4",
-                    "name_vi": "Phúc lợi tuyển thủ, Y tế & Môi trường làm việc",
-                    "weight": 5.0,
+                    "name_vi": "Phúc lợi tuyển thủ & Độ ổn định bộ khung (Roster Stability)",
+                    "weight": 3.0,
                     "floor_value": 25.0,
                     "target_value": 100.0,
                     "direction": "higher_is_better",
@@ -213,14 +213,14 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
         "competitive_success": {
             "code": "E",
             "name_en": "Competitive Success",
-            "name_vi": "Thành tích Thi đấu (24 Tháng)",
-            "weight": 15.0,
-            "minimum_score": 5.0,
+            "name_vi": "Thành tích & Thực lực Thi đấu (24 Tháng)",
+            "weight": 28.0,
+            "minimum_score": 10.0,
             "indicators": {
                 "tournament_results": {
                     "code": "E1",
-                    "name_vi": "Kết quả giải đấu chính thức trong 24 tháng",
-                    "weight": 8.0,
+                    "name_vi": "Thành tích giải đấu chính thức, Quốc tế & Global Elo (24M)",
+                    "weight": 15.0,
                     "floor_value": 0.0,
                     "target_value": 100.0,
                     "direction": "higher_is_better",
@@ -228,8 +228,8 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
                 },
                 "player_development": {
                     "code": "E2",
-                    "name_vi": "Phát triển tuyển thủ & Đột phá lực lượng",
-                    "weight": 4.0,
+                    "name_vi": "Đẳng cấp đội hình (+Bonus), MVP & Đột phá Challenger",
+                    "weight": 7.0,
                     "floor_value": 10.0,
                     "target_value": 100.0,
                     "direction": "higher_is_better",
@@ -237,8 +237,8 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
                 },
                 "competitive_consistency": {
                     "code": "E3",
-                    "name_vi": "Sự ổn định phong độ qua các mùa giải",
-                    "weight": 3.0,
+                    "name_vi": "Tỷ lệ thắng thực tế & Ổn định qua cả 2 mùa giải",
+                    "weight": 6.0,
                     "floor_value": 10.0,
                     "target_value": 100.0,
                     "direction": "higher_is_better",
@@ -248,9 +248,9 @@ DEFAULT_PARTNERSHIP_CONFIG: Dict[str, Any] = {
         },
     },
     "score_thresholds": {
-        "priority_renewal": 85.0,
-        "eligible": 75.0,
-        "below_standard": 65.0,
+        "priority_renewal": 84.0,
+        "eligible": 70.0,
+        "below_standard": 58.0,
     },
 }
 
@@ -581,6 +581,118 @@ def _det_offset(seed_str: str, low: float, high: float) -> float:
 # 5. SINGLE CLUB 24-MONTH PARTNERSHIP EVALUATION ENGINE
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _stage_to_quarter_index(stage_key: str, stage_year: int, evaluation_year: int) -> int:
+    """Ánh xạ giải đấu vào đúng quý (1..8) trong chu kỳ 24 tháng."""
+    is_year2 = int(stage_year or evaluation_year) >= evaluation_year
+    offset = 4 if is_year2 else 0
+    if stage_key in ("open_qualifier", "kickoff"):
+        return offset + 1
+    if stage_key in ("major", "master", "oq_stage1", "stage1"):
+        return offset + 2
+    if stage_key in ("ewc_qualifier", "gauntlet", "ewc", "oq_stage2", "stage2"):
+        return offset + 3
+    return offset + 4
+
+
+def _parse_storyline_impacts(
+    storylines_24m: List[Dict[str, Any]],
+    evaluation_year: int,
+) -> Dict[str, Any]:
+    """Tổng hợp tác động từ danh sách kịch bản thực tế (SC_*) trong 24 tháng."""
+    fin = 0.0
+    fan = 0.0
+    dev = 0.0
+    ops = 0.0
+    gov = 0.0
+    fire_sale_flag = False
+    ego_clash_flag = False
+    notes: List[str] = []
+
+    for st in storylines_24m:
+        sc_key = str(st.get("scenario_key") or "")
+        st_title = st.get("title") or sc_key
+        imp = int(st.get("impact_value") or 0)
+        notes.append(f"[{st.get('year', evaluation_year)}] {st_title} ({imp:+d})")
+
+        if sc_key in ("SC_OIL_TYCOON", "SC_MEGA_SPONSOR", "mega_sponsor"):
+            fin += 20.0
+            ops += 12.0
+            fan += 8.0
+        elif sc_key == "SC_MEDIA_EMPIRE":
+            fan += 20.0
+            fin += 14.0
+            ops += 6.0
+        elif sc_key == "SC_ACADEMY_EXPORT":
+            dev += 16.0
+            fin += 12.0
+            ops += 6.0
+        elif sc_key == "SC_LUXURY_ALL_IN":
+            fan += 12.0
+            fin += 6.0
+            ops += 4.0
+        elif sc_key == "SC_OWNER_AUSTERITY":
+            fin -= 14.0
+            ops -= 6.0
+            gov += 2.0
+        elif sc_key == "SC_SPONSOR_SCANDAL":
+            fan -= 18.0
+            fin -= 16.0
+            gov -= 12.0
+        elif sc_key in ("SC_SUPER_TEAM", "superteam_formed"):
+            fan += 14.0
+            fin += 8.0
+            ops += 4.0
+        elif sc_key in ("SC_CINDERELLA", "SC_REVENGE_SQUAD", "SC_ONE_TRICK", "ascension_miracle"):
+            fan += 12.0
+            dev += 6.0
+            ops += 4.0
+        elif sc_key in ("SC_LAST_DANCE", "home_crowd_buff"):
+            fan += 14.0
+            ops += 6.0
+        elif sc_key in ("SC_GOLDEN_YOUTH", "rookie_prodigy"):
+            dev += 20.0
+            fan += 8.0
+            ops += 4.0
+        elif sc_key == "SC_TWITTER_BEEF":
+            fan += 12.0 if imp >= 0 else 5.0
+            ops += (-4.0 if imp < 0 else 2.0)
+        elif sc_key in ("SC_FIRE_SALE", "financial_crisis", "org_turmoil"):
+            fin -= 26.0
+            ops -= 14.0
+            fan -= 8.0
+            gov -= 12.0
+            fire_sale_flag = True
+        elif sc_key in ("SC_EGO_CLASH", "internal_drama", "brain_drain"):
+            ops -= 16.0
+            fan -= 6.0
+            gov -= 14.0
+            ego_clash_flag = True
+        elif sc_key in ("SC_CHAMP_CURSE", "SC_SILVER_CURSE"):
+            # Từng vô địch / chung kết lớn tạo hiệu ứng chú ý, nhưng chịu áp lực tâm lý
+            fan += 5.0
+            ops -= 4.0
+        elif sc_key == "SC_RIOT_PATCH":
+            ops -= 4.0
+        elif sc_key == "SC_VISA_HELL":
+            ops += (-8.0 if imp < 0 else 4.0)
+        elif imp > 0:
+            fan += 5.0
+            ops += 4.0
+        elif imp < 0:
+            ops -= 5.0
+
+    return {
+        "fin": fin,
+        "fan": fan,
+        "dev": dev,
+        "ops": ops,
+        "gov": gov,
+        "fire_sale_flag": fire_sale_flag,
+        "ego_clash_flag": ego_clash_flag,
+        "notes": notes,
+    }
+
+
 def evaluate_club_partnership(
     club_dict: Dict[str, Any],
     club_state_dict: Dict[str, Any],
@@ -588,9 +700,10 @@ def evaluate_club_partnership(
     storylines_24m: List[Dict[str, Any]],
     evaluation_year: int,
     config: Optional[Dict[str, Any]] = None,
+    telemetry_24m: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Tính toán toàn diện điểm Partnership 100 điểm (5 trụ cột, 19 chỉ số, Eligibility Gate, 8 Quý)
-    của 1 đội tuyển dựa trên dữ liệu xác thực trong chu kỳ 24 tháng (evaluation_year - 1 và evaluation_year).
+    """Tính toán toàn diện điểm Partnership 100 điểm (5 trụ cột, 19 chỉ số, Eligibility Gate thực chất, 8 Quý)
+    dựa trên thành tích thi đấu, tiền thưởng, dữ liệu tuyển thủ, chuyển nhượng & kịch bản 24 tháng.
     """
     cfg = config or DEFAULT_PARTNERSHIP_CONFIG
     is_valid, cfg_errors = validate_partnership_config(cfg)
@@ -608,10 +721,10 @@ def evaluate_club_partnership(
     is_incumbent_partner = bool(club_state_dict.get("is_partner", False))
 
     country_info = get_club_country_info(short_code, region_slug)
-    org_tier = country_info["org_tier"]  # 1 (Tier-S), 2 (Tier-A), 3 (Tier-B)
+    seed_org_tier = country_info["org_tier"]  # 1 (Tier-S), 2 (Tier-A), 3 (Tier-B)
     market_norm = country_info["market_norm"]
 
-    # ── Phân tích dữ liệu giải đấu thực tế trong 24 tháng (placements_24m) ──
+    # ── 1. Phân tích dữ liệu giải đấu thực tế trong 24 tháng (placements_24m) ──
     intl_stages = {"major", "master", "gauntlet", "ewc", "champion"}
     main_regional_stages = {"kickoff", "stage1", "stage2"}
     oq_stages = {"open_qualifier", "oq_stage1", "oq_stage2", "ewc_qualifier"}
@@ -625,11 +738,15 @@ def evaluate_club_partnership(
     regional_titles = 0
     regional_podiums = 0
     main_stage_appearances = 0
+    oq_appearances = 0
+    oq_qualified_count = 0
     tournament_points_raw = 0.0
+    stage_pts_list: List[float] = []
+    prize_from_placements = 0
 
-    # Phân bổ theo năm (Year 1 = evaluation_year - 1, Year 2 = evaluation_year)
     y1_points = 0.0
     y2_points = 0.0
+    quarter_stage_pts: Dict[int, float] = {q: 0.0 for q in range(1, 9)}
 
     for p in placements_24m:
         s_key = p.get("stage_key", "")
@@ -638,17 +755,17 @@ def evaluate_club_partnership(
         m_won = int(p.get("matches_won") or 0)
         m_lost = int(p.get("matches_lost") or 0)
         cp_val = int(p.get("stage_points_earned") or 0)
+        prize_from_placements += int(p.get("prize_money") or 0)
 
         total_matches_won += m_won
         total_matches_lost += m_lost
         total_cp_earned += cp_val
 
-        # Trọng số giải đấu theo cấp độ (Section 5 - E1)
         stage_pts = 0.0
         if s_key in intl_stages:
             intl_appearances += 1
             main_stage_appearances += 1
-            tier_mult = 1.4 if s_key == "champion" else (1.2 if s_key in ("gauntlet", "ewc") else 1.0)
+            tier_mult = 1.45 if s_key == "champion" else (1.20 if s_key in ("gauntlet", "ewc") else 1.0)
             if rank == 1:
                 intl_titles += 1
                 intl_podiums += 1
@@ -658,11 +775,11 @@ def evaluate_club_partnership(
                 stage_pts = 20.0 * tier_mult
             elif rank in (3, 4):
                 intl_podiums += 1
-                stage_pts = 14.0 * tier_mult
+                stage_pts = 14.5 * tier_mult
             elif rank <= 8:
                 stage_pts = 9.0 * tier_mult
             else:
-                stage_pts = 5.0 * tier_mult
+                stage_pts = 4.0 * tier_mult
         elif s_key in main_regional_stages:
             main_stage_appearances += 1
             if rank == 1:
@@ -671,207 +788,322 @@ def evaluate_club_partnership(
                 stage_pts = 16.0
             elif rank == 2:
                 regional_podiums += 1
-                stage_pts = 12.0
+                stage_pts = 12.5
             elif rank == 3:
                 regional_podiums += 1
-                stage_pts = 9.0
+                stage_pts = 9.5
             elif rank == 4:
                 stage_pts = 7.0
             elif rank <= 6:
-                stage_pts = 5.0
+                stage_pts = 4.5
             elif rank <= 8:
-                stage_pts = 3.5
+                stage_pts = 2.5
             else:
-                stage_pts = 1.5
+                # Chống farm điểm "ngồi sẵn Main Stage": bét bảng gần như không có điểm
+                stage_pts = 0.4
         elif s_key in oq_stages:
-            if rank <= 4:
+            oq_appearances += 1
+            if rank <= 2:
+                oq_qualified_count += 1
+                stage_pts = 6.0
+            elif rank <= 4:
+                oq_qualified_count += 1
                 stage_pts = 4.0
             elif rank <= 8:
                 stage_pts = 2.0
             else:
-                stage_pts = 0.5
+                stage_pts = 0.3
 
-        # Recency weight: năm gần nhất (evaluation_year) x1.1, năm trước x0.9
+        stage_pts_list.append(stage_pts)
+        q_idx = _stage_to_quarter_index(s_key, p_year, evaluation_year)
+        quarter_stage_pts[q_idx] = quarter_stage_pts.get(q_idx, 0.0) + stage_pts
+
+        # Recency weight: năm gần nhất (evaluation_year) x1.15, năm trước x0.85
         if p_year >= evaluation_year:
             y2_points += stage_pts
-            tournament_points_raw += stage_pts * 1.1
+            tournament_points_raw += stage_pts * 1.15
         else:
             y1_points += stage_pts
-            tournament_points_raw += stage_pts * 0.9
+            tournament_points_raw += stage_pts * 0.85
 
     total_matches = total_matches_won + total_matches_lost
-    win_rate = (total_matches_won / total_matches) if total_matches > 0 else 0.45
+    win_rate = (total_matches_won / total_matches) if total_matches > 0 else 0.48
+    avg_stage_pts = (sum(stage_pts_list) / len(stage_pts_list)) if stage_pts_list else 0.0
+    best_stage_pts = max(stage_pts_list, default=0.0)
 
-    # ── Phân tích tác động từ Kịch bản Cốt truyện (Storylines) trong 24 tháng ──
-    fin_story_mod = 0.0
-    fan_story_mod = 0.0
-    dev_story_mod = 0.0
-    ops_story_mod = 0.0
-    compliance_breach_flag = False
-    storyline_notes: List[str] = []
+    # ── 2. Phân tích Kịch bản (Storylines) & Dữ liệu thực tế (Telemetry 24M) ──
+    story_imp = _parse_storyline_impacts(storylines_24m, evaluation_year)
+    fin_story_mod = story_imp["fin"]
+    fan_story_mod = story_imp["fan"]
+    dev_story_mod = story_imp["dev"]
+    ops_story_mod = story_imp["ops"]
+    gov_story_mod = story_imp["gov"]
+    fire_sale_flag = story_imp["fire_sale_flag"]
+    ego_clash_flag = story_imp["ego_clash_flag"]
+    storyline_notes = story_imp["notes"]
 
-    for st in storylines_24m:
-        sc_key = st.get("scenario_key", "")
-        st_title = st.get("title") or sc_key
-        imp = int(st.get("impact_value") or 0)
-        storyline_notes.append(f"[{st.get('year', evaluation_year)}] {st_title} ({imp:+d})")
+    tel = telemetry_24m or {}
+    has_player_telemetry = bool(tel.get("has_player_telemetry", False))
+    starters_count = int(tel.get("starters_count", 5))
+    bench_count = int(tel.get("bench_count", 0))
+    roles_ok = bool(tel.get("roles_ok", True))
+    imports_count = int(tel.get("imports_count", 0))
+    salary_cap = int(tel.get("salary_cap") or club_state_dict.get("salary_cap") or (1200 if is_incumbent_partner else 750))
+    payroll = int(tel.get("payroll", min(salary_cap, 650)))
+    player_bonus_sum = int(tel.get("player_bonus_sum", club_state_dict.get("player_bonus") or 0))
+    stars_count = int(tel.get("stars_count", max(0, player_bonus_sum // 4)))
+    has_igl = bool(tel.get("has_igl", True))
+    young_starters_count = int(tel.get("young_starters_count", 1))
+    domestic_ratio = float(tel.get("domestic_ratio", 0.8))
+    mvp_awards_24m = int(tel.get("mvp_awards_24m", 0))
+    svp_awards_24m = int(tel.get("svp_awards_24m", 0))
+    player_upgrades_24m = int(tel.get("player_upgrades_24m", 0))
+    rookie_debuts_24m = int(tel.get("rookie_debuts_24m", 0))
+    roster_releases_24m = int(tel.get("roster_releases_24m", 0))
+    loyalty_events_24m = int(tel.get("loyalty_events_24m", 0))
+    career_intl_titles = int(tel.get("career_intl_titles", intl_titles))
+    career_regional_titles = int(tel.get("career_regional_titles", regional_titles))
+    campaign_has_matches = bool(tel.get("campaign_has_matches", len(placements_24m) > 0))
+    prize_money_24m = int(tel.get("prize_money_24m", prize_from_placements))
+    has_finance_telemetry = bool(tel.get("has_finance_telemetry", "cash_reserve" in tel or "media_rating" in tel))
+    owner_tier_val = int(tel.get("owner_tier", club_state_dict.get("owner_tier") or (4 if seed_org_tier == 1 else (2 if seed_org_tier == 2 else 1))))
+    owner_archetype_val = str(tel.get("owner_archetype") or club_state_dict.get("owner_archetype") or f"Owner Tier-{owner_tier_val}")
+    media_rating_val = int(tel.get("media_rating", club_state_dict.get("media_rating") or (78 if seed_org_tier == 1 else (64 if seed_org_tier == 2 else 48))))
+    cash_reserve_val = int(tel.get("cash_reserve", club_state_dict.get("cash_reserve") or 900))
+    last_net_k_val = int(tel.get("last_net_k", club_state_dict.get("last_net_k") or 0))
+    loss_tolerance_k_val = int(tel.get("loss_tolerance_k", club_state_dict.get("loss_tolerance_k") or (900 if owner_tier_val >= 4 else (550 if owner_tier_val == 3 else (300 if owner_tier_val == 2 else 150)))))
+    deficit_years_val = int(tel.get("consecutive_deficit_years", club_state_dict.get("consecutive_deficit_years") or 0))
 
-        if sc_key in ("mega_sponsor", "superteam_formed", "home_crowd_buff"):
-            fin_story_mod += 14.0
-            fan_story_mod += 10.0
-            ops_story_mod += 6.0
-        elif sc_key in ("rookie_prodigy", "ascension_miracle", "underdog_awakening"):
-            dev_story_mod += 18.0
-            fan_story_mod += 8.0
-        elif sc_key in ("mastermind_coach", "meta_innovator", "bootcamp_enlightenment"):
-            ops_story_mod += 14.0
-            dev_story_mod += 8.0
-        elif sc_key in ("financial_crisis", "org_turmoil"):
-            fin_story_mod -= 26.0
-            ops_story_mod -= 12.0
-        elif sc_key in ("internal_drama", "star_burnout", "igl_departure", "brain_drain"):
-            ops_story_mod -= 10.0
-            fan_story_mod -= 5.0
-        elif imp > 0:
-            fan_story_mod += 5.0
-            ops_story_mod += 4.0
-        elif imp < 0:
-            ops_story_mod -= 6.0
+    # ── 3. Dynamic Effective Org Base & Prestige (Thoát khỏi mác org_tier tĩnh!) ──
+    seed_base_map = {1: 74.0, 2: 66.0, 3: 58.0}
+    seed_base = seed_base_map.get(seed_org_tier, 65.0)
 
-    # ── Nền tảng Tổ chức (Org Baseline) theo Tier + Uy tín câu lạc bộ ──
-    # Tier 1 (T1, SEN, FNC, LOUD, EDG, PRX, ZETA, GEN, DRX, KC, G2, VIT, TL...): Nền tảng cộng đồng/fan/vận hành rất mạnh
-    tier_base_map = {1: 76.0, 2: 65.0, 3: 55.0}
-    org_base = tier_base_map.get(org_tier, 64.0)
+    # Partner cũ chỉ giữ +1.5đ liên kết thương mại nếu không sụp đổ; nếu bết bát thì mất hẳn ưu thế (+0 hoặc -2)
     if is_incumbent_partner:
-        org_base += 5.5  # Đội Partner đương nhiệm có sẵn hệ thống vận hành & kênh fan VCT
+        if len(placements_24m) >= 3 and win_rate < 0.32 and intl_appearances == 0:
+            incumbent_adj = -2.0
+        elif len(placements_24m) >= 3 and win_rate < 0.40 and intl_appearances == 0:
+            incumbent_adj = 0.0
+        else:
+            incumbent_adj = 1.5
+    else:
+        incumbent_adj = 0.0
 
-    # Hiệu ứng phong độ và thành tích (Global Elo) lên sức hút truyền thông & tài trợ
-    perf_momentum = clamp((power_score - 1440.0) / 220.0, 0.0, 1.0) * 18.0
-    intl_clout = min(20.0, intl_appearances * 4.5 + intl_titles * 7.0 + regional_titles * 3.5)
+    elo_prestige = clamp((power_score - 1500.0) / 22.0, -9.0, 11.0)
+    prize_prestige = min(8.0, (prize_money_24m / 100_000.0) * 2.2)
+    trophy_prestige = min(14.0, intl_titles * 7.0 + intl_appearances * 2.8 + regional_titles * 3.0)
+    legacy_prestige = min(6.0, career_intl_titles * 2.5 + career_regional_titles * 1.0)
+    story_prestige = clamp((fin_story_mod + fan_story_mod) * 0.22, -8.0, 8.0)
 
-    # ── TÍNH ĐIỂM CHI TIẾT 19 CHỈ SỐ (A1..E3) ──
+    effective_org_base = clamp(
+        seed_base + incumbent_adj + elo_prestige + prize_prestige + trophy_prestige + legacy_prestige + story_prestige,
+        40.0, 96.0,
+    )
+    effective_org_tier = 1 if effective_org_base >= 76.0 else (2 if effective_org_base >= 65.0 else 3)
+
+    perf_momentum = clamp((power_score - 1420.0) / 240.0, 0.0, 1.0) * 20.0
+    intl_clout = min(24.0, intl_appearances * 4.5 + intl_titles * 7.5 + regional_titles * 3.5)
+
+    # ── 4. TÍNH ĐIỂM CHI TIẾT 19 CHỈ SỐ (A1..E3) — Ưu tiên dữ liệu thực, giảm tối đa hash nhiễu ──
     seed_prefix = f"{short_code}_{evaluation_year}"
+    roster_valid_now = (not has_player_telemetry) or (
+        starters_count == 5 and roles_ok and imports_count <= 2 and payroll <= salary_cap
+    )
 
-    # 1. Pillar A: Community Growth (25 pts)
+    # Pillar A: Community Growth (20 pts)
     a1_actual = clamp(
-        org_base + _det_offset(f"{seed_prefix}_A1", -5.0, 9.0) + (regional_podiums * 3.0) + (fan_story_mod * 0.3),
-        15.0, 100.0
+        effective_org_base * 0.72 + min(15.0, len(placements_24m) * 2.2) + (regional_podiums * 3.5)
+        + (domestic_ratio * 10.0) + (fan_story_mod * 0.2) + _det_offset(f"{seed_prefix}_A1", -1.5, 1.5),
+        15.0, 100.0,
     )
     a2_actual = clamp(
-        (org_base * 0.92 + perf_momentum * 0.7 + _det_offset(f"{seed_prefix}_A2", -4.0, 8.0)) * market_norm,
-        18.0, 100.0
+        (effective_org_base * 0.74 + perf_momentum * 0.75 + min(12.0, stars_count * 4.0)
+         + _det_offset(f"{seed_prefix}_A2", -1.5, 1.5)) * market_norm,
+        18.0, 100.0,
     )
-    a3_actual = clamp(
-        org_base * 0.90 + dev_story_mod + max(0.0, (story_rating - base_rating) * 2.2) + _det_offset(f"{seed_prefix}_A3", -4.0, 10.0),
-        15.0, 100.0
-    )
+    if has_player_telemetry:
+        a3_actual = clamp(
+            48.0 + effective_org_base * 0.26 + min(16.0, young_starters_count * 6.0)
+            + min(18.0, player_upgrades_24m * 4.5 + rookie_debuts_24m * 3.5)
+            + dev_story_mod + _det_offset(f"{seed_prefix}_A3", -1.5, 1.5),
+            15.0, 100.0,
+        )
+    else:
+        a3_actual = clamp(
+            effective_org_base * 0.86 + dev_story_mod + max(0.0, (power_score - 1500.0) * 0.05)
+            + _det_offset(f"{seed_prefix}_A3", -1.5, 1.5),
+            15.0, 100.0,
+        )
     a4_actual = clamp(
-        (org_base + _det_offset(f"{seed_prefix}_A4", -4.0, 9.0) + (4.0 if region_slug == "china" else 2.0)) * (market_norm * 0.97),
-        20.0, 100.0
+        (effective_org_base * 0.68 + domestic_ratio * 22.0 + (4.0 if region_slug == "china" else 1.5)
+         + _det_offset(f"{seed_prefix}_A4", -1.5, 1.5)) * (market_norm * 0.97),
+        20.0, 100.0,
     )
 
-    # 2. Pillar B: Fandom & Content (25 pts)
+    # Pillar B: Fandom & Content (20 pts) — tích hợp Sức mạnh Media & Marketing thực tế
+    media_score_boost = clamp((media_rating_val - 62) * 0.28, -5.0, 9.5) if has_finance_telemetry else 0.0
     b1_actual = clamp(
-        (org_base * 0.95 + intl_clout * 0.85 + fan_story_mod + _det_offset(f"{seed_prefix}_B1", -3.0, 8.0)) * market_norm,
-        20.0, 100.0
+        (effective_org_base * 0.72 + intl_clout * 0.80 + min(10.0, stars_count * 3.5) + media_score_boost
+         + fan_story_mod * 0.75 + _det_offset(f"{seed_prefix}_B1", -1.5, 1.5)) * market_norm,
+        20.0, 100.0,
     )
     b2_actual = clamp(
-        org_base * 0.88 + perf_momentum * 0.85 + intl_clout * 0.9 + fan_story_mod * 0.6 + _det_offset(f"{seed_prefix}_B2", -4.0, 8.0),
-        20.0, 100.0
+        effective_org_base * 0.60 + perf_momentum * 0.85 + intl_clout * 0.85 + (media_score_boost * 0.5)
+        + min(14.0, mvp_awards_24m * 1.4 + svp_awards_24m * 0.9 + stars_count * 3.0)
+        + fan_story_mod * 0.55 + _det_offset(f"{seed_prefix}_B2", -1.5, 1.5),
+        20.0, 100.0,
     )
-    # B3 là Qualitative Rubric (0..5)
     b3_raw_100 = clamp(
-        org_base * 0.92 + intl_clout * 0.5 + fan_story_mod * 0.5 + _det_offset(f"{seed_prefix}_B3", -4.0, 8.0),
-        25.0, 98.0
+        effective_org_base * 0.68 + intl_clout * 0.55 + min(10.0, stars_count * 3.5) + media_score_boost
+        + fan_story_mod * 0.45 + _det_offset(f"{seed_prefix}_B3", -1.5, 1.5),
+        25.0, 98.0,
     )
     b3_rubric = round(clamp(b3_raw_100 / 20.0, 1.5, 5.0), 2)
     b4_actual = clamp(
-        52.0 + (org_base - 55.0) * 0.7 + (win_rate * 22.0) + _det_offset(f"{seed_prefix}_B4", -3.0, 6.0),
-        30.0, 95.0
+        36.0 + effective_org_base * 0.34 + (win_rate * 26.0) + min(8.0, loyalty_events_24m * 4.0)
+        - min(10.0, max(0, roster_releases_24m - 3) * 2.5) + _det_offset(f"{seed_prefix}_B4", -1.5, 1.5),
+        24.0, 95.0,
     )
 
-    # 3. Pillar C: Business Sustainability (20 pts)
+    # Pillar C: Business Sustainability (20 pts) — tích hợp Quỹ dự trữ, Doanh thu Media & Khả năng Gồng lỗ
+    prize_factor = min(24.0, (prize_money_24m / 35_000.0) * 3.0)
+    if has_player_telemetry:
+        cap_ratio = payroll / max(1, salary_cap)
+        if payroll > salary_cap:
+            payroll_eff = -14.0
+        elif cap_ratio >= 0.45:
+            payroll_eff = 7.0
+        else:
+            payroll_eff = 1.0
+    else:
+        payroll_eff = 3.0
+    if has_finance_telemetry:
+        reserve_bonus_pts = clamp((cash_reserve_val - 700) / 140.0, -14.0, 11.0)
+        media_rev_pts = clamp((media_rating_val - 60) * 0.20, -4.0, 7.5)
+        owner_buf_pts = (owner_tier_val - 2) * 2.2
+        deficit_pen = max(0, deficit_years_val - 1) * 5.0
+        fin_real_mod = reserve_bonus_pts + media_rev_pts + owner_buf_pts - deficit_pen
+    else:
+        fin_real_mod = 0.0
     c1_actual = clamp(
-        org_base * 0.96 + fin_story_mod + (intl_clout * 0.45) + _det_offset(f"{seed_prefix}_C1", -5.0, 8.0),
-        18.0, 100.0
+        effective_org_base * 0.62 + prize_factor + payroll_eff + fin_story_mod + fin_real_mod
+        + intl_clout * 0.3 + _det_offset(f"{seed_prefix}_C1", -1.5, 1.5),
+        12.0, 100.0,
     )
-    c2_actual = clamp(
-        82.0 + (8.0 if org_tier == 1 else (3.0 if org_tier == 2 else -2.0)) + (fin_story_mod * 0.55) + _det_offset(f"{seed_prefix}_C2", -4.0, 6.0),
-        25.0, 100.0
-    )
+    if has_player_telemetry:
+        c2_base = 86.0
+        if payroll > salary_cap:
+            c2_base -= 32.0
+        if starters_count != 5 or not roles_ok:
+            c2_base -= 22.0
+        if imports_count > 2:
+            c2_base -= 18.0
+        cap_util_bonus = min(8.0, (payroll / max(1, salary_cap)) * 8.0) if payroll <= salary_cap else 0.0
+        c2_actual = clamp(c2_base + cap_util_bonus + (fin_story_mod * 0.45) + _det_offset(f"{seed_prefix}_C2", -1.0, 1.0), 15.0, 100.0)
+    else:
+        c2_actual = clamp(
+            78.0 + (8.0 if effective_org_tier == 1 else (3.0 if effective_org_tier == 2 else -1.0))
+            + (fin_story_mod * 0.5) + _det_offset(f"{seed_prefix}_C2", -1.5, 1.5),
+            20.0, 100.0,
+        )
     c3_actual = clamp(
-        org_base * 0.90 + (intl_clout * 0.6) + (fin_story_mod * 0.7) + _det_offset(f"{seed_prefix}_C3", -5.0, 9.0),
-        20.0, 100.0
+        effective_org_base * 0.64 + min(18.0, (prize_money_24m / 30_000.0) * 2.2)
+        + (clamp((media_rating_val - 58) * 0.28, -4.0, 10.0) if has_finance_telemetry else 0.0)
+        + intl_clout * 0.5 + (fin_story_mod * 0.65) + _det_offset(f"{seed_prefix}_C3", -1.5, 1.5),
+        18.0, 100.0,
     )
-    # C4 là Qualitative Rubric (0..5)
     c4_raw_100 = clamp(
-        74.0 + (10.0 if org_tier == 1 else 2.0) + (fin_story_mod * 0.4) + _det_offset(f"{seed_prefix}_C4", -5.0, 7.0),
-        30.0, 98.0
+        78.0 + (6.0 if roster_valid_now else -18.0) + gov_story_mod + (fin_story_mod * 0.25)
+        + _det_offset(f"{seed_prefix}_C4", -1.5, 1.5),
+        20.0, 98.0,
     )
-    c4_rubric = round(clamp(c4_raw_100 / 20.0, 1.5, 5.0), 2)
+    c4_rubric = round(clamp(c4_raw_100 / 20.0, 1.0, 5.0), 2)
 
-    # 4. Pillar D: Operational Excellence (15 pts)
-    d1_actual = clamp(
-        org_base * 0.90 + ops_story_mod + (story_rating - 72.0) * 0.8 + _det_offset(f"{seed_prefix}_D1", -4.0, 7.0),
-        25.0, 100.0
-    )
-    # Đặc thù VCT China: chú trọng cơ sở vật chất Sân nhà (Home Venue Infrastructure)
-    cn_infra_bonus = 6.0 if (region_slug == "china" and org_tier in (1, 2)) else 0.0
+    # Pillar D: Operational Excellence (12 pts)
+    if has_player_telemetry:
+        d1_actual = clamp(
+            62.0 + effective_org_base * 0.24 + (10.0 if has_igl else -6.0) + (5.0 if bench_count >= 1 else 0.0)
+            + (ops_story_mod * 0.65) + _det_offset(f"{seed_prefix}_D1", -1.5, 1.5),
+            20.0, 100.0,
+        )
+    else:
+        d1_actual = clamp(
+            effective_org_base * 0.88 + ops_story_mod * 0.7 + _det_offset(f"{seed_prefix}_D1", -1.5, 1.5),
+            25.0, 100.0,
+        )
+    cn_infra_bonus = 5.0 if (region_slug == "china" and effective_org_tier in (1, 2)) else 0.0
     d2_actual = clamp(
-        org_base * 0.94 + cn_infra_bonus + (fin_story_mod * 0.35) + _det_offset(f"{seed_prefix}_D2", -4.0, 8.0),
-        25.0, 100.0
+        effective_org_base * 0.84 + cn_infra_bonus + (fin_story_mod * 0.35) + _det_offset(f"{seed_prefix}_D2", -1.5, 1.5),
+        22.0, 100.0,
     )
     d3_actual = clamp(
-        75.0 + (main_stage_appearances * 2.2) + (ops_story_mod * 0.4) + _det_offset(f"{seed_prefix}_D3", -4.0, 6.0),
-        30.0, 100.0
+        60.0 + min(22.0, main_stage_appearances * 3.0 + oq_appearances * 1.5)
+        + min(10.0, intl_appearances * 3.5) + (ops_story_mod * 0.45) + _det_offset(f"{seed_prefix}_D3", -1.5, 1.5),
+        25.0, 100.0,
     )
     d4_actual = clamp(
-        74.0 + (8.0 if org_tier == 1 else 2.0) + (ops_story_mod * 0.6) + (fin_story_mod * 0.3) + _det_offset(f"{seed_prefix}_D4", -4.0, 7.0),
-        28.0, 100.0
+        72.0 + effective_org_base * 0.16 + min(8.0, loyalty_events_24m * 4.0)
+        - min(18.0, max(0, roster_releases_24m - 2) * 3.2) + (ops_story_mod * 0.55)
+        + (fin_story_mod * 0.25) + _det_offset(f"{seed_prefix}_D4", -1.5, 1.5),
+        22.0, 100.0,
     )
 
-    # 5. Pillar E: Competitive Success (15 pts) — Bám sát thành tích & Global Elo thực tế 24 tháng
-    fallback_comp = clamp((story_rating - 65.0) * 2.4 + (power_score - 1440.0) * 0.14, 12.0, 92.0)
+    # Pillar E: Competitive Success (28 pts) — Thực lực, Thành tích & Phong độ thật 24M
+    elo_component = clamp((power_score - 1380.0) / 3.4, 0.0, 100.0)
     if len(placements_24m) > 0:
-        e1_from_placements = clamp(
-            tournament_points_raw * 1.65 + (intl_podiums * 6.5) + (win_rate * 22.0),
-            8.0, 100.0
-        )
-        e1_actual = round(0.78 * e1_from_placements + 0.22 * fallback_comp, 2)
+        placement_volume = clamp(tournament_points_raw * 1.35 + intl_podiums * 7.0 + intl_titles * 8.0, 0.0, 100.0)
+        placement_quality = clamp(avg_stage_pts * 4.2 + best_stage_pts * 1.3 + win_rate * 26.0, 0.0, 100.0)
+        e1_actual = round(clamp(0.45 * placement_volume + 0.35 * placement_quality + 0.20 * elo_component, 4.0, 100.0), 2)
     else:
-        e1_actual = round(fallback_comp, 2)
+        e1_actual = round(
+            clamp((story_rating - 64.0) * 2.1 + (power_score - 1440.0) * 0.14 + player_bonus_sum * 0.8, 12.0, 92.0),
+            2,
+        )
 
-    rating_delta = story_rating - base_rating
-    non_partner_breakthrough = 14.0 if (not is_incumbent_partner and main_stage_appearances >= 2) else 0.0
-    e2_actual = clamp(
-        52.0 + (rating_delta * 3.2) + dev_story_mod + non_partner_breakthrough + (win_rate * 18.0) + _det_offset(f"{seed_prefix}_E2", -3.0, 6.0),
-        15.0, 100.0
+    non_partner_breakthrough = (
+        14.0 if (not is_incumbent_partner and (main_stage_appearances >= 2 or intl_appearances >= 1))
+        else (6.0 if (not is_incumbent_partner and oq_qualified_count >= 1) else 0.0)
     )
+    if has_player_telemetry:
+        e2_actual = clamp(
+            38.0 + min(24.0, player_bonus_sum * 1.6) + min(12.0, stars_count * 4.0 + mvp_awards_24m * 1.2)
+            + min(12.0, player_upgrades_24m * 3.5) + (dev_story_mod * 0.7)
+            + non_partner_breakthrough + (win_rate * 12.0),
+            15.0, 100.0,
+        )
+    else:
+        e2_actual = clamp(
+            46.0 + max(0.0, (power_score - 1480.0) * 0.12) + (dev_story_mod * 0.7)
+            + non_partner_breakthrough + (win_rate * 18.0) + _det_offset(f"{seed_prefix}_E2", -1.5, 1.5),
+            15.0, 100.0,
+        )
+
+    both_years_bonus = 12.0 if (y1_points >= 8.0 and y2_points >= 8.0) else (6.0 if y2_points >= 12.0 else 0.0)
     e3_actual = clamp(
-        30.0 + (main_stage_appearances * 7.5) + (win_rate * 35.0) + (intl_appearances * 5.0),
-        15.0, 100.0
+        18.0 + (win_rate * 44.0) + both_years_bonus + min(14.0, intl_appearances * 4.0) + (elo_component * 0.16),
+        10.0, 100.0,
     )
 
     actual_Lookup = {
-        "grassroots_events": (a1_actual, "Verified Event Registry & Community Logs"),
-        "new_players": (a2_actual, "Riot Telemetry Attribution (Market-Normalized)"),
-        "development_programs": (a3_actual, "Academy & Youth Pathway Audit"),
-        "local_community": (a4_actual, "Regional Community Partnership Reports"),
-        "real_fanbase": (b1_actual, "Deduplicated Active Fanbase Telemetry"),
-        "engagement": (b2_actual, "Co-stream & Official Broadcast Watch-Time Analytics"),
-        "content_quality": (b3_rubric, "Dual-Reviewer Media Rubric Assessment (0-5)"),
-        "fan_retention": (b4_actual, "8-Quarter Cohort Return Analytics"),
-        "financial_health": (c1_actual, "Audited Financial Runway & Solvency Statements"),
-        "salary_compliance": (c2_actual, "League Payroll & Contract Fulfillment Audit"),
-        "revenue_diversification": (c3_actual, "Commercial Sponsorship Portfolio Review"),
-        "governance": (c4_rubric, "Corporate Governance & Ownership Audit (0-5)"),
-        "staffing": (d1_actual, "Coaching & Performance Staff Registry"),
-        "infrastructure": (d2_actual, "Training Facility & Arena Standards Inspection"),
-        "event_operations": (d3_actual, "Tournament Logistics & League Ops Report"),
-        "player_welfare": (d4_actual, "Player Association Welfare & Safety Audit"),
-        "tournament_results": (e1_actual, f"Official VCT Placements ({len(placements_24m)} stages, {total_cp_earned} CP)"),
-        "player_development": (e2_actual, f"Roster Progression & Rating Delta ({rating_delta:+.0f} OVR)"),
-        "competitive_consistency": (e3_actual, f"24M Win Rate ({win_rate * 100:.1f}%) & {main_stage_appearances} Main Stages"),
+        "grassroots_events": (a1_actual, f"Khu vực & Quốc nội ({len(placements_24m)} giải, {int(round(domestic_ratio * 100))}% nội binh)"),
+        "new_players": (a2_actual, f"Thị trường {country_info['short_name']} (x{market_norm:.2f}) & {stars_count} sao"),
+        "development_programs": (a3_actual, f"Tuyển thủ trẻ: {young_starters_count} | Thăng cấp: {player_upgrades_24m}"),
+        "local_community": (a4_actual, f"Tỷ lệ nội binh: {int(round(domestic_ratio * 100))}% ({country_info['short_name']})"),
+        "real_fanbase": (b1_actual, f"Danh hiệu QT: {intl_titles} | Xuất hiện QT: {intl_appearances}"),
+        "engagement": (b2_actual, f"Match MVP: {mvp_awards_24m} | SVP: {svp_awards_24m} | Sao +3..+5: {stars_count}"),
+        "content_quality": (b3_rubric, f"Media Rating: {media_rating_val}/99 · {len(storylines_24m)} sự kiện 24M"),
+        "fan_retention": (b4_actual, f"Win rate {win_rate * 100:.1f}% | Giữ khung (Loyalty: {loyalty_events_24m})"),
+        "financial_health": (c1_actual, f"Dự trữ: ${cash_reserve_val:,}K | Thưởng 24M: ${prize_money_24m:,} | Lương ${payroll}K/${salary_cap}K"),
+        "salary_compliance": (c2_actual, f"Payroll ${payroll}K/${salary_cap}K | Roles {'OK' if roles_ok else 'Thiếu'}"),
+        "revenue_diversification": (c3_actual, f"Media {media_rating_val} · Chủ Tier-{owner_tier_val} · Thưởng ${prize_money_24m:,}"),
+        "governance": (c4_rubric, f"Quản trị & Kỷ luật ({'Sạch' if not (fire_sale_flag or ego_clash_flag) else 'Có biến động'})"),
+        "staffing": (d1_actual, f"IGL: {'Có' if has_igl else 'Thiếu'} | Bench: {bench_count}"),
+        "infrastructure": (d2_actual, f"Org Tier Động: Tier-{effective_org_tier} (Gốc Tier-{seed_org_tier})"),
+        "event_operations": (d3_actual, f"Main Stages: {main_stage_appearances} | OQ: {oq_appearances}"),
+        "player_welfare": (d4_actual, f"Biến động cắt giảm 24M: {roster_releases_24m} lần"),
+        "tournament_results": (e1_actual, f"{len(placements_24m)} giải ({total_cp_earned} CP) | Elo {power_score:.0f}"),
+        "player_development": (e2_actual, f"Roster Bonus +{player_bonus_sum} | {stars_count} sao | {mvp_awards_24m} MVP"),
+        "competitive_consistency": (e3_actual, f"Win Rate {win_rate * 100:.1f}% ({total_matches_won}W-{total_matches_lost}L)"),
     }
 
     # ── Chấm điểm từng Category và Indicator ──
@@ -943,55 +1175,89 @@ def evaluate_club_partnership(
 
     total_score = round(total_score, 2)
 
-    # ── 3. Eligibility Gate (Section 3: Pass/Fail Before Scoring) ──
+    # ── 5. Eligibility Gate Thực Chất (6 cổng kiểm duyệt trước xét điểm) ──
+    active_competition_ok = (not campaign_has_matches) or (len(placements_24m) > 0)
+    competitive_viability_ok = (len(placements_24m) == 0) or (total_matches < 6) or (win_rate >= 0.12) or (e1_actual >= 8.0)
     gate_checks = [
-        {"key": "legal_identity", "label": "Tư cách pháp nhân & Định danh tổ chức hợp lệ", "passed": True},
-        {"key": "ownership_disclosure", "label": "Minh bạch cấu trúc sở hữu tối hậu ( Không công ty vỏ bọc )", "passed": True},
-        {"key": "financial_capacity", "label": "Chứng minh năng lực tài chính duy trì vận hành", "passed": c1_actual >= 22.0},
-        {"key": "contract_compliance", "label": "Hợp đồng tuyển thủ hợp lệ & Thực hiện đầy đủ nghĩa vụ lương thưởng", "passed": not compliance_breach_flag and c2_actual >= 35.0},
-        {"key": "competitive_integrity", "label": "Không vi phạm dàn xếp tỉ số, gian lận hoặc đạo đức nghiêm trọng", "passed": True},
-        {"key": "accurate_reporting", "label": "Báo cáo trung thực (Không mua bot follower / khai khống tài chính)", "passed": True},
+        {"key": "roster_integrity", "label": "Đội hình hợp chuẩn VCT (5 Starters, đủ 4 Role, <= 2 ngoại binh)", "passed": (not has_player_telemetry) or (starters_count == 5 and roles_ok and imports_count <= 2)},
+        {"key": "financial_capacity", "label": "Năng lực tài chính & Ngưỡng gồng lỗ (Không cạn vốn / bán máu)", "passed": (c1_actual >= 25.0) and (not (fire_sale_flag and c1_actual < 40.0)) and (not (has_finance_telemetry and cash_reserve_val < -loss_tolerance_k_val))},
+        {"key": "contract_compliance", "label": "Tuân thủ Quỹ lương (Salary Cap) & Nghĩa vụ hợp đồng tuyển thủ", "passed": ((not has_player_telemetry) or (payroll <= salary_cap)) and c2_actual >= 35.0},
+        {"key": "active_competition", "label": "Tham gia thi đấu chính thức trong chu kỳ 24 tháng", "passed": active_competition_ok},
+        {"key": "org_stability", "label": "Kỷ luật & Ổn định quản trị tổ chức (Kiểm soát khủng hoảng nội bộ)", "passed": c4_rubric >= 1.5},
+        {"key": "competitive_viability", "label": "Năng lực cạnh tranh tối thiểu trên sàn đấu VCT", "passed": competitive_viability_ok},
     ]
     gate_passed = all(ch["passed"] for ch in gate_checks)
 
-    # ── 6. Score Band (Section 6) ──
+    # ── 6. Score Band ──
     thresholds = cfg["score_thresholds"]
     if total_score >= thresholds["priority_renewal"]:
         score_band = "priority_renewal"
-        score_band_label = "Ứng viên Ưu tiên (85-100)"
+        score_band_label = f"Ứng viên Ưu tiên ({thresholds['priority_renewal']:.0f}-100)"
         score_band_color = "gold"
     elif total_score >= thresholds["eligible"]:
         score_band = "eligible"
-        score_band_label = "Đủ chuẩn Partner (75-84.99)"
+        score_band_label = f"Đủ chuẩn Partner ({thresholds['eligible']:.0f}-{thresholds['priority_renewal'] - 0.01:.2f})"
         score_band_color = "green"
     elif total_score >= thresholds["below_standard"]:
         score_band = "below_standard"
-        score_band_label = "Dưới chuẩn (65-74.99)"
+        score_band_label = f"Dưới chuẩn ({thresholds['below_standard']:.0f}-{thresholds['eligible'] - 0.01:.2f})"
         score_band_color = "amber"
     else:
         score_band = "not_eligible"
-        score_band_label = "Không đủ điều kiện (<65)"
+        score_band_label = f"Không đủ điều kiện (<{thresholds['below_standard']:.0f})"
         score_band_color = "red"
 
-    # ── 9. Quarterly Dashboard (8 Quý trong chu kỳ 24 tháng: Q1..Q8) ──
+    # ── 7. Quarterly Dashboard (Q1..Q8 bám tiến độ giải đấu thực tế trong 24M) ──
     quarterly_trend: List[Dict[str, Any]] = []
+    q_baseline = clamp(total_score - clamp((y2_points - y1_points) * 0.35, -10.0, 12.0), 35.0, 95.0)
     for q_idx in range(1, 9):
         q_year = (evaluation_year - 1) if q_idx <= 4 else evaluation_year
         q_num = q_idx if q_idx <= 4 else (q_idx - 4)
         q_label = f"{q_year}-Q{q_num}"
-        # Dao động nhẹ theo tiến trình năm 1 -> năm 2, hội tụ về total_score ở Q8
         if q_idx == 8:
             q_score = total_score
         else:
-            year_bias = -1.2 if (q_idx <= 4 and y2_points > y1_points) else (0.8 if (q_idx <= 4 and y1_points > y2_points) else 0.0)
-            wave = _det_offset(f"{seed_prefix}_Q{q_idx}", -2.4, 2.4) + year_bias * ((8 - q_idx) / 7.0)
-            q_score = round(clamp(total_score + wave, 35.0, 99.5), 2)
+            progress = q_idx / 8.0
+            interp = q_baseline + (total_score - q_baseline) * progress
+            q_boost = clamp((quarter_stage_pts.get(q_idx, 0.0) - avg_stage_pts) * 0.25, -4.5, 5.5) if stage_pts_list else 0.0
+            q_score = round(clamp(interp + q_boost, 30.0, 99.5), 2)
         quarterly_trend.append({
             "quarter_index": q_idx,
             "label": q_label,
             "total_score": q_score,
             "audit_status": "verified",
         })
+
+    # ── 8. Tóm tắt lý do đánh giá minh bạch (Evaluation Insights) ──
+    evaluation_insights: List[str] = []
+    if intl_titles > 0:
+        evaluation_insights.append(f"🏆 {intl_titles} chức vô địch Quốc tế & {intl_appearances} lần dự giải QT")
+    elif intl_appearances > 0:
+        evaluation_insights.append(f"🌍 {intl_appearances} lần góp mặt sân khấu Quốc tế")
+    if regional_titles > 0:
+        evaluation_insights.append(f"🥇 {regional_titles} chức vô địch VCT khu vực")
+    if not is_incumbent_partner and (main_stage_appearances >= 2 or intl_appearances >= 1):
+        evaluation_insights.append("🚀 Ngựa ô Challenger bứt phá mạnh từ vòng loại lên sân khấu chính")
+    if effective_org_tier < seed_org_tier:
+        evaluation_insights.append(f"📈 Thăng hạng uy tín tổ chức: Tier-{seed_org_tier} → Tier-{effective_org_tier}")
+    elif effective_org_tier > seed_org_tier:
+        evaluation_insights.append(f"📉 Suy giảm uy tín tổ chức: Tier-{seed_org_tier} → Tier-{effective_org_tier}")
+    if prize_money_24m >= 150_000:
+        evaluation_insights.append(f"💰 Thu nhập giải đấu mạnh: ${prize_money_24m:,} trong 24M")
+    if len(placements_24m) >= 3 and win_rate < 0.35 and intl_appearances == 0:
+        evaluation_insights.append(f"⚠️ Phong độ yếu ({win_rate * 100:.1f}% thắng, hụt toàn bộ giải QT)")
+    if fire_sale_flag:
+        evaluation_insights.append("💸 Chịu ảnh hưởng khủng hoảng tài chính / bán máu")
+    if has_player_telemetry and stars_count >= 2:
+        evaluation_insights.append(f"⭐ Sở hữu {stars_count} ngôi sao (+3..+5) & {mvp_awards_24m} Match MVP")
+    if has_finance_telemetry and cash_reserve_val >= 2000:
+        evaluation_insights.append(f"🏦 Quỹ dự trữ rất dày (${cash_reserve_val:,}K · Chủ Tier-{owner_tier_val})")
+    elif has_finance_telemetry and cash_reserve_val < -loss_tolerance_k_val:
+        evaluation_insights.append(f"🚨 Thủng ngưỡng gồng lỗ (${cash_reserve_val:,}K / giới hạn -${loss_tolerance_k_val}K)")
+    if has_finance_telemetry and media_rating_val >= 84:
+        evaluation_insights.append(f"📱 Thương hiệu Media & Marketing hàng đầu ({media_rating_val}/99)")
+    if has_player_telemetry and not has_igl:
+        evaluation_insights.append("⚠️ Đội hình thiếu IGL dẫn dắt chiến thuật")
 
     return {
         "club_id": club_id,
@@ -1003,7 +1269,9 @@ def evaluate_club_partnership(
         "country_name": country_info["country_name"],
         "country_short_name": country_info["short_name"],
         "country_flag": country_info["flag"],
-        "org_tier": org_tier,
+        "org_tier": effective_org_tier,
+        "seed_org_tier": seed_org_tier,
+        "effective_org_tier": effective_org_tier,
         "was_partner": is_incumbent_partner,
         "story_rating": int(story_rating),
         "power_score": round(power_score, 1),
@@ -1019,6 +1287,7 @@ def evaluate_club_partnership(
         "passed_all_floors": passed_all_floors,
         "failed_floors": failed_floors_list,
         "fully_qualified": gate_passed and passed_all_floors and (total_score >= float(cfg["program"]["minimum_total_score"])),
+        "evaluation_insights": evaluation_insights[:4],
         "categories": categories_result,
         "quarterly_trend": quarterly_trend,
         "stats_24m": {
@@ -1031,6 +1300,23 @@ def evaluate_club_partnership(
             "matches_won": total_matches_won,
             "matches_lost": total_matches_lost,
             "win_rate": round(win_rate * 100, 1),
+            "prize_money_24m": prize_money_24m,
+            "prize_money_display": f"${prize_money_24m:,}",
+            "player_bonus": player_bonus_sum,
+            "stars_count": stars_count,
+            "mvp_count": mvp_awards_24m,
+            "svp_count": svp_awards_24m,
+            "has_igl": has_igl,
+            "roster_valid": roster_valid_now,
+            "payroll": payroll,
+            "salary_cap": salary_cap,
+            "owner_tier": owner_tier_val,
+            "owner_archetype": owner_archetype_val,
+            "media_rating": media_rating_val,
+            "cash_reserve": cash_reserve_val,
+            "last_net_k": last_net_k_val,
+            "loss_tolerance_k": loss_tolerance_k_val,
+            "consecutive_deficit_years": deficit_years_val,
             "storyline_notes": storyline_notes,
         },
     }
@@ -1057,16 +1343,16 @@ def evaluate_region_partnership(
     capacity = int(cfg["program"].get("regional_capacity", 8))
     min_total = float(cfg["program"].get("minimum_total_score", 75.0))
 
-    # Sắp xếp:
+    # Sắp xếp công bằng theo thực chất:
     # Ưu tiên 1: Vượt qua Eligibility Gate (True > False)
-    # Ưu tiên 2: Vượt qua tất cả Category Floors (True > False)
-    # Ưu tiên 3: Tổng điểm 100 (total_score giảm dần)
-    # Ưu tiên 4: Điểm Competitive Success (E) giảm dần -> Power Score giảm dần
+    # Ưu tiên 2: Đạt chuẩn đầy đủ (Gate + All Floors + >= minimum_total_score)
+    # Ưu tiên 3: Tổng điểm 100 (total_score giảm dần — không để đội 62đ qua floor xếp trên đội 78đ!)
+    # Ưu tiên 4: Điểm Competitive Success (E) -> Global Elo
     sorted_clubs = sorted(
         copy.deepcopy(evaluated_clubs),
         key=lambda c: (
             1 if c["eligibility_gate"]["passed"] else 0,
-            1 if c["passed_all_floors"] else 0,
+            1 if c["fully_qualified"] else 0,
             c["total_score"],
             c["categories"]["competitive_success"]["score"],
             c["power_score"],

@@ -28,12 +28,13 @@ from engine.match import (
 VALORANT_MAPS = ['Ascent', 'Bind', 'Breeze', 'Haven', 'Lotus', 'Pearl', 'Split', 'Sunset', 'Abyss']
 
 SE_DOWNSTREAM_DEPS: Dict[str, Tuple[str, ...]] = {
-    'quarterfinal_1': ('semifinal_1', 'grand_final'),
-    'quarterfinal_2': ('semifinal_1', 'grand_final'),
-    'quarterfinal_3': ('semifinal_2', 'grand_final'),
-    'quarterfinal_4': ('semifinal_2', 'grand_final'),
-    'semifinal_1': ('grand_final',),
-    'semifinal_2': ('grand_final',),
+    'quarterfinal_1': ('semifinal_1', 'third_place_match', 'grand_final'),
+    'quarterfinal_2': ('semifinal_1', 'third_place_match', 'grand_final'),
+    'quarterfinal_3': ('semifinal_2', 'third_place_match', 'grand_final'),
+    'quarterfinal_4': ('semifinal_2', 'third_place_match', 'grand_final'),
+    'semifinal_1': ('third_place_match', 'grand_final'),
+    'semifinal_2': ('third_place_match', 'grand_final'),
+    'third_place_match': (),
     'grand_final': (),
 }
 
@@ -44,6 +45,7 @@ SE_MATCH_IDS: Tuple[str, ...] = (
     'quarterfinal_4',
     'semifinal_1',
     'semifinal_2',
+    'third_place_match',
     'grand_final',
 )
 
@@ -265,7 +267,7 @@ def _empty_se_match(match_id: str, label: str, bo: int) -> Dict[str, Any]:
 
 
 def init_empty_se_playoffs() -> Dict[str, Any]:
-    """Return initial waiting 8-team Single Elimination playoff state (no 3rd-place match)."""
+    """Return initial waiting 8-team Single Elimination playoff state (with Bo3 3rd-place decider)."""
     return {
         'status': 'waiting',
         'seeds': [],
@@ -276,6 +278,7 @@ def init_empty_se_playoffs() -> Dict[str, Any]:
             'quarterfinal_4': _empty_se_match('quarterfinal_4', 'Tứ kết 4 (#3 vs #6)', 3),
             'semifinal_1': _empty_se_match('semifinal_1', 'Bán kết 1', 3),
             'semifinal_2': _empty_se_match('semifinal_2', 'Bán kết 2', 3),
+            'third_place_match': _empty_se_match('third_place_match', 'Tranh hạng 3 (BO3)', 3),
             'grand_final': _empty_se_match('grand_final', 'Chung kết Tổng (BO5)', 5),
         },
     }
@@ -317,7 +320,7 @@ def sync_se_playoffs_wiring(
     state: Dict[str, Any],
     on_complete_fn: Optional[Callable[[Dict[str, Any]], None]] = None,
 ) -> None:
-    """Propagate QF -> SF -> GF winners and invoke completion hook once GF finishes."""
+    """Propagate QF -> SF -> GF / 3rd-place and invoke completion hook once both GF & 3rd-place finish."""
     matches = state['playoffs']['matches']
     qf1, qf2, qf3, qf4 = (
         matches['quarterfinal_1'],
@@ -326,6 +329,10 @@ def sync_se_playoffs_wiring(
         matches['quarterfinal_4'],
     )
     sf1, sf2, gf = matches['semifinal_1'], matches['semifinal_2'], matches['grand_final']
+    tp = matches.get('third_place_match')
+    if tp is None:
+        tp = _empty_se_match('third_place_match', 'Tranh hạng 3 (BO3)', 3)
+        matches['third_place_match'] = tp
 
     if qf1['status'] == 'completed' and qf2['status'] == 'completed':
         if sf1['status'] == 'waiting':
@@ -344,8 +351,12 @@ def sync_se_playoffs_wiring(
             gf['team_a'], gf['team_b'] = sf1['winner'], sf2['winner']
             gf['team_a_id'], gf['team_b_id'] = _cid(sf1['winner']), _cid(sf2['winner'])
             gf['status'] = 'pending'
+        if tp['status'] == 'waiting':
+            tp['team_a'], tp['team_b'] = sf1['loser'], sf2['loser']
+            tp['team_a_id'], tp['team_b_id'] = _cid(sf1['loser']), _cid(sf2['loser'])
+            tp['status'] = 'pending'
 
-    if gf['status'] == 'completed' and on_complete_fn:
+    if gf['status'] == 'completed' and tp['status'] == 'completed' and on_complete_fn:
         on_complete_fn(state)
 
 
@@ -353,8 +364,11 @@ def reset_downstream_se_playoffs(state: Dict[str, Any], edited_match_id: str) ->
     """Clear SE playoff matches downstream of `edited_match_id` before re-propagating."""
     po_matches = state['playoffs']['matches']
     for downstream_id in SE_DOWNSTREAM_DEPS.get(edited_match_id, ()):
-        m = po_matches[downstream_id]
-        po_matches[downstream_id] = _empty_se_match(downstream_id, m['label'], m['bo'])
+        if downstream_id in po_matches:
+            m = po_matches[downstream_id]
+            po_matches[downstream_id] = _empty_se_match(downstream_id, m['label'], m['bo'])
+        elif downstream_id == 'third_place_match':
+            po_matches[downstream_id] = _empty_se_match('third_place_match', 'Tranh hạng 3 (BO3)', 3)
 
     state['playoffs']['status'] = 'in_progress'
     state['status'] = 'playoffs'
@@ -444,7 +458,7 @@ def resolve_se_playoff_match(
 # ─────────────────────────────────────────────────────────────────────────────
 
 def generate_se_playoffs_templates(seeded_teams: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Build 7 Single-Elimination DB match templates for #1..#8 (#1v#8, #4v#5, #2v#7, #3v#6)."""
+    """Build 8 Single-Elimination DB match templates for #1..#8 (#1v#8, #4v#5, #2v#7, #3v#6 + Bo3 3rd place)."""
     if len(seeded_teams) != 8:
         raise ValueError(f"8 teams required for Single Elimination playoffs, got {len(seeded_teams)}")
     ordered = sorted(seeded_teams, key=lambda t: int(t.get('bracket_seed') or t.get('seed') or 999))
@@ -491,6 +505,14 @@ def generate_se_playoffs_templates(seeded_teams: List[Dict[str, Any]]) -> List[D
             'sources': {
                 'team_a': {'type': 'winner_of', 'value': 'quarterfinal_3'},
                 'team_b': {'type': 'winner_of', 'value': 'quarterfinal_4'},
+            },
+        },
+        {
+            'round_type': 'third_place',
+            'round_name': 'third_place_match',
+            'sources': {
+                'team_a': {'type': 'loser_of', 'value': 'semifinal_1'},
+                'team_b': {'type': 'loser_of', 'value': 'semifinal_2'},
             },
         },
         {

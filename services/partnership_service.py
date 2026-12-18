@@ -13,7 +13,8 @@ from typing import Dict, List, Any, Optional
 from models import (
     db, Club, Region, Campaign, CampaignClubState,
     CampaignStage, CampaignSeason, CampaignStagePlacement,
-    CampaignStoryline, CampaignPartnershipReview
+    CampaignStoryline, CampaignPartnershipReview,
+    CampaignPlayer, CampaignMatchRecord, CampaignPlayerEvent, CampaignTransferLog,
 )
 from engine.partnership import (
     DEFAULT_PARTNERSHIP_CONFIG,
@@ -221,6 +222,83 @@ def generate_partnership_evaluation(
     club_states = CampaignClubState.query.filter_by(campaign_id=campaign_id).all()
     cs_by_club = {cs.club_id: cs for cs in club_states}
 
+    # Thu thập dữ liệu thực tế 24 tháng từ Player System, Match MVP/SVP, Rostermania & Tiền thưởng
+    from engine.player_engine import (
+        check_4_roles_covered,
+        calculate_roster_payroll,
+        calculate_roster_bonus,
+        is_cross_region_import,
+        is_foreign_player,
+        get_club_salary_cap,
+    )
+
+    active_players_all = CampaignPlayer.query.filter_by(
+        campaign_id=campaign_id, status="active"
+    ).all()
+    players_by_club: Dict[int, Dict[str, List[Dict[str, Any]]]] = {}
+    for pl in active_players_all:
+        if not pl.club_id:
+            continue
+        bucket = players_by_club.setdefault(pl.club_id, {"starter": [], "bench": []})
+        slot = "bench" if pl.roster_slot == "bench" else "starter"
+        bucket[slot].append(pl.to_dict())
+
+    mvp_by_club: Dict[int, int] = {}
+    svp_by_club: Dict[int, int] = {}
+    match_rows = CampaignMatchRecord.query.filter(
+        CampaignMatchRecord.campaign_id == campaign_id,
+        CampaignMatchRecord.year.in_(window_years),
+    ).all()
+    for mr in match_rows:
+        if mr.winner_id and mr.mvp_player_id is not None:
+            mvp_by_club[mr.winner_id] = mvp_by_club.get(mr.winner_id, 0) + 1
+        if mr.winner_id and mr.svp_player_id is not None:
+            loser_id = mr.team_b_id if mr.winner_id == mr.team_a_id else mr.team_a_id
+            if loser_id:
+                svp_by_club[loser_id] = svp_by_club.get(loser_id, 0) + 1
+
+    upgrades_by_club: Dict[int, int] = {}
+    debuts_by_club: Dict[int, int] = {}
+    for pe in CampaignPlayerEvent.query.filter(
+        CampaignPlayerEvent.campaign_id == campaign_id,
+        CampaignPlayerEvent.year.in_(window_years),
+        CampaignPlayerEvent.club_id.isnot(None),
+    ).all():
+        if pe.event_type == "rating_change" and (pe.title or "").startswith("📈"):
+            upgrades_by_club[pe.club_id] = upgrades_by_club.get(pe.club_id, 0) + 1
+        elif pe.event_type == "merit_star":
+            upgrades_by_club[pe.club_id] = upgrades_by_club.get(pe.club_id, 0) + 1
+        elif pe.event_type == "debut":
+            debuts_by_club[pe.club_id] = debuts_by_club.get(pe.club_id, 0) + 1
+
+    releases_by_club: Dict[int, int] = {}
+    loyalty_by_club: Dict[int, int] = {}
+    for tl in CampaignTransferLog.query.filter(
+        CampaignTransferLog.campaign_id == campaign_id,
+        CampaignTransferLog.year.in_(window_years),
+    ).all():
+        if tl.action_type in ("released", "benched"):
+            releases_by_club[tl.club_id] = releases_by_club.get(tl.club_id, 0) + 1
+        elif tl.action_type in ("stay_brotherhood", "stay_superteam"):
+            loyalty_by_club[tl.club_id] = loyalty_by_club.get(tl.club_id, 0) + 1
+
+    career_intl_titles: Dict[int, int] = {}
+    career_reg_titles: Dict[int, int] = {}
+    intl_keys = {"major", "master", "gauntlet", "ewc", "champion"}
+    reg_keys = {"kickoff", "stage1", "stage2"}
+    for hpl in CampaignStagePlacement.query.filter(
+        CampaignStagePlacement.campaign_id == campaign_id,
+        CampaignStagePlacement.year <= eval_year,
+        CampaignStagePlacement.rank == 1,
+    ).all():
+        if hpl.stage_key in intl_keys:
+            career_intl_titles[hpl.club_id] = career_intl_titles.get(hpl.club_id, 0) + 1
+        elif hpl.stage_key in reg_keys:
+            career_reg_titles[hpl.club_id] = career_reg_titles.get(hpl.club_id, 0) + 1
+
+    has_any_players = len(active_players_all) > 0
+    campaign_has_matches = len(placements_q) > 0
+
     regions_eval: Dict[str, Any] = {}
     total_retained = 0
     total_promoted = 0
@@ -245,6 +323,77 @@ def generate_partnership_evaluation(
             c_placements = placements_by_club.get(club.id, [])
             c_storylines = storylines_by_club.get(club.id, [])
 
+            c_roster = players_by_club.get(club.id, {"starter": [], "bench": []})
+            starters = c_roster["starter"]
+            bench = c_roster["bench"]
+            c_info = get_club_country_info(club.short_code, reg_slug)
+            s_cap = (cs.salary_cap if cs and cs.salary_cap else get_club_salary_cap(club.short_code, bool(cs.is_partner if cs else False), reg_slug))
+
+            if has_any_players and starters:
+                roles_ok, _, _ = check_4_roles_covered(starters)
+                imports_cnt = sum(1 for sp in starters if is_cross_region_import(sp.get("nationality", ""), reg_slug))
+                foreign_cnt = sum(1 for sp in starters if is_foreign_player(sp.get("nationality", ""), c_info["country_code"], reg_slug))
+                dom_ratio = max(0.0, 1.0 - (foreign_cnt / max(1, len(starters))))
+                payroll = calculate_roster_payroll(starters, bench)
+                p_bonus_sum = calculate_roster_bonus(starters)
+                stars_cnt = sum(1 for sp in starters if int(sp.get("bonus_rating") or 0) >= 3)
+                has_igl = any(bool(sp.get("is_igl")) for sp in (starters + bench))
+                young_cnt = sum(1 for sp in starters if int(sp.get("age") or 22) <= 21)
+                has_club_tel = True
+            else:
+                roles_ok = True
+                imports_cnt = 0
+                dom_ratio = 0.8
+                payroll = min(s_cap, 650)
+                p_bonus_sum = int(cs.player_bonus or 0) if cs else 0
+                stars_cnt = max(0, p_bonus_sum // 4)
+                has_igl = True
+                young_cnt = 1
+                has_club_tel = False
+
+            from engine.finance import get_club_financial_profile, get_owner_profile
+            def_fp = get_club_financial_profile(club.short_code, reg_slug, bool(cs.is_partner if cs else False))
+            o_tier = int(cs.owner_tier) if (cs and cs.owner_tier is not None) else def_fp["owner_tier"]
+            m_rat = int(cs.media_rating) if (cs and cs.media_rating is not None) else def_fp["media_rating"]
+            c_res = int(cs.cash_reserve) if (cs and cs.cash_reserve is not None) else def_fp["cash_reserve"]
+            def_yrs = int(cs.consecutive_deficit_years or 0) if cs else 0
+            l_net = int(cs.last_net_k or 0) if cs else 0
+            loss_tol = int(get_owner_profile(o_tier)["loss_tolerance_k"])
+            o_arch = (cs.owner_archetype if (cs and cs.owner_archetype) else def_fp["owner_archetype"])
+
+            telemetry_24m = {
+                "has_player_telemetry": has_club_tel,
+                "has_finance_telemetry": cs is not None,
+                "starters_count": len(starters) if has_club_tel else 5,
+                "bench_count": len(bench),
+                "roles_ok": roles_ok,
+                "imports_count": imports_cnt,
+                "payroll": payroll,
+                "salary_cap": s_cap,
+                "owner_tier": o_tier,
+                "owner_archetype": o_arch,
+                "media_rating": m_rat,
+                "cash_reserve": c_res,
+                "last_net_k": l_net,
+                "loss_tolerance_k": loss_tol,
+                "consecutive_deficit_years": def_yrs,
+                "player_bonus_sum": p_bonus_sum,
+                "stars_count": stars_cnt,
+                "has_igl": has_igl,
+                "young_starters_count": young_cnt,
+                "domestic_ratio": dom_ratio,
+                "mvp_awards_24m": mvp_by_club.get(club.id, 0),
+                "svp_awards_24m": svp_by_club.get(club.id, 0),
+                "player_upgrades_24m": upgrades_by_club.get(club.id, 0),
+                "rookie_debuts_24m": debuts_by_club.get(club.id, 0),
+                "roster_releases_24m": releases_by_club.get(club.id, 0),
+                "loyalty_events_24m": loyalty_by_club.get(club.id, 0),
+                "career_intl_titles": career_intl_titles.get(club.id, 0),
+                "career_regional_titles": career_reg_titles.get(club.id, 0),
+                "campaign_has_matches": campaign_has_matches,
+                "prize_money_24m": sum(int(pl.get("prize_money") or 0) for pl in c_placements),
+            }
+
             ev = evaluate_club_partnership(
                 club_dict=c_dict,
                 club_state_dict=cs_dict,
@@ -252,6 +401,7 @@ def generate_partnership_evaluation(
                 storylines_24m=c_storylines,
                 evaluation_year=eval_year,
                 config=DEFAULT_PARTNERSHIP_CONFIG,
+                telemetry_24m=telemetry_24m,
             )
             evaluated_clubs.append(ev)
 

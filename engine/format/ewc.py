@@ -6,7 +6,7 @@ Format (VCT International Logic v1.1):
   * 16 Qualifier Teams (8 Regional Qualifiers + 8 Global Elo At-large)
 - Stage 1: Swiss Qualifier (16 teams, Bo3, 3W/3L) -> 8 advance
 - Stage 2: Main Swiss (16 teams: 8 Direct + 8 Qualifier advancers, fresh 0-0, Bo3, 3W/3L) -> 8 advance
-- Stage 3: Playoffs (8 teams Single Elimination, QF/SF Bo3, GF Bo5, NO 3rd-place match)
+- Stage 3: Playoffs (8 teams Single Elimination, QF/SF Bo3, 3rd-place Bo3, GF Bo5)
 """
 
 from typing import Any, Dict, List, Tuple
@@ -21,7 +21,7 @@ def ewc_format_config() -> Dict[str, Any]:
         'direct_main_swiss': 8,
         'playoff_teams': 8,
         'playoff_type': 'single_elim',
-        'third_place_match': False,
+        'third_place_match': True,
         'swiss_win_target': 3,
         'swiss_loss_target': 3,
     }
@@ -50,7 +50,7 @@ def partition_ewc_teams(teams: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any
 
 
 def generate_ewc_playoffs_draw(seeded_teams: List[Dict[str, Any]], *_legacy_unused) -> List[Dict[str, Any]]:
-    """Generate 8-team Single Elimination match templates (#1v#8, #4v#5, #2v#7, #3v#6, no 3rd-place)."""
+    """Generate 8-team Single Elimination match templates (#1v#8, #4v#5, #2v#7, #3v#6 + Bo3 3rd-place)."""
     if len(seeded_teams) == 4 and _legacy_unused:
         # Backward safety if 2 lists (winners, runners) were passed
         seeded_teams = list(seeded_teams) + list(_legacy_unused[0])

@@ -233,9 +233,11 @@ def _progress_sequential_swiss(tournament):
         return {'action': 'waiting'}
 
     standings = get_sequential_swiss_standings_raw(tournament, s_key)
-    active = [s['team'] for s in standings if s['wins'] < 3 and s['losses'] < 3]
+    from engine.format.swiss_v2 import get_swiss_rules
+    w_target, l_target, max_rnds = get_swiss_rules(len(standings))
+    active = [s['team'] for s in standings if s['wins'] < w_target and s['losses'] < l_target]
 
-    if active and current_round < 5:
+    if active and current_round < max_rnds:
         next_round = current_round + 1
         pairs = generate_swiss_matches(tournament, next_round, stage_key=s_key)
         if pairs:
@@ -513,6 +515,9 @@ def _is_bracket_finished(tournament):
     gf = Match.query.filter_by(tournament_id=tournament.id, round_type='grand').first()
     if not (gf and gf.status == 'completed'):
         return False
+    tp = Match.query.filter_by(tournament_id=tournament.id, round_type='third_place').first()
+    if tp and tp.status != 'completed':
+        return False
     _finalize_tournament(tournament)
     return True
 
@@ -537,16 +542,23 @@ def _finalize_tournament(tournament):
     rank_map[gf.loser_id] = 2
 
     if tournament.type in ('ewc', 'champion'):
-        # 8-team Single Elimination (NO 3rd-place match -> Semifinal losers tied 3rd-4th)
+        # 8-team Single Elimination (Bo3 3rd-place decider determines #3 and #4)
         seed_by_cid = {pp.club_id: (pp.seed or 99) for pp in tournament.participants}
-        sf_losers = []
-        for sf in ('semifinal_1', 'semifinal_2'):
-            m = completed.get(sf)
-            if m and m.loser_id and m.loser_id not in rank_map:
-                sf_losers.append(m.loser_id)
-        sf_losers.sort(key=lambda cid: (seed_by_cid.get(cid, 99), cid))
-        for idx, cid in enumerate(sf_losers):
-            rank_map[cid] = 3 + idx
+        tp = completed.get('third_place_match')
+        if tp and tp.winner_id and tp.loser_id:
+            if tp.winner_id not in rank_map:
+                rank_map[tp.winner_id] = 3
+            if tp.loser_id not in rank_map:
+                rank_map[tp.loser_id] = 4
+        else:
+            sf_losers = []
+            for sf in ('semifinal_1', 'semifinal_2'):
+                m = completed.get(sf)
+                if m and m.loser_id and m.loser_id not in rank_map:
+                    sf_losers.append(m.loser_id)
+            sf_losers.sort(key=lambda cid: (seed_by_cid.get(cid, 99), cid))
+            for idx, cid in enumerate(sf_losers):
+                rank_map[cid] = 3 + idx
 
         # Quarterfinal losers: #5..#8 (5th-8th tied)
         qf_losers = []

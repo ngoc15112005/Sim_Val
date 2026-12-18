@@ -144,7 +144,7 @@
         {% elif campaign.current_stage == 'ewc_qualifier' %}
           16 đội Phase 1 (Single Elim) tranh 2 suất tiến vào Phase 2 cùng 6 đội Stage 1 (Double Elim). Hai đội lọt vào Chung kết giành vé EWC!
         {% elif campaign.current_stage == 'gauntlet' %}
-          16 đội (Top 4 mỗi khu vực từ Stage 1): 3 tầng Swiss 8 đội (Bo3, 3W/3L, 0-0 độc lập) ➔ Playoffs 4 đội Double Elimination (Grand Final Bo5)!
+          16 đội (Top 4 mỗi khu vực từ Stage 1): 3 tầng Swiss 8 đội (Bo3, 2W/2L, 0-0 độc lập) ➔ Playoffs 4 đội Double Elimination (Grand Final Bo5)!
         {% elif campaign.current_stage == 'ewc' %}
           24 đội (8 Direct Stage 1 + 8 Regional Qualifier + 8 At-large Global Elo): Swiss Qualifier 16 đội ➔ Main Swiss 16 đội (0-0 độc lập) ➔ Playoffs 8 đội Single Elimination (Grand Final Bo5)!
         {% elif campaign.current_stage == 'oq_stage2' %}
@@ -360,7 +360,7 @@
         World Champion: <span style="color: #fbbf24;">{{ champion_data.result.champion.name }} ({{ champion_data.result.champion.short_code }})</span> (+10 Rating)
       </h3>
       <div style="font-size: 0.85em; color: var(--dim);">
-        Á quân: <strong style="color: #fff;">{{ champion_data.result.runner_up.name }} ({{ champion_data.result.runner_up.short_code }})</strong> (+6) • Đồng hạng 3-4: <strong style="color: #fff;">{{ champion_data.result.third_place.name if champion_data.result.third_place else 'N/A' }}</strong>{% if champion_data.result.fourth_place %}, <strong style="color: #fff;">{{ champion_data.result.fourth_place.name }}</strong>{% endif %} (+4)
+        Á quân: <strong style="color: #fff;">{{ champion_data.result.runner_up.name }} ({{ champion_data.result.runner_up.short_code }})</strong> (+6) • Hạng 3: <strong style="color: #fff;">{{ champion_data.result.third_place.name if champion_data.result.third_place else 'N/A' }}</strong> (+4) • Hạng 4: <strong style="color: #fff;">{{ champion_data.result.fourth_place.name if champion_data.result.fourth_place else 'N/A' }}</strong> (+2)
       </div>
     </div>
     <div style="display: flex; gap: 8px;">
@@ -384,7 +384,7 @@
         Nhà Vô Địch EWC: <span style="color: #4ade80;">{{ ewc_data.result.champion.name }} ({{ ewc_data.result.champion.short_code }})</span> (+5 Rating)
       </h3>
       <div style="font-size: 0.85em; color: var(--dim);">
-        Á quân: <strong style="color: #fff;">{{ ewc_data.result.runner_up.name }} ({{ ewc_data.result.runner_up.short_code }})</strong> (+3) • Đồng hạng 3-4: <strong style="color: #fff;">{{ ewc_data.result.third_place.name if ewc_data.result.third_place else 'N/A' }}</strong>{% if ewc_data.result.fourth_place %}, <strong style="color: #fff;">{{ ewc_data.result.fourth_place.name }}</strong>{% endif %} (+2)
+        Á quân: <strong style="color: #fff;">{{ ewc_data.result.runner_up.name }} ({{ ewc_data.result.runner_up.short_code }})</strong> (+3) • Hạng 3: <strong style="color: #fff;">{{ ewc_data.result.third_place.name if ewc_data.result.third_place else 'N/A' }}</strong> (+2) • Hạng 4: <strong style="color: #fff;">{{ ewc_data.result.fourth_place.name if ewc_data.result.fourth_place else 'N/A' }}</strong> (+1)
       </div>
     </div>
     <a href="/campaign/{{ campaign.id }}/stage/ewc" class="btn-sm" style="text-decoration: none; padding: 8px 14px; background: var(--surface); color: #fff; border: 1px solid var(--border); border-radius: 6px;">
@@ -730,6 +730,9 @@
                 </span>
                 <span id="club-payroll-display-{{ cs.club_id }}" style="font-size: 0.88em; color: var(--dim);">
                   ${{ rsum.payroll if rsum else 0 }}K / ${{ cs.salary_cap or 1200 }}K
+                </span>
+                <span style="font-size: 0.78em; color: #94a3b8;">
+                  🏦${{ cs.cash_reserve if cs.cash_reserve is not none else 900 }}K · 📱{{ cs.media_rating if cs.media_rating is not none else 65 }}
                 </span>
               </button>
             </td>

@@ -52,13 +52,30 @@ def calculate_player_salary(bonus_rating: int, is_flex: bool = False, roster_slo
     return int(base_sal)
 
 
-def get_club_salary_cap(short_code: str, is_partner: bool, region_slug: str = "pacific") -> int:
-    """Lấy mức trần quỹ lương ($K) hàng năm cho CLB dựa theo Partner & Org Tier."""
-    c_info = get_club_country_info(short_code, region_slug)
-    tier = int(c_info.get("org_tier", 2))
-    tier = max(1, min(3, tier))
-    bucket = "partner" if is_partner else "non_partner"
-    return int(SALARY_CAP_CONFIG[bucket].get(tier, 1200 if is_partner else 750))
+def get_club_salary_cap(
+    short_code: str,
+    is_partner: bool,
+    region_slug: str = "pacific",
+    owner_tier: Optional[int] = None,
+    cash_reserve: Optional[int] = None,
+    media_rating: Optional[int] = None,
+    consecutive_deficit_years: int = 0,
+    scenario_cap_delta: int = 0,
+) -> int:
+    """Lấy mức trần quỹ lương động ($K) hàng năm cho CLB dựa theo Gốc tài chính & Partner."""
+    from engine.finance import compute_dynamic_salary_cap, get_club_financial_profile
+
+    if owner_tier is not None or cash_reserve is not None or media_rating is not None:
+        prof = get_club_financial_profile(short_code, region_slug, is_partner)
+        return compute_dynamic_salary_cap(
+            is_partner=is_partner,
+            owner_tier=owner_tier if owner_tier is not None else prof["owner_tier"],
+            cash_reserve=cash_reserve if cash_reserve is not None else prof["cash_reserve"],
+            media_rating=media_rating if media_rating is not None else prof["media_rating"],
+            consecutive_deficit_years=consecutive_deficit_years,
+            scenario_cap_delta=scenario_cap_delta,
+        )
+    return int(get_club_financial_profile(short_code, region_slug, is_partner)["initial_salary_cap"])
 
 
 def get_club_import_openness(short_code: str, country_code: str) -> float:
@@ -249,12 +266,46 @@ def validate_roster_lineup(
 # RETIREMENT, COMEBACK & EVOLUTION CURVES
 # ─────────────────────────────────────────────────────────────────────────────
 
-def get_retirement_probability(age: int, seasons_played: int = 0, status: str = "active") -> float:
-    """Tính xác suất giải nghệ cuối mùa theo độ tuổi & trạng thái thi đấu."""
+_NON_IGL_RETIREMENT_BY_AGE: Dict[int, float] = {
+    27: 0.20,
+    28: 0.34,
+    29: 0.50,
+    30: 0.68,
+    31: 0.86,
+    32: 0.96,
+}
+
+_IGL_RETIREMENT_BY_AGE: Dict[int, float] = {
+    27: 0.07,
+    28: 0.10,
+    29: 0.15,
+    30: 0.23,
+    31: 0.36,
+    32: 0.52,
+    33: 0.72,
+    34: 0.88,
+    35: 0.96,
+}
+
+
+def get_retirement_probability(
+    age: int,
+    seasons_played: int = 0,
+    status: str = "active",
+    is_igl: bool = False,
+) -> float:
+    """Tính xác suất giải nghệ cuối mùa theo độ tuổi, trạng thái thi đấu & vai trò IGL.
+    - Tuyển thủ thường (Non-IGL): nhảy vọt từ tuổi 27 (20%) -> 32 (96%) -> hết date 100% ở 33+.
+    - IGL (Chỉ huy): bền bỉ hơn nhờ kinh nghiệm chiến thuật, có thể thi đấu tới 33-35 (96% ở 35) -> hết date 100% ở 36+.
+    """
     if status == "retired":
         return 0.0
 
-    # Thất nghiệp ở tuổi lớn dễ giải nghệ sớm hơn
+    # Ngưỡng hết date tuyệt đối (100% giải nghệ)
+    if (not is_igl and age >= 33) or (is_igl and age >= 36):
+        return 1.0
+
+    # Thất nghiệp dễ giải nghệ sớm hơn
     fa_mult = 1.6 if status == "free_agent" else 1.0
 
     if age <= 21:
@@ -263,40 +314,33 @@ def get_retirement_probability(age: int, seasons_played: int = 0, status: str = 
         base = 0.015
     elif age <= 26:
         base = 0.035
-    elif age <= 28:
-        base = 0.08
-    elif age == 29:
-        base = 0.14
-    elif age <= 31:
-        base = 0.25
-    elif age <= 33:
-        base = 0.42
-    elif age <= 35:
-        base = 0.68
-    elif age == 36:
-        base = 0.85
     else:
-        return 0.98
+        age_table = _IGL_RETIREMENT_BY_AGE if is_igl else _NON_IGL_RETIREMENT_BY_AGE
+        base = age_table[age]
+        # Tuyển thủ dày dạn thi đấu >= 6 mùa có chút mệt mỏi nghề nghiệp (không đẩy ngưỡng 96% lên 100%)
+        if seasons_played >= 6 and base < 0.95:
+            fatigue_bump = 0.02 if (base >= 0.80 or (is_igl and age <= 28)) else 0.03
+            base = min(0.95, base + fatigue_bump)
 
-    # Tuyển thủ dày dạn thi đấu >= 6 mùa có chút mệt mỏi nghề nghiệp
-    if age >= 27 and seasons_played >= 6:
-        base += 0.04
-
-    return min(0.98, round(base * fa_mult, 4))
+    return min(0.99, round(base * fa_mult, 4))
 
 
-def get_comeback_probability(age: int, years_retired: int = 1) -> float:
+def get_comeback_probability(
+    age: int,
+    years_retired: int = 1,
+    is_igl: bool = False,
+) -> float:
     """Xác suất giải nghệ lâu ngày bất ngờ Comeback:
     - Càng lớn tuổi xác suất càng tụt thảm hại:
       * < 26 tuổi: 4.5% - 5.5% (dễ tái xuất sau burnout)
       * 26 - 29 tuổi: 1.0% - 2.0%
-      * 30 - 34 tuổi: 0.05% (0.0005 — rất rất thấp)
-      * 35+ tuổi: 0.00000000001% (1e-13 — phép màu cực hạn!)
+      * 30 - 34 tuổi (hoặc 30 - 32 với Non-IGL): 0.05% (rất thấp)
+      * Đã quá ngưỡng tuổi (Non-IGL >= 33, IGL >= 35+): 0.00000000001% (1e-13 — phép màu cực hạn!)
     """
     if years_retired < 1:
         return 0.0
 
-    if age >= 35:
+    if age >= 35 or (not is_igl and age >= 33):
         # 0.00000000001% = 0.0000000000001 = 1e-13
         return 1e-13
     elif age >= 30:
@@ -359,6 +403,7 @@ def generate_rookie_player_dict(
     existing_igns: set[str],
     bonus_rating: int | None = None,
     age: int | None = None,
+    is_igl: bool | None = None,
     rng: random.Random | None = None,
 ) -> Dict[str, Any]:
     """Tạo 1 hồ sơ tân binh (17-19 tuổi) chuẩn bị debut."""
@@ -369,6 +414,12 @@ def generate_rookie_player_dict(
 
     # 8% tân binh có tố chất đa năng (Flex) ngay từ nhỏ
     is_flex = (role == "Flex") or (r.random() < 0.08)
+    # ~19-20% tân binh có tố chất chỉ huy (IGL); Duelist ít làm IGL hơn các role hỗ trợ/kiểm soát
+    if is_igl is None:
+        igl_prob = 0.08 if role == "Duelist" else 0.23
+        is_igl_val = r.random() < igl_prob
+    else:
+        is_igl_val = bool(is_igl)
     sec_choices = [cr for cr in CORE_ROLES if cr != role]
     secondary_role = r.choice(sec_choices) if (is_flex or r.random() < 0.25) and sec_choices else None
     salary = calculate_player_salary(p_bonus, is_flex=is_flex, roster_slot="free_agent")
@@ -385,6 +436,7 @@ def generate_rookie_player_dict(
         "primary_role": role,
         "secondary_role": secondary_role,
         "is_flex": is_flex,
+        "is_igl": is_igl_val,
         "bonus_rating": p_bonus,
         "salary": salary,
         "roster_slot": "free_agent",
@@ -432,10 +484,14 @@ def evaluate_offseason_player_events(
         bonus = clamp_bonus(p.get("bonus_rating", 0))
         reg = p.get("region_slug", "pacific")
         cc = p.get("nationality", "SG_MY")
+        is_igl = bool(p.get("is_igl"))
 
         if status == "retired":
+            # Quá ngưỡng tuổi hết date thì không cho tái xuất nữa
+            if (not is_igl and age_next >= 33) or (is_igl and age_next >= 36):
+                continue
             years_ret = int(p.get("years_retired", 0)) + 1
-            prob = get_comeback_probability(age_next, years_retired=years_ret)
+            prob = get_comeback_probability(age_next, years_retired=years_ret, is_igl=is_igl)
             if r.random() < prob:
                 comebacks.append({
                     "player_id": pid,
@@ -447,6 +503,7 @@ def evaluate_offseason_player_events(
                     "region_slug": reg,
                     "primary_role": p.get("primary_role"),
                     "is_flex": bool(p.get("is_flex")),
+                    "is_igl": is_igl,
                     "bonus_rating": max(0, bonus - 1) if age_next >= 28 else bonus,
                     "years_retired": years_ret,
                     "probability_pct": f"{prob * 100:.11f}%".rstrip("0").rstrip(".") + "%",
@@ -457,10 +514,16 @@ def evaluate_offseason_player_events(
 
         active_count += 1
 
-        # 1. Kiểm tra Giải nghệ
-        ret_prob = get_retirement_probability(age_next, int(p.get("seasons_played", 0)), status)
+        # 1. Kiểm tra Giải nghệ (tăng mạnh từ tuổi 27 cho Non-IGL; IGL kéo dài tới 33-35)
+        ret_prob = get_retirement_probability(age_next, int(p.get("seasons_played", 0)), status, is_igl=is_igl)
         if r.random() < ret_prob:
             club_info = p.get("club") or {}
+            if (not is_igl and age_next >= 33) or (is_igl and age_next >= 36):
+                retire_reason = "Giải nghệ do chạm ngưỡng tuổi giải đấu (Hết date)"
+            elif age_next >= 27:
+                retire_reason = "Nghỉ thi đấu chuyên nghiệp / Giã từ sự nghiệp"
+            else:
+                retire_reason = "Tạm ngưng thi đấu chuyên nghiệp"
             retirements.append({
                 "player_id": pid,
                 "ign": p.get("ign"),
@@ -473,9 +536,10 @@ def evaluate_offseason_player_events(
                 "club_code": club_info.get("short_code", "FA"),
                 "club_name": club_info.get("name", "Tự do"),
                 "primary_role": p.get("primary_role"),
+                "is_igl": is_igl,
                 "bonus_rating": bonus,
                 "probability_pct": f"{round(ret_prob * 100, 1)}%",
-                "reason": "Nghỉ thi đấu chuyên nghiệp / Giã từ sự nghiệp" if age_next >= 28 else "Tạm ngưng thi đấu chuyên nghiệp",
+                "reason": retire_reason,
                 "approved": True,
             })
             retired_by_region.setdefault(reg, []).append(cc)
@@ -508,6 +572,7 @@ def evaluate_offseason_player_events(
                 "ign": p.get("ign"),
                 "age": age_next,
                 "club_code": club_info.get("short_code", "FA"),
+                "is_igl": is_igl,
                 "old_bonus": bonus,
                 "new_bonus": new_bonus,
                 "delta": new_bonus - bonus,
@@ -527,6 +592,7 @@ def evaluate_offseason_player_events(
                 "ign": p.get("ign"),
                 "age": age_next,
                 "club_code": club_info.get("short_code", "FA"),
+                "is_igl": is_igl,
                 "evolution_type": "unlock_flex",
                 "old_role": cur_role,
                 "new_role": "Flex",
@@ -551,6 +617,7 @@ def evaluate_offseason_player_events(
                     "ign": p.get("ign"),
                     "age": age_next,
                     "club_code": club_info.get("short_code", "FA"),
+                    "is_igl": is_igl,
                     "evolution_type": "role_shift",
                     "old_role": cur_role,
                     "new_role": target_role,
@@ -563,7 +630,7 @@ def evaluate_offseason_player_events(
     # 4. Sinh Tân binh Debut bù cho số người giải nghệ (+ bổ sung nhẹ nếu pool dưới mức tối thiểu)
     projected_active = active_count - len(retirements) + len(comebacks)
     min_rookies_needed = max(len(retirements) + 4, target_pool_size - projected_active)
-    min_rookies_needed = min(40, max(8, min_rookies_needed))
+    min_rookies_needed = min(90, max(8, min_rookies_needed))
 
     rookies: List[Dict[str, Any]] = []
     # Tạo tân binh ưu tiên tại các quốc gia vừa có người giải nghệ
@@ -639,7 +706,11 @@ def pick_ai_replacement_player(
 
     affordable = [
         fa for fa in free_agents
-        if int(fa.get("salary") or calculate_player_salary(fa.get("bonus_rating", 0), bool(fa.get("is_flex")))) <= remaining_budget
+        if calculate_player_salary(
+            fa.get("bonus_rating", 0),
+            bool(fa.get("is_flex") or fa.get("primary_role") == "Flex"),
+            "starter",
+        ) <= remaining_budget
     ]
     if not affordable:
         return None
@@ -735,20 +806,53 @@ def determine_club_offseason_posture(
     best_regional_rank: Optional[int] = None,
     intl_appearances: int = 0,
     consecutive_poor_years: int = 0,
+    owner_tier: int = 2,
+    cash_reserve: int = 900,
+    consecutive_deficit_years: int = 0,
+    active_scenarios: Optional[List[str]] = None,
     rng: random.Random | None = None,
 ) -> Dict[str, Any]:
-    """Xác định chiến lược nhân sự cuối mùa của 1 CLB giống VCT ngoài đời:
+    """Xác định chiến lược nhân sự cuối mùa của 1 CLB giống VCT ngoài đời (gắn gốc tài chính & kịch bản):
     - Đội vô địch / Á quân Quốc tế giữ khung cực cao (~85-90%).
-    - Đội thua vẫn có xác suất Gồng vì tình anh em (~30%) hoặc Super Team cần thêm thời gian (~50% năm 1).
-    - Đội trượt dài hoặc thất vọng sẽ Retool (1-2 người) hoặc Rebuild (2-3 người).
+    - Đội dính Khủng hoảng Bán máu / Siết ngân sách / Thủng gồng lỗ chuyển sang Rebuild thắt lưng buộc bụng.
+    - Đội giàu vốn / Đại gia bơm tiền / Luxury All-in tăng mạnh xu hướng săn sao và kiên nhẫn bộ khung.
     """
+    from engine.finance import get_owner_profile
+
     r = rng or random
+    sc_set = set(active_scenarios or [])
+    o_tier = max(1, min(4, int(owner_tier or 2)))
+    reserve = int(cash_reserve if cash_reserve is not None else 900)
+    deficits = max(0, int(consecutive_deficit_years or 0))
+    loss_tol = int(get_owner_profile(o_tier)["loss_tolerance_k"])
+
     bonus_sum = sum(clamp_bonus(p.get("bonus_rating", 0)) for p in starters)
     stars_count = sum(1 for p in starters if clamp_bonus(p.get("bonus_rating", 0)) >= 3)
     avg_tenure = (
         sum(int(p.get("seasons_played", 0) or 0) for p in starters) / max(1, len(starters))
     )
     openness = get_club_import_openness(club_short_code, club_country_code)
+    is_rich_backed = (o_tier >= 4 and reserve >= 1400) or (reserve >= 2000) or bool(sc_set & {"SC_OIL_TYCOON", "SC_LUXURY_ALL_IN", "SC_SUPER_TEAM", "SC_MEGA_SPONSOR"})
+
+    # 0a. Áp lực kịch bản tài chính / cạn vốn không còn khả năng gồng lỗ -> Bắt buộc thanh lọc giảm lương
+    if ("SC_FIRE_SALE" in sc_set) or ("SC_OWNER_AUSTERITY" in sc_set and best_intl_rank is None) or (reserve < -loss_tol) or (deficits >= 2 and o_tier <= 2 and best_intl_rank is None):
+        return {
+            "posture": "rebuild",
+            "label": POSTURE_LABELS["rebuild"],
+            "cuts_target": 2 if "SC_FIRE_SALE" not in sc_set else 3,
+            "poach_appetite": 0.12,
+            "reason": "📉 Thắt chặt tài chính / Bán máu: Quỹ dự trữ suy giảm và hết ngưỡng gồng lỗ, buộc phải giải phóng sao lương cao.",
+        }
+
+    # 0b. Kịch bản Đại gia bơm tiền / Super Team / Vung tiền phá trần -> Bạo chi săn ngôi sao
+    if sc_set & {"SC_OIL_TYCOON", "SC_LUXURY_ALL_IN", "SC_SUPER_TEAM"}:
+        return {
+            "posture": "retool",
+            "label": POSTURE_LABELS["retool"],
+            "cuts_target": 1 if len(starters) >= 5 else 0,
+            "poach_appetite": 0.84,
+            "reason": "💰 Giới chủ kích hoạt gói bơm vốn / Super Team, sẵn sàng săn các ngôi sao lớn trên thị trường.",
+        }
 
     # 1. Đương kim vô địch / Chung kết Quốc tế hoặc Vô địch Quốc nội
     if best_intl_rank in (1, 2) or best_regional_rank == 1:
@@ -758,14 +862,14 @@ def determine_club_offseason_posture(
                 "posture": "reign",
                 "label": POSTURE_LABELS["reign"],
                 "cuts_target": 0,
-                "poach_appetite": 0.14,
+                "poach_appetite": 0.22 if is_rich_backed else 0.14,
                 "reason": "Giữ nguyên bộ khung chiến thắng sau mùa giải rực rỡ.",
             }
         return {
             "posture": "retool",
             "label": POSTURE_LABELS["retool"],
             "cuts_target": 1,
-            "poach_appetite": 0.45,
+            "poach_appetite": 0.62 if is_rich_backed else 0.45,
             "reason": "Tinh chỉnh nhẹ 1 mảnh ghép để giữ vững vị thế dẫn đầu.",
         }
 
@@ -777,7 +881,7 @@ def determine_club_offseason_posture(
                 "posture": "reign",
                 "label": POSTURE_LABELS["reign"],
                 "cuts_target": 0,
-                "poach_appetite": 0.30,
+                "poach_appetite": 0.42 if is_rich_backed else 0.30,
                 "reason": "Tiếp tục tin tưởng đội hình đã lọt vào nhóm cạnh tranh hàng đầu.",
             }
         if roll < 0.56 and (avg_tenure >= 1.5 or openness <= 0.14):
@@ -792,19 +896,20 @@ def determine_club_offseason_posture(
             "posture": "retool",
             "label": POSTURE_LABELS["retool"],
             "cuts_target": 1 if r.random() < 0.72 else 2,
-            "poach_appetite": 0.55 if is_partner else 0.35,
+            "poach_appetite": 0.68 if is_rich_backed else (0.55 if is_partner else 0.35),
             "reason": "Cải thiện 1-2 vị trí còn thiếu sắc bén để bứt phá lên ngôi vương.",
         }
 
     # 3. Nhóm thất vọng / bỏ lỡ Playoffs hoặc không đi Quốc tế
     is_superteam = (bonus_sum >= 7) or (stars_count >= 2)
-    if is_superteam and consecutive_poor_years < 1 and r.random() < 0.52:
+    patience_prob = 0.68 if (o_tier >= 4 and reserve >= 1000) else 0.52
+    if is_superteam and consecutive_poor_years < 1 and r.random() < patience_prob:
         return {
             "posture": "superteam_patience",
             "label": POSTURE_LABELS["superteam_patience"],
             "cuts_target": 0 if r.random() < 0.68 else 1,
-            "poach_appetite": 0.28,
-            "reason": "💎 Super Team cần thêm thời gian: Giới chủ kiên nhẫn giữ dàn sao lắp ghép thêm 1 mùa giải.",
+            "poach_appetite": 0.42 if is_rich_backed else 0.28,
+            "reason": "💎 Super Team cần thêm thời gian: Giới chủ có đủ tài chính gồng lỗ giữ dàn sao thêm 1 mùa giải.",
         }
 
     # Cơ chế "Gồng vì tình anh em" (càng gắn bó lâu & bản sắc nội địa càng dễ gồng, nhưng thua 2 năm liên tiếp sẽ giảm mạnh!)
@@ -825,7 +930,7 @@ def determine_club_offseason_posture(
             "posture": "rebuild",
             "label": POSTURE_LABELS["rebuild"],
             "cuts_target": 2 if r.random() < 0.65 else 3,
-            "poach_appetite": 0.50 if is_partner else 0.25,
+            "poach_appetite": 0.60 if is_rich_backed else (0.50 if is_partner else 0.25),
             "reason": "🔥 Đập đi xây lại đội hình sau mùa giải trắng tay đáng thất vọng.",
         }
 
@@ -833,7 +938,7 @@ def determine_club_offseason_posture(
         "posture": "retool",
         "label": POSTURE_LABELS["retool"],
         "cuts_target": 1 if r.random() < 0.60 else 2,
-        "poach_appetite": 0.48 if is_partner else 0.30,
+        "poach_appetite": 0.58 if is_rich_backed else (0.48 if is_partner else 0.30),
         "reason": "Thay máu 1-2 mắt xích yếu để tìm lại phong độ.",
     }
 
@@ -914,6 +1019,7 @@ def generate_rostermania_plan(
             "player_age": player_d.get("age") if player_d else None,
             "player_bonus": clamp_bonus(player_d.get("bonus_rating", 0)) if player_d else 0,
             "player_role": ("✨ Flex" if player_d.get("is_flex") else player_d.get("primary_role")) if player_d else "",
+            "player_is_igl": bool(player_d.get("is_igl")) if player_d else False,
             "player_nat": player_d.get("nationality") if player_d else "",
             "player_flag": player_d.get("nationality_flag", "🏳️") if player_d else "",
             "target_slot": player_d.get("roster_slot", "starter") if player_d else None,
@@ -943,6 +1049,10 @@ def generate_rostermania_plan(
             best_regional_rank=cs.get("best_regional_rank"),
             intl_appearances=int(cs.get("intl_appearances", 0)),
             consecutive_poor_years=int(cs.get("consecutive_poor_years", 0)),
+            owner_tier=int(cs.get("owner_tier", 2)),
+            cash_reserve=int(cs.get("cash_reserve", 900)),
+            consecutive_deficit_years=int(cs.get("consecutive_deficit_years", 0)),
+            active_scenarios=cs.get("active_scenarios"),
             rng=r,
         )
         cs["posture"] = pos["posture"]
@@ -1181,17 +1291,31 @@ def generate_rostermania_plan(
         cs = c_states[cid]
         cap = int(cs["salary_cap"])
 
-        # Trim cap / foreign limit if rating increases pushed a club over
-        while calculate_roster_payroll(cs["starters"], cs["bench"]) > cap and cs["bench"]:
+        def _min_projected_pay() -> int:
+            open_s = max(0, MAX_STARTERS - len(cs["starters"]))
+            return calculate_roster_payroll(cs["starters"], cs["bench"]) + open_s * 60
+
+        # Trim cap / foreign limit if rating increases or scenario cap cuts pushed projected payroll over cap
+        while _min_projected_pay() > cap and cs["bench"]:
             pr_b = max(cs["bench"], key=lambda x: int(x.get("salary", 60)))
             cs["bench"].remove(pr_b)
-            fa_pool.append({**pr_b, "club_id": None, "roster_slot": "free_agent"})
+            fa_pool.append({
+                **pr_b,
+                "club_id": None,
+                "roster_slot": "free_agent",
+                "salary": calculate_player_salary(pr_b.get("bonus_rating", 0), bool(pr_b.get("is_flex") or pr_b.get("primary_role") == "Flex"), "free_agent"),
+            })
             _record_move(cs, "released", pr_b, f"🚪 {pr_b['ign']} rời ghế dự bị {cs['short_code']} (Quỹ lương)", "Cân đối quỹ lương.", from_club=cs)
 
-        while calculate_roster_payroll(cs["starters"], cs["bench"]) > cap and cs["starters"]:
+        while _min_projected_pay() > cap and cs["starters"]:
             pr_s = max(cs["starters"], key=lambda x: int(x.get("salary", 60)))
             cs["starters"].remove(pr_s)
-            fa_pool.append({**pr_s, "club_id": None, "roster_slot": "free_agent"})
+            fa_pool.append({
+                **pr_s,
+                "club_id": None,
+                "roster_slot": "free_agent",
+                "salary": calculate_player_salary(pr_s.get("bonus_rating", 0), bool(pr_s.get("is_flex") or pr_s.get("primary_role") == "Flex"), "free_agent"),
+            })
             _record_move(cs, "released", pr_s, f"🚪 {pr_s['ign']} chia tay {cs['short_code']} do trần quỹ lương", "Vượt trần Salary Cap CLB.", from_club=cs)
 
         # Promote from Bench if starter slot open
@@ -1234,7 +1358,7 @@ def generate_rostermania_plan(
 
             slots_left = MAX_STARTERS - len(cs["starters"])
             reserve = max(0, (slots_left - 1) * 60)
-            budget_now = max(60, cap - calculate_roster_payroll(cs["starters"], cs["bench"]) - reserve)
+            budget_now = max(0, cap - calculate_roster_payroll(cs["starters"], cs["bench"]) - reserve)
             _, _, missing_roles = check_4_roles_covered(cs["starters"])
             needed = missing_roles if (missing_roles and (len(missing_roles) >= slots_left or len(cs["starters"]) >= 3)) else (missing_roles or list(CORE_ROLES))
             foreign_cnt = sum(1 for sp in cs["starters"] if is_cross_region_import(sp.get("nationality", ""), cs["region_slug"]))

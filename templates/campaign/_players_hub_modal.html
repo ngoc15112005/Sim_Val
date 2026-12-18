@@ -53,6 +53,11 @@
         <option value="Sentinel">Sentinel</option>
         <option value="Flex">✨ Flex</option>
       </select>
+      <select id="phm-igl" onchange="phmLoadPlayers()" style="padding: 7px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff; font-size: 0.85em;">
+        <option value="all">Tất cả (IGL &amp; Thường)</option>
+        <option value="true">🎖️ Chỉ IGL</option>
+        <option value="false">Không phải IGL</option>
+      </select>
       <select id="phm-nationality" onchange="phmLoadPlayers()" style="padding: 7px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff; font-size: 0.85em; max-width: 170px;">
         <option value="all">Tất cả Quốc tịch</option>
       </select>
@@ -172,9 +177,14 @@
       </div>
     </div>
 
-    <label style="display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 0.86em; color: #fbbf24; cursor: pointer;">
+    <label style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 0.86em; color: #fbbf24; cursor: pointer;">
       <input type="checkbox" id="cp-is-flex">
       <span>Kích hoạt năng lực <strong>Flex Đa Năng</strong> (+15% lương, có thể lấp bất kỳ Role nào còn thiếu)</span>
+    </label>
+
+    <label style="display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 0.86em; color: #c084fc; cursor: pointer;">
+      <input type="checkbox" id="cp-is-igl">
+      <span>🎖️ Chỉ huy đội hình (<strong>IGL</strong>) — Kinh nghiệm chiến thuật giúp kéo dài sự nghiệp tới 33–35 tuổi</span>
     </label>
 
     <div style="display: grid; grid-template-columns: 1fr 150px; gap: 12px; margin-bottom: 18px;">
@@ -266,6 +276,11 @@
           <input type="checkbox" id="bp-allow-flex" checked>
           <span>Cho phép tỷ lệ xuất hiện Flex đa năng (~14%)</span>
         </label>
+        <select id="bp-igl-mode" style="width: 100%; margin-top: 6px; padding: 6px 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #c084fc; font-size: 0.78em;">
+          <option value="auto">🎖️ Tỷ lệ IGL tự nhiên (~20%)</option>
+          <option value="all">🎖️ Tất cả đều là IGL</option>
+          <option value="none">🚫 Không tạo IGL</option>
+        </select>
       </div>
     </div>
 
@@ -463,10 +478,12 @@ async function phmLoadPlayers() {
   const status = document.getElementById('phm-status').value || 'all';
   const region = document.getElementById('phm-region').value || 'all';
   const role = document.getElementById('phm-role').value || 'all';
+  const isIglEl = document.getElementById('phm-igl');
+  const is_igl = isIglEl ? (isIglEl.value || 'all') : 'all';
   const natEl = document.getElementById('phm-nationality');
   const nationality = natEl ? (natEl.value || 'all') : 'all';
 
-  const qs = new URLSearchParams({ search, status, region, role, nationality }).toString();
+  const qs = new URLSearchParams({ search, status, region, role, is_igl, nationality }).toString();
   const res = await API.get(`/api/campaign/${cid}/players?${qs}`);
   if (!res.success) return;
 
@@ -516,6 +533,7 @@ async function phmLoadPlayers() {
       <tr style="border-bottom:1px solid rgba(255,255,255,0.05);">
         <td style="padding:9px 8px;">
           <button type="button" onclick="openPlayerProfileModal(${Number(p.id)}, PHM_STATE.campaignId)" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#fff;font-weight:800;font-size:inherit;text-align:left;" title="Xem lịch sử sự nghiệp ${p.ign}">${p.ign}</button>
+          ${p.is_igl ? '<span style="margin-left:5px; font-size:0.7em; padding:1px 5px; border-radius:3px; background:rgba(192,132,252,0.18); color:#c084fc; border:1px solid rgba(192,132,252,0.35); font-weight:800;">IGL</span>' : ''}
           ${p.is_custom ? '<span style="margin-left:5px; font-size:0.7em; padding:1px 5px; border-radius:3px; background:rgba(244,114,182,0.18); color:#f472b6;">CUSTOM</span>' : ''}
         </td>
         <td style="padding:9px 8px; text-align:center;" title="${p.nationality_name || p.nationality}">
@@ -572,6 +590,8 @@ async function openCustomPlayerCreator(campaignId, presetClubId = null, onCreate
   document.getElementById('cp-primary-role').value = 'Duelist';
   document.getElementById('cp-secondary-role').value = '';
   document.getElementById('cp-is-flex').checked = false;
+  const cpIglEl = document.getElementById('cp-is-igl');
+  if (cpIglEl) cpIglEl.checked = false;
 
   if (presetClubId) {
     clubSel.value = String(presetClubId);
@@ -625,6 +645,8 @@ async function openBulkPlayerGenerator(campaignId, presetClubId = null, onCreate
   document.getElementById('bp-age-max').value = 21;
   document.getElementById('bp-role-mode').value = 'balanced';
   document.getElementById('bp-allow-flex').checked = true;
+  const bpIglEl = document.getElementById('bp-igl-mode');
+  if (bpIglEl) bpIglEl.value = 'auto';
   document.getElementById('bp-bonus-mode').value = 'rookie_mix';
   document.getElementById('bp-bonus-min').value = '0';
   document.getElementById('bp-bonus-max').value = '2';
@@ -699,6 +721,7 @@ async function submitBulkPlayerGenerator() {
     age_max: parseInt(document.getElementById('bp-age-max').value || '21', 10),
     role_mode: document.getElementById('bp-role-mode').value,
     allow_flex: document.getElementById('bp-allow-flex').checked,
+    igl_mode: document.getElementById('bp-igl-mode')?.value || 'auto',
     bonus_mode: document.getElementById('bp-bonus-mode').value,
     bonus_min: parseInt(document.getElementById('bp-bonus-min').value || '0', 10),
     bonus_max: parseInt(document.getElementById('bp-bonus-max').value || '2', 10),
@@ -776,6 +799,7 @@ async function createCustomPlayerSubmit() {
     primary_role: document.getElementById('cp-primary-role').value,
     secondary_role: document.getElementById('cp-secondary-role').value || null,
     is_flex: document.getElementById('cp-is-flex').checked,
+    is_igl: Boolean(document.getElementById('cp-is-igl')?.checked),
     club_id: clubVal ? parseInt(clubVal, 10) : null,
     roster_slot: clubVal ? document.getElementById('cp-roster-slot').value : 'free_agent',
   };

@@ -272,6 +272,14 @@ class CampaignClubState(db.Model):
     story_rating = db.Column(db.Integer, default=80)
     player_bonus = db.Column(db.Integer, default=0)
     salary_cap = db.Column(db.Integer, default=1200)
+    owner_tier = db.Column(db.Integer, default=2)
+    owner_archetype = db.Column(db.String(100), default='Tổ chức Tầm trung')
+    media_rating = db.Column(db.Integer, default=65)
+    cash_reserve = db.Column(db.Integer, default=900)  # Reserve treasury in $K
+    last_revenue_k = db.Column(db.Integer, default=0)
+    last_expense_k = db.Column(db.Integer, default=0)
+    last_net_k = db.Column(db.Integer, default=0)
+    consecutive_deficit_years = db.Column(db.Integer, default=0)
     form_modifier = db.Column(db.Integer, default=0)
     championship_points = db.Column(db.Integer, default=0)
     is_partner = db.Column(db.Boolean, default=False)
@@ -318,6 +326,7 @@ class CampaignClubState(db.Model):
         import json
         from engine.global_elo import get_global_elo_tier
         from engine.power_rating import get_tier_info
+        from engine.finance import classify_club_financial_health
         ranks = {}
         try:
             ranks = json.loads(self.stage_ranks or '{}')
@@ -325,6 +334,12 @@ class CampaignClubState(db.Model):
             pass
         ps = self.team_elo if self.team_elo is not None else (self.power_score if self.power_score is not None else 1500.0)
         tier_data = get_global_elo_tier(ps) if getattr(Config, 'ENABLE_GLOBAL_ELO', True) else get_tier_info(ps)
+        o_tier = int(self.owner_tier or 2)
+        m_rat = int(self.media_rating if self.media_rating is not None else 65)
+        c_res = int(self.cash_reserve if self.cash_reserve is not None else 900)
+        def_yrs = int(self.consecutive_deficit_years or 0)
+        l_net = int(self.last_net_k or 0)
+        fin_health = classify_club_financial_health(c_res, o_tier, m_rat, def_yrs, l_net)
         return {
             'id': self.id,
             'campaign_id': self.campaign_id,
@@ -332,6 +347,16 @@ class CampaignClubState(db.Model):
             'story_rating': self.story_rating,
             'player_bonus': max(0, self.player_bonus or 0),
             'salary_cap': self.salary_cap or 1200,
+            'owner_tier': o_tier,
+            'owner_archetype': self.owner_archetype or fin_health['owner_badge'],
+            'media_rating': m_rat,
+            'cash_reserve': c_res,
+            'last_revenue_k': int(self.last_revenue_k or 0),
+            'last_expense_k': int(self.last_expense_k or 0),
+            'last_net_k': l_net,
+            'consecutive_deficit_years': def_yrs,
+            'loss_tolerance_k': fin_health['loss_tolerance_k'],
+            'financial_health': fin_health,
             'roster_base_rating': self.roster_base_rating,
             'form_modifier': self.form_modifier,
             'effective_rating': self.effective_rating,
@@ -639,6 +664,7 @@ class CampaignPlayer(db.Model):
     primary_role = db.Column(db.String(20), nullable=False)  # Duelist, Initiator, Controller, Sentinel, Flex
     secondary_role = db.Column(db.String(20), nullable=True)
     is_flex = db.Column(db.Boolean, default=False)
+    is_igl = db.Column(db.Boolean, default=False)
 
     bonus_rating = db.Column(db.Integer, default=0, nullable=False)  # Strictly 0..5 (never negative)
     growth_points = db.Column(db.Integer, default=0, nullable=False) # Cumulative merit stars (Thưởng Ảo)
@@ -694,6 +720,7 @@ class CampaignPlayer(db.Model):
             'primary_role': self.primary_role,
             'secondary_role': self.secondary_role,
             'is_flex': bool(self.is_flex or self.primary_role == 'Flex'),
+            'is_igl': bool(self.is_igl),
             'bonus_rating': b_val,
             'growth_points': max(0, int(self.growth_points or 0)),
             'growth_threshold': get_growth_threshold(b_val),

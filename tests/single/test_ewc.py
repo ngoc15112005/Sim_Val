@@ -30,18 +30,22 @@ class TestEWCFormatPure(unittest.TestCase):
         self.assertEqual(cfg['team_count'], 24)
         self.assertEqual(cfg['qualifier_teams'], 16)
         self.assertEqual(cfg['main_swiss_teams'], 16)
-        self.assertFalse(cfg['third_place_match'])
+        self.assertTrue(cfg['third_place_match'])
 
         direct, qual = ewc.partition_ewc_teams(self.teams)
         self.assertEqual(len(direct), 8)
         self.assertEqual(len(qual), 16)
         self.assertEqual(len({t['id'] for t in direct + qual}), 24)
 
-    def test_playoffs_draw_se_no_third_place(self):
+    def test_playoffs_draw_se_with_third_place(self):
         seeded = [{'id': i, 'short_code': f'S{i}', 'bracket_seed': i} for i in range(1, 9)]
         templates = ewc.generate_ewc_playoffs_draw(seeded)
-        self.assertEqual(len(templates), 7)  # 4 QF + 2 SF + 1 GF (no 3rd-place match)
-        self.assertIsNone(next((t for t in templates if t['round_name'] == 'third_place_match'), None))
+        self.assertEqual(len(templates), 8)  # 4 QF + 2 SF + 1 3rd-place Bo3 + 1 GF Bo5
+        tp = next((t for t in templates if t['round_name'] == 'third_place_match'), None)
+        self.assertIsNotNone(tp)
+        self.assertEqual(tp['round_type'], 'third_place')
+        self.assertEqual(tp['sources']['team_a'], {'type': 'loser_of', 'value': 'semifinal_1'})
+        self.assertEqual(tp['sources']['team_b'], {'type': 'loser_of', 'value': 'semifinal_2'})
 
         qfs = [t for t in templates if 'quarterfinal' in t['round_name']]
         self.assertEqual((qfs[0]['high_team']['id'], qfs[0]['low_team']['id']), (1, 8))
@@ -110,8 +114,12 @@ class TestEWCTournamentLifecycle(unittest.TestCase):
         ).all()
         self.assertGreaterEqual(len(sq_done), 33)
         self.assertGreaterEqual(len(ms_done), 33)
-        self.assertEqual(len(po_matches), 7)
-        self.assertIsNone(Match.query.filter_by(tournament_id=tour.id, round_name='third_place_match').first())
+        self.assertEqual(len(po_matches), 8)
+        tp = Match.query.filter_by(tournament_id=tour.id, round_name='third_place_match').first()
+        self.assertIsNotNone(tp)
+        self.assertEqual(tp.round_type, 'third_place')
+        self.assertEqual(tp.status, 'completed')
+        self.assertEqual(max(tp.team_a_score, tp.team_b_score), 2)
 
         gf = Match.query.filter_by(tournament_id=tour.id, round_name='grand_final').first()
         self.assertIsNotNone(gf)
@@ -121,8 +129,12 @@ class TestEWCTournamentLifecycle(unittest.TestCase):
         self.assertEqual(sorted(p.final_rank for p in participants), list(range(1, 25)))
         p_champ = next(p for p in participants if p.final_rank == 1)
         p_runner = next(p for p in participants if p.final_rank == 2)
+        p_third = next(p for p in participants if p.final_rank == 3)
+        p_fourth = next(p for p in participants if p.final_rank == 4)
         self.assertEqual(p_champ.club_id, gf.winner_id)
         self.assertEqual(p_runner.club_id, gf.loser_id)
+        self.assertEqual(p_third.club_id, tp.winner_id)
+        self.assertEqual(p_fourth.club_id, tp.loser_id)
 
         playoff_data = group_playoff_rounds(tour)
         self.assertTrue(playoff_data['is_8team'])
@@ -130,15 +142,15 @@ class TestEWCTournamentLifecycle(unittest.TestCase):
         self.assertEqual(len(playoff_data['upper']['quarterfinals']), 4)
         self.assertEqual(len(playoff_data['upper']['semifinals']), 2)
         self.assertEqual(len(playoff_data['grand']), 1)
-        self.assertEqual(len(playoff_data['third_place']), 0)
+        self.assertEqual(len(playoff_data['third_place']), 1)
         self.assertEqual(len(playoff_data['lower']), 0)
 
         standings = get_final_standings(tour)
         self.assertEqual(len(standings), 24)
         self.assertEqual(standings[0]['status_label'], 'Vô địch')
         self.assertEqual(standings[1]['status_label'], 'Á quân')
-        self.assertEqual(standings[2]['status_label'], 'Đồng hạng 3-4')
-        self.assertEqual(standings[3]['status_label'], 'Đồng hạng 3-4')
+        self.assertEqual(standings[2]['status_label'], 'Hạng ba')
+        self.assertEqual(standings[3]['status_label'], 'Hạng tư')
         for i in range(4, 8):
             self.assertEqual(standings[i]['status_label'], 'Top 5-8')
         self.assertEqual(standings[8]['status_label'], 'Top 9-16')
@@ -155,7 +167,7 @@ class TestEWCTournamentLifecycle(unittest.TestCase):
             self.assertIn('is-single-elim', html)
             self.assertIn('Quarterfinals', html)
             self.assertIn('Grand Final', html)
-            self.assertNotIn('3rd Place', html)
+            self.assertIn('3rd Place', html)
 
 
 if __name__ == '__main__':

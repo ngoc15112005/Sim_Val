@@ -36,16 +36,16 @@
     <span class="info-chip"><strong>8</strong> Playoffs (Double Elim)</span>
     {% elif tour.type == 'gauntlet' %}
     <span class="info-chip"><strong>16</strong> đội</span>
-    <span class="info-chip"><strong>3</strong> Swiss Stages (8 đội · 3W/3L Bo3)</span>
+    <span class="info-chip"><strong>3</strong> Swiss Stages (8 đội · 2W/2L Bo3)</span>
     <span class="info-chip"><strong>4</strong> Playoffs (Double Elim)</span>
     {% elif tour.type == 'champion' %}
     <span class="info-chip"><strong>32</strong> đội</span>
     <span class="info-chip"><strong>3</strong> Swiss Stages (16 đội · 3W/3L Bo3)</span>
-    <span class="info-chip"><strong>8</strong> Playoffs (Single Elim · Không tranh hạng 3)</span>
+    <span class="info-chip"><strong>8</strong> Playoffs (Single Elim · Tranh hạng 3 BO3)</span>
     {% elif tour.type == 'ewc' %}
     <span class="info-chip"><strong>24</strong> đội</span>
     <span class="info-chip"><strong>2</strong> Swiss Stages (16 đội · 3W/3L Bo3)</span>
-    <span class="info-chip"><strong>8</strong> Playoffs (Single Elim · Không tranh hạng 3)</span>
+    <span class="info-chip"><strong>8</strong> Playoffs (Single Elim · Tranh hạng 3 BO3)</span>
     {% endif %}
   </div>
 </div>
@@ -587,7 +587,7 @@
       {% if ns.third %}
     <div class="podium-col third">
       <div class="podium-card status-{{ ns.third.status_class }}">
-        <div class="podium-rank">{{ '3-4' if tour.type in ['ewc', 'champion'] else '3' }}</div>
+        <div class="podium-rank">3</div>
         <div class="podium-team">
           {% if ns.third.club.logo_url %}<img class="team-logo-md" src="{{ ns.third.club.logo_url }}" alt="" onerror="this.style.display='none'">{% endif %}
           <div class="podium-info">
@@ -599,7 +599,7 @@
           <span class="podium-wl">{{ ns.third.wins }}-{{ ns.third.losses }}</span>
         </div>
       </div>
-      <div class="podium-bar bar-third">{{ '3rd-4th' if tour.type in ['ewc', 'champion'] else '3rd' }}</div>
+      <div class="podium-bar bar-third">3rd</div>
     </div>
     {% endif %}
   </div>

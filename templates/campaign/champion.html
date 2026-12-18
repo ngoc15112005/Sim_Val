@@ -31,7 +31,7 @@
       </span>
     </h1>
     <div style="font-size: 0.9em; color: var(--dim);">
-      <strong>32 Đội (20 Suất Khu vực + 12 Global Elo At-large)</strong> • 3 Tầng Swiss 16 đội (BO3, 3W/3L, 0-0 độc lập) ➔ Playoffs 8 đội Single Elimination (Chung kết BO5, không tranh hạng 3).
+      <strong>32 Đội (20 Suất Khu vực + 12 Global Elo At-large)</strong> • 3 Tầng Swiss 16 đội (BO3, 3W/3L, 0-0 độc lập) ➔ Playoffs 8 đội Single Elimination (Tranh hạng 3 BO3, Chung kết BO5).
     </div>
   </div>
   <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
@@ -62,7 +62,7 @@
       {% if is_confirmed %}🔒 ĐÃ KHÓA KẾT QUẢ CHAMPIONS (32 ĐỘI){% elif matches_completed %}🔔 HOÀN THÀNH — CHỜ XÁC NHẬN{% elif res.status == 'playoffs' %}👑 PLAYOFFS SINGLE ELIM (8 ĐỘI){% else %}⚔️ {{ res.status.replace('_', ' ')|upper }} (16 ĐỘI){% endif %}
     </span>
     <span style="font-size: 0.88em; color: var(--dim); margin-left: 10px;">
-      Thưởng Story Rating: <strong>World Champion (+10)</strong> • <strong>Á quân (+6)</strong> • <strong>Đồng hạng 3-4 (+4)</strong>
+      Thưởng Story Rating: <strong>World Champion (+10)</strong> • <strong>Á quân (+6)</strong> • <strong>Hạng 3 (+4)</strong> • <strong>Hạng 4 (+2)</strong>
     </span>
   </div>
   {% if not is_confirmed and res.status != 'completed' %}
@@ -92,10 +92,8 @@
       </h2>
       <div style="font-size: 0.95em; color: var(--dim);">
         Á quân: <strong style="color: #fff;">{{ res.runner_up.name if res.runner_up else '—' }}</strong> (+6) •
-        Đồng hạng 3-4:
-        {% for sf in (res.semifinalists or []) %}
-          <strong style="color: #fff;">{{ sf.short_code }}</strong>{% if not loop.last %}, {% endif %}
-        {% endfor %} (+4)
+        Hạng 3: <strong style="color: #fff;">{{ res.third_place.short_code if res.third_place else '—' }}</strong> (+4) •
+        Hạng 4: <strong style="color: #fff;">{{ res.fourth_place.short_code if res.fourth_place else '—' }}</strong> (+2)
       </div>
     </div>
     <a href="/campaign/{{ campaign.id }}/stage/season_summary" class="btn-start" style="text-decoration: none; padding: 12px 24px; font-weight: bold; background: #eab308; color: #000; border-radius: 8px;">
@@ -105,6 +103,7 @@
 </div>
 {% endif %}
 
+{% if roster %}
 <!-- 32 Qualified Teams Overview by Entry Stage -->
 <div class="card" style="margin-bottom: 24px; border: 1px solid rgba(234, 179, 8, 0.3);">
   <h2 style="margin: 0 0 12px 0; font-size: 1.15em; color: #fbbf24;">🌍 32 Đội Tuyển Tham Dự VALORANT Champions (Phân Tầng Direct &amp; At-Large)</h2>
@@ -131,6 +130,17 @@
     {% endfor %}
   </div>
 </div>
+{% else %}
+<div class="card" style="margin-bottom: 24px; border: 1px dashed rgba(234, 179, 8, 0.4); text-align: center; padding: 32px 20px;">
+  <h2 style="margin: 0 0 8px 0; color: #fbbf24;">⏳ VALORANT Champions Chưa Mở Khóa</h2>
+  <p style="color: var(--dim); margin: 0 0 16px 0;">
+    Cần hoàn thành và xác nhận <strong>VCT Stage 2</strong> trước để khóa danh sách 32 đội tuyển tham dự (8 Top 2 Global Elo/Khu vực, 8 Stage 2 Direct &amp; Thừa kế, 4 Elo Next-Best &amp; 12 Global Elo At-large).
+  </p>
+  <a href="/campaign/{{ campaign.id }}/stage/stage2" class="btn-start" style="text-decoration: none; padding: 10px 20px; font-weight: bold; background: var(--accent); color: #fff; border-radius: 6px;">
+    Quay lại VCT Stage 2 ➔
+  </a>
+</div>
+{% endif %}
 
 {% if res %}
 {% set swiss_accent = '#eab308' %}
@@ -143,7 +153,7 @@
 {% include 'campaign/_swiss_stage_v2.html' %}
 {% endfor %}
 
-{% set po_heading = 'Champions Playoffs 8 Đội (Single Elimination · Chung kết BO5)' %}
+{% set po_heading = 'Champions Playoffs 8 Đội (Single Elimination · Tranh hạng 3 BO3 · Chung kết BO5)' %}
 {% include 'campaign/_se_playoffs_8.html' %}
 
 {% set fstd = res.final_standings or res.standings or [] %}
@@ -163,8 +173,8 @@
       </thead>
       <tbody>
         {% for row in fstd %}
-        <tr style="{% if row.rank == 1 %}background: rgba(234, 179, 8, 0.16);{% elif row.rank == 2 %}background: rgba(148, 163, 184, 0.12);{% elif row.rank in [3, 4] %}background: rgba(205, 127, 50, 0.12);{% endif %}">
-          <td><strong>{% if row.rank in [3, 4] %}3rd-4th{% elif 5 <= row.rank <= 8 %}5th-8th{% elif 9 <= row.rank <= 16 %}9th-16th{% elif 17 <= row.rank <= 24 %}17th-24th{% elif row.rank >= 25 %}25th-32nd{% else %}#{{ row.rank }}{% endif %}</strong></td>
+        <tr style="{% if row.rank == 1 %}background: rgba(234, 179, 8, 0.16);{% elif row.rank == 2 %}background: rgba(148, 163, 184, 0.12);{% elif row.rank == 3 %}background: rgba(205, 127, 50, 0.14);{% elif row.rank == 4 %}background: rgba(100, 116, 139, 0.08);{% endif %}">
+          <td><strong>{% if row.rank <= 4 %}#{{ row.rank }}{% elif 5 <= row.rank <= 8 %}5th-8th{% elif 9 <= row.rank <= 16 %}9th-16th{% elif 17 <= row.rank <= 24 %}17th-24th{% elif row.rank >= 25 %}25th-32nd{% else %}#{{ row.rank }}{% endif %}</strong></td>
           <td>
             {% if row.team.logo_url %}<img src="{{ row.team.logo_url }}" alt="" style="width: 18px; height: 18px; object-fit: contain; vertical-align: middle; margin-right: 6px;">{% endif %}
             <strong>{{ row.team.name }}</strong> <span style="color: var(--dim); font-size: 0.84em;">({{ row.team.short_code }})</span>

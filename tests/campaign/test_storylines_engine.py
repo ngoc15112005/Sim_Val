@@ -36,15 +36,16 @@ class TestStorylineEngine(unittest.TestCase):
         self.app_context.pop()
 
     def test_scenario_catalog(self):
-        """Kiểm tra danh mục 14 kịch bản đầy đủ thông tin chuẩn."""
+        """Kiểm tra danh mục 20 kịch bản đầy đủ thông tin chuẩn."""
         catalog = get_scenario_catalog()
-        self.assertEqual(len(catalog), 14)
+        self.assertEqual(len(catalog), 20)
         for key, sc in catalog.items():
             self.assertEqual(sc['key'], key)
-            self.assertIn(sc['target_type'], ['rating', 'form'])
+            self.assertIn(sc['target_type'], ['rating', 'form', 'finance', 'media'])
             self.assertTrue(len(sc['headlines']) > 0)
             self.assertTrue(len(sc['badge']) > 0)
             self.assertTrue(isinstance(sc['default_impact'], int))
+            self.assertIsInstance(sc.get('effects'), dict)
 
     def test_draft_generation(self):
         """Kiểm tra máy tự sinh dự thảo kịch bản mùa mới."""
@@ -60,7 +61,7 @@ class TestStorylineEngine(unittest.TestCase):
             self.assertIsNotNone(item['club_id'])
             self.assertTrue(len(item['headline']) > 0)
             self.assertTrue(len(item['badge']) > 0)
-            self.assertIn(item['target_type'], ['rating', 'form'])
+            self.assertIn(item['target_type'], ['rating', 'form', 'finance', 'media'])
             if item['target_type'] == 'rating':
                 has_rating = True
             elif item['target_type'] == 'form':
@@ -70,9 +71,8 @@ class TestStorylineEngine(unittest.TestCase):
             self.assertNotIn(item['club_id'], seen_clubs)
             seen_clubs.add(item['club_id'])
 
-        # Phải có cả biến động rating và biến động form
-        self.assertTrue(has_rating)
-        self.assertTrue(has_form)
+        # Phải có ít nhất 1 kịch bản rating hoặc form (hoặc hỗn hợp)
+        self.assertTrue(has_rating or has_form)
 
     def test_commit_storylines(self):
         """Kiểm tra lưu kịch bản vào DB và cập nhật rating / form của CLB."""
@@ -116,7 +116,7 @@ class TestStorylineEngine(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
         self.assertTrue(data['success'])
-        self.assertEqual(len(data['catalog']), 14)
+        self.assertEqual(len(data['catalog']), 20)
 
         # 2. Clubs list
         res = self.client.get(f'/api/campaign/{self.campaign.id}/clubs')

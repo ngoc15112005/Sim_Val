@@ -10,7 +10,7 @@ Specs (VCT International Logic v1.1 Section 5 + User Choices):
   * Stage 1 Swiss (16) -> Top 8 advance
   * Stage 2 Swiss (8 S1 Advancers + 8 S2 Direct = 16) -> Top 8 advance
   * Stage 3 Swiss (8 S2 Advancers + 8 S3 Direct = 16) -> Top 8 advance
-- Playoffs (8-team Single Elimination: QF/SF Bo3, GF Bo5, NO 3rd-place match).
+- Playoffs (8-team Single Elimination: QF/SF Bo3, 3rd-place Bo3, GF Bo5).
 """
 
 from typing import Any, Dict, List, Tuple
@@ -27,7 +27,7 @@ def champion_format_config() -> Dict[str, Any]:
         'stage3_direct': 8,
         'playoff_teams': 8,
         'playoff_type': 'single_elim',
-        'third_place_match': False,
+        'third_place_match': True,
         'swiss_win_target': 3,
         'swiss_loss_target': 3,
     }
@@ -65,7 +65,7 @@ def partition_champion_teams(
 
 
 def generate_champion_playoffs_draw(seeded_teams: List[Dict[str, Any]], *_legacy_unused) -> List[Dict[str, Any]]:
-    """Generate 8-team Single Elimination match templates (#1v#8, #4v#5, #2v#7, #3v#6, no 3rd-place)."""
+    """Generate 8-team Single Elimination match templates (#1v#8, #4v#5, #2v#7, #3v#6 + Bo3 3rd-place)."""
     if len(seeded_teams) == 4 and _legacy_unused:
         seeded_teams = list(seeded_teams) + list(_legacy_unused[0])
     return generate_se_playoffs_templates(seeded_teams)

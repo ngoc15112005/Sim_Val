@@ -121,8 +121,11 @@ class TestSingleGauntletEngineAndLifecycle(unittest.TestCase):
         for stg in sw_data['swiss_stages']:
             self.assertTrue(stg['unlocked'])
             self.assertTrue(stg['completed'])
+            self.assertEqual(len(stg['rounds']), 3)
             self.assertEqual(sum(1 for row in stg['standings'] if row['advanced']), 4)
             self.assertEqual(sum(1 for row in stg['standings'] if row['eliminated']), 4)
+            for row in stg['standings']:
+                self.assertLessEqual(max(row['wins'], row['losses']), 2)
 
         po = group_playoff_rounds(tour)
         self.assertEqual(len(po['upper']['upper_semifinals']), 2)

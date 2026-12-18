@@ -35,25 +35,29 @@ def _make_96_clubs():
 
 
 class TestPlayoffsSEAndEloSelection(unittest.TestCase):
-    def test_se_playoffs_fixed_bracket_no_third_place_and_cascade(self):
+    def test_se_playoffs_fixed_bracket_with_third_place_and_cascade(self):
         adv = [
             {'id': i, 'club_id': i, 'short_code': f'T{i}', 'name': f'Team {i}', 'region': ALL_REGIONS[i % 4], 'rating': 90 - i}
             for i in range(1, 9)
         ]
         tmpls = generate_se_playoffs_templates(adv)
-        self.assertEqual(len(tmpls), 7)
-        self.assertFalse(any('third_place' in t['round_name'] for t in tmpls))
+        self.assertEqual(len(tmpls), 8)
+        tp_tmpl = next((t for t in tmpls if t['round_name'] == 'third_place_match'), None)
+        self.assertIsNotNone(tp_tmpl)
+        self.assertEqual(tp_tmpl['round_type'], 'third_place')
+        self.assertEqual(tp_tmpl['sources']['team_a'], {'type': 'loser_of', 'value': 'semifinal_1'})
+        self.assertEqual(tp_tmpl['sources']['team_b'], {'type': 'loser_of', 'value': 'semifinal_2'})
         self.assertEqual((tmpls[0]['high_team']['id'], tmpls[0]['low_team']['id']), (1, 8))
         self.assertEqual((tmpls[1]['high_team']['id'], tmpls[1]['low_team']['id']), (4, 5))
         self.assertEqual((tmpls[2]['high_team']['id'], tmpls[2]['low_team']['id']), (2, 7))
         self.assertEqual((tmpls[3]['high_team']['id'], tmpls[3]['low_team']['id']), (3, 6))
 
-        done = {}
+        done = {'count': 0}
         state = {'playoffs': {}, 'status': 'main_swiss'}
         populate_se_playoffs(state, adv)
 
         def _finish(st):
-            done['called'] = True
+            done['count'] += 1
             st['status'] = 'completed'
 
         for qf_id, w_id in (('quarterfinal_1', 1), ('quarterfinal_2', 4), ('quarterfinal_3', 2), ('quarterfinal_4', 3)):
@@ -66,14 +70,63 @@ class TestPlayoffsSEAndEloSelection(unittest.TestCase):
 
         resolve_se_playoff_match(state, 'semifinal_1', 'ewc', winner_id=1, on_complete_fn=_finish)
         resolve_se_playoff_match(state, 'semifinal_2', 'ewc', winner_id=2, on_complete_fn=_finish)
-        resolve_se_playoff_match(state, 'grand_final', 'ewc', winner_id=1, on_complete_fn=_finish)
-        self.assertTrue(done.get('called'))
+        tp = state['playoffs']['matches']['third_place_match']
+        self.assertEqual(tp['status'], 'pending')
+        self.assertEqual(tp['bo'], 3)
+        self.assertEqual(tp['team_a_id'], 4)
+        self.assertEqual(tp['team_b_id'], 3)
 
-        # Editing QF1 resets SF1 and GF downstream without corrupting state
+        # Grand Final alone must NOT complete the tournament until 3rd-place finishes
+        resolve_se_playoff_match(state, 'grand_final', 'ewc', winner_id=1, on_complete_fn=_finish)
+        self.assertEqual(done['count'], 0)
+        self.assertNotEqual(state['status'], 'completed')
+
+        # Reject >3 maps on Bo3 3rd-place decider
+        with self.assertRaises(ValueError):
+            resolve_se_playoff_match(
+                state,
+                'third_place_match',
+                'ewc',
+                maps=[
+                    {'team_a_score': 13, 'team_b_score': 9},
+                    {'team_a_score': 9, 'team_b_score': 13},
+                    {'team_a_score': 13, 'team_b_score': 10},
+                    {'team_a_score': 13, 'team_b_score': 5},
+                ],
+                on_complete_fn=_finish,
+            )
+
+        # Completing 3rd-place BO3 with manual 2-1 maps finishes the tournament
+        resolve_se_playoff_match(
+            state,
+            'third_place_match',
+            'ewc',
+            maps=[
+                {'team_a_score': 9, 'team_b_score': 13},
+                {'team_a_score': 13, 'team_b_score': 8},
+                {'team_a_score': 11, 'team_b_score': 13},
+            ],
+            on_complete_fn=_finish,
+        )
+        self.assertEqual(done['count'], 1)
+        self.assertEqual(state['status'], 'completed')
+        self.assertEqual(tp['winner_id'], 3)
+        self.assertEqual(tp['loser_id'], 4)
+        self.assertEqual((tp['team_a_score'], tp['team_b_score']), (1, 2))
+        self.assertTrue(tp['is_manual'])
+
+        # Editing 3rd-place keeps GF intact and re-runs completion hook
+        resolve_se_playoff_match(state, 'third_place_match', 'ewc', winner_id=4, on_complete_fn=_finish)
+        self.assertEqual(done['count'], 2)
+        self.assertEqual(state['playoffs']['matches']['grand_final']['status'], 'completed')
+        self.assertEqual(state['playoffs']['matches']['third_place_match']['winner_id'], 4)
+
+        # Editing QF1 resets SF1, 3rd-place, and GF downstream without corrupting state
         resolve_se_playoff_match(state, 'quarterfinal_1', 'ewc', winner_id=8, on_complete_fn=_finish)
         self.assertEqual(state['status'], 'playoffs')
         self.assertEqual(state['playoffs']['matches']['semifinal_1']['status'], 'pending')
         self.assertEqual(state['playoffs']['matches']['semifinal_1']['team_a_id'], 8)
+        self.assertEqual(state['playoffs']['matches']['third_place_match']['status'], 'waiting')
         self.assertEqual(state['playoffs']['matches']['grand_final']['status'], 'waiting')
 
     def test_ewc_24_allocation_allows_uncapped_at_large_and_unique_teams(self):

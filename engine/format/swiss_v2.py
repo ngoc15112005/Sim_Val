@@ -2,11 +2,11 @@
 
 Implements Section 2 of VCT_International_Tournament_Logic_v1.1:
 - All matches are Bo3, no draws, no byes.
-- 3 wins to Advance, 3 losses to Eliminate, max 5 rounds.
+- 8-team Swiss: 2 wins to Advance, 2 losses to Eliminate, max 3 rounds (10 matches total).
+- 16-team Swiss: 3 wins to Advance, 3 losses to Eliminate, max 5 rounds (33 matches total).
 - Independent per-stage records (all teams start 0-0).
 - Global/grouped backtracking pairing with strict rematch avoidance,
-  record-preserving matching (handling odd record pools cleanly, e.g.,
-  Round 4 of 8-team Swiss where 3 teams are 2-1 and 3 teams are 1-2),
+  record-preserving matching (handling odd record pools cleanly if configured),
   soft cross-region avoidance, and deterministic tie-safe ordering.
 - Tie-break order:
   1. W-L record
@@ -22,6 +22,16 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 SWISS_WIN_TARGET = 3
 SWISS_LOSS_TARGET = 3
 SWISS_MAX_ROUNDS = 5
+SWISS_8_WIN_TARGET = 2
+SWISS_8_LOSS_TARGET = 2
+SWISS_8_MAX_ROUNDS = 3
+
+
+def get_swiss_rules(team_count: int) -> Tuple[int, int, int]:
+    """Return (win_target, loss_target, max_rounds) for 8-team (2W/2L) vs 16-team (3W/3L) Swiss."""
+    if int(team_count or 0) <= 8:
+        return SWISS_8_WIN_TARGET, SWISS_8_LOSS_TARGET, SWISS_8_MAX_ROUNDS
+    return SWISS_WIN_TARGET, SWISS_LOSS_TARGET, SWISS_MAX_ROUNDS
 
 
 def _team_id(team: Dict[str, Any]) -> Any:
@@ -126,6 +136,8 @@ def compute_swiss_records(
 def compute_swiss_standings(
     teams: List[Dict[str, Any]],
     completed_matches: List[Dict[str, Any]],
+    win_target: Optional[int] = None,
+    loss_target: Optional[int] = None,
 ) -> List[Dict[str, Any]]:
     """Compute Swiss standings with Section 2.3 tie-breaks:
     1. Record (wins desc, losses asc)
@@ -134,6 +146,9 @@ def compute_swiss_standings(
     4. Head-to-head result among tied teams
     5. Initial stage seed asc
     """
+    default_w, default_l, _ = get_swiss_rules(len(teams))
+    eff_w = int(win_target) if win_target is not None else default_w
+    eff_l = int(loss_target) if loss_target is not None else default_l
     records = compute_swiss_records(teams, completed_matches)
     entries: List[Dict[str, Any]] = []
 
@@ -153,8 +168,8 @@ def compute_swiss_standings(
             'maps_lost': rec['maps_lost'],
             'map_diff': map_diff,
             'initial_seed': init_seed,
-            'advanced': rec['wins'] >= SWISS_WIN_TARGET,
-            'eliminated': rec['losses'] >= SWISS_LOSS_TARGET,
+            'advanced': rec['wins'] >= eff_w,
+            'eliminated': rec['losses'] >= eff_l,
             'opponents': list(rec['opponents']),
             '_h2h': rec['h2h_wins'],
         })
@@ -262,25 +277,33 @@ def generate_swiss_round_pairings(
     teams: List[Dict[str, Any]],
     current_round: int,
     completed_matches: List[Dict[str, Any]],
+    win_target: Optional[int] = None,
+    loss_target: Optional[int] = None,
+    max_rounds: Optional[int] = None,
 ) -> List[Tuple[Dict[str, Any], Dict[str, Any]]]:
-    """Generate deterministic Bo3 Swiss pairings for rounds 1..5.
+    """Generate deterministic Bo3 Swiss pairings for rounds 1..max_rounds.
 
     - Round 1 (0-0): Seeded half-vs-half (#1 vs #N, #2 vs #N-1 or #1 vs #N/2+1)
       with cross-region preference.
-    - Rounds 2..5: Pair active teams (wins < 3 and losses < 3) prioritizing:
+    - Rounds 2..max_rounds: Pair active teams (wins < win_target and losses < loss_target) prioritizing:
       1. Zero rematches in this Swiss stage
-      2. Minimal win-record gap (handling odd groups like 3x 2-1 + 3x 1-2 cleanly)
+      2. Minimal win-record gap (handling odd groups cleanly if any)
       3. Avoiding same-region matchups early
       4. Closest initial seeds within the same record bracket
     """
-    if current_round < 1 or current_round > SWISS_MAX_ROUNDS:
+    default_w, default_l, default_max_r = get_swiss_rules(len(teams))
+    eff_w = int(win_target) if win_target is not None else default_w
+    eff_l = int(loss_target) if loss_target is not None else default_l
+    eff_max_r = int(max_rounds) if max_rounds is not None else default_max_r
+
+    if current_round < 1 or current_round > eff_max_r:
         return []
 
     records = compute_swiss_records(teams, completed_matches)
     active = [
         t for t in teams
-        if records[_team_id(t)]['wins'] < SWISS_WIN_TARGET
-        and records[_team_id(t)]['losses'] < SWISS_LOSS_TARGET
+        if records[_team_id(t)]['wins'] < eff_w
+        and records[_team_id(t)]['losses'] < eff_l
     ]
     if not active:
         return []
@@ -448,24 +471,44 @@ def init_swiss_stage_state(
     teams: List[Dict[str, Any]],
     stage_label: Optional[str] = None,
     seed_key: str = 'stage_seed',
+    win_target: Optional[int] = None,
+    loss_target: Optional[int] = None,
+    max_rounds: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Initialize an independent 8-team or 16-team Bo3 Swiss stage (all teams at 0-0)."""
+    """Initialize an independent 8-team (2W/2L) or 16-team (3W/3L) Bo3 Swiss stage (all teams at 0-0)."""
     norm_teams = normalize_swiss_teams(teams, seed_key=seed_key)
+    default_w, default_l, default_max_r = get_swiss_rules(len(norm_teams))
+    eff_w = int(win_target) if win_target is not None else default_w
+    eff_l = int(loss_target) if loss_target is not None else default_l
+    eff_max_r = int(max_rounds) if max_rounds is not None else default_max_r
+
     records = compute_swiss_records(norm_teams, [])
-    r1_pairs = generate_swiss_round_pairings(norm_teams, 1, [])
+    r1_pairs = generate_swiss_round_pairings(
+        norm_teams,
+        1,
+        [],
+        win_target=eff_w,
+        loss_target=eff_l,
+        max_rounds=eff_max_r,
+    )
     matches = [
         _build_swiss_match_dict(stage_id, 1, idx, t_a, t_b, records)
         for idx, (t_a, t_b) in enumerate(r1_pairs, start=1)
     ]
-    standings = compute_swiss_standings(norm_teams, [])
+    standings = compute_swiss_standings(
+        norm_teams,
+        [],
+        win_target=eff_w,
+        loss_target=eff_l,
+    )
     return {
         'stage_id': stage_id,
         'stage_label': stage_label or stage_id,
         'team_count': len(norm_teams),
         'advance_target': len(norm_teams) // 2,
-        'win_target': SWISS_WIN_TARGET,
-        'loss_target': SWISS_LOSS_TARGET,
-        'max_rounds': SWISS_MAX_ROUNDS,
+        'win_target': eff_w,
+        'loss_target': eff_l,
+        'max_rounds': eff_max_r,
         'status': 'in_progress',
         'current_round': 1,
         'teams': norm_teams,
@@ -482,7 +525,17 @@ def advance_swiss_stage_state(stage_state: Dict[str, Any]) -> bool:
     matches = stage_state.get('matches', [])
     completed = [m for m in matches if m.get('status') == 'completed']
 
-    standings = compute_swiss_standings(teams, completed)
+    default_w, default_l, default_max_r = get_swiss_rules(len(teams))
+    win_target = int(stage_state.get('win_target') or default_w)
+    loss_target = int(stage_state.get('loss_target') or default_l)
+    max_rounds = int(stage_state.get('max_rounds') or default_max_r)
+
+    standings = compute_swiss_standings(
+        teams,
+        completed,
+        win_target=win_target,
+        loss_target=loss_target,
+    )
     stage_state['standings'] = standings
 
     advancing = [s['team'] for s in standings if s.get('advanced')]
@@ -502,13 +555,20 @@ def advance_swiss_stage_state(stage_state: Dict[str, Any]) -> bool:
         stage_state['status'] = 'completed'
         return True
 
-    if cur_round >= SWISS_MAX_ROUNDS:
+    if cur_round >= max_rounds:
         stage_state['status'] = 'completed'
         return True
 
     next_round = cur_round + 1
     records = compute_swiss_records(teams, completed)
-    next_pairs = generate_swiss_round_pairings(teams, next_round, completed)
+    next_pairs = generate_swiss_round_pairings(
+        teams,
+        next_round,
+        completed,
+        win_target=win_target,
+        loss_target=loss_target,
+        max_rounds=max_rounds,
+    )
     if not next_pairs:
         stage_state['status'] = 'completed'
         return True

@@ -71,9 +71,10 @@
           </div>
 
           <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 8px; padding: 10px; text-align: center;">
-            <div style="font-size: 0.7em; color: #6ee7b7; text-transform: uppercase; font-weight: bold;">💰 Tiền Thưởng</div>
-            <div id="tpm-stat-prize" style="font-size: 1.1em; font-weight: 900; color: #34d399; margin-top: 2px;">$0</div>
-            <div id="tpm-stat-season-prize" style="font-size: 0.73em; color: var(--dim); margin-top: 2px;">Mùa này: $0</div>
+            <div style="font-size: 0.7em; color: #6ee7b7; text-transform: uppercase; font-weight: bold;">💰 Quỹ &amp; Thưởng</div>
+            <div id="tpm-stat-prize" style="font-size: 1.05em; font-weight: 900; color: #34d399; margin-top: 2px;">$0</div>
+            <div id="tpm-stat-season-prize" style="font-size: 0.71em; color: var(--dim); margin-top: 2px;">Mùa này: $0</div>
+            <div id="tpm-stat-reserve-line" style="font-size: 0.71em; color: #38bdf8; margin-top: 2px; font-weight: 700;">Dự trữ: —</div>
           </div>
 
           <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; text-align: center;">
@@ -361,6 +362,14 @@ function renderTeamProfileModal(profile, campId) {
   const sPrizeEl = document.getElementById('tpm-stat-season-prize');
   if (sPrizeEl) sPrizeEl.textContent = `Mùa này: ${stats.current_season_prize_money_display || '$0'}`;
 
+  const fin = profile.finances || {};
+  const resLineEl = document.getElementById('tpm-stat-reserve-line');
+  if (resLineEl) {
+    resLineEl.textContent = fin.cash_reserve !== undefined
+      ? `Dự trữ $${fin.cash_reserve}K · Media ${fin.media_rating || 65}`
+      : 'Dự trữ: —';
+  }
+
   // Partner badge & Roster Power Breakdown + Active Roster Cards
   const roster = profile.roster || {};
   const rMetrics = roster.metrics || {};
@@ -392,10 +401,14 @@ function renderTeamProfileModal(profile, campId) {
     const editBtn = typeof openClubRosterModal === 'function'
       ? `<button type="button" onclick="closeTeamProfileModal(); openClubRosterModal(${campId}, ${c.id});" style="padding:3px 8px; border-radius:4px; background:rgba(56,189,248,0.16); color:#38bdf8; border:1px solid rgba(56,189,248,0.45); cursor:pointer; font-weight:700;">⚙️ Quản lý</button>`
       : '';
+    const finMetaBadge = fin.owner_tier
+      ? `<span style="padding:2px 7px; border-radius:4px; background:rgba(168,85,247,0.14); color:#c084fc;" title="${fin.owner_archetype || ''}">${fin.owner_badge || ('Chủ T' + fin.owner_tier)} · Gồng lỗ -$${fin.loss_tolerance_k || 300}K</span>`
+      : '';
     metaEl.innerHTML = `
       <span style="padding:2px 7px; border-radius:4px; background:${rOk ? 'rgba(16,185,129,0.14)' : 'rgba(239,68,68,0.14)'}; color:${rOk ? '#4ade80' : '#f87171'}; font-weight:700;">${rOk ? '✓ 4 Role' : '! Thiếu Role'}</span>
       <span style="padding:2px 7px; border-radius:4px; background:rgba(255,255,255,0.06); color:#cbd5e1;">Ngoại binh: <strong>${imp}/${maxF}</strong></span>
       <span style="padding:2px 7px; border-radius:4px; background:rgba(255,255,255,0.06); color:#34d399;">Lương: <strong>$${pay}K/$${cap}K</strong></span>
+      ${finMetaBadge}
       ${editBtn}
     `;
   }
@@ -423,6 +436,7 @@ function renderTeamProfileModal(profile, campId) {
                 <span>${p.nationality_flag || '🏳️'}</span>
                 <strong class="player-clickable-name" style="color: #fff;">${p.ign}</strong>
                 <span style="color: var(--dim); font-size: 0.85em;">${p.age}t</span>
+                ${p.is_igl ? '<span style="font-size:0.7em; padding:1px 5px; border-radius:3px; background:rgba(192,132,252,0.2); color:#d8b4fe; border:1px solid rgba(192,132,252,0.35); font-weight:800;">IGL</span>' : ''}
                 ${p._isBench ? '<span style="font-size:0.72em; padding:1px 4px; border-radius:3px; background:rgba(168,85,247,0.18); color:#c084fc;">DỰ BỊ</span>' : ''}
               </div>
               <div style="margin-top: 3px; display: flex; align-items: center; gap: 6px;">

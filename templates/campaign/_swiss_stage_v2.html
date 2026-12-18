@@ -1,4 +1,5 @@
-<!-- Shared 8/16-Team Bo3 Swiss Stage (3W/3L, 0-0 Independent) Card -->
+<!-- Shared 8/16-Team Bo3 Swiss Stage (8-team 2W/2L, 16-team 3W/3L, 0-0 Independent) Card -->
+{% from 'campaign/_v2_match_maps_detail.html' import render_v2_maps_detail %}
 <div class="card" style="margin-bottom: 24px; border-left: 4px solid {% if sw and sw.status == 'completed' %}#22c55e{% elif sw and sw.status != 'waiting' %}{{ swiss_accent|default('#3b82f6') }}{% else %}var(--border){% endif %};">
   <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
     <div>
@@ -17,39 +18,41 @@
   {% if sw and sw.standings %}
   <div style="display: grid; grid-template-columns: minmax(290px, 1fr) minmax(380px, 1.5fr); gap: 16px; margin-top: 12px;">
     <!-- Standings -->
-    <div>
-      <table style="width: 100%; border-collapse: collapse; font-size: 0.84em;">
+    <div class="table-scroll">
+      <table class="swiss-standings-table">
         <thead>
-          <tr style="border-bottom: 1px solid var(--border); color: var(--dim);">
-            <th style="text-align: left; padding: 6px;">#</th>
-            <th style="text-align: left; padding: 6px;">Đội</th>
-            <th style="text-align: center; padding: 6px;">W-L</th>
-            <th style="text-align: center; padding: 6px;" title="Buchholz">BH</th>
-            <th style="text-align: center; padding: 6px;">Map±</th>
-            <th style="text-align: right; padding: 6px;">TT</th>
+          <tr>
+            <th>#</th>
+            <th class="team-col">Đội</th>
+            <th>W-L</th>
+            <th title="Buchholz">BH</th>
+            <th>Map±</th>
+            <th style="text-align: right;">TT</th>
           </tr>
         </thead>
         <tbody>
           {% for row in sw.standings %}
-          <tr style="border-bottom: 1px solid rgba(255,255,255,0.05); {% if row.advanced %}background: rgba(34, 197, 94, 0.08);{% elif row.eliminated %}background: rgba(239, 68, 68, 0.06); opacity: 0.78;{% endif %}">
-            <td style="padding: 6px;">{{ loop.index }}</td>
-            <td style="padding: 6px;">
-              {% if row.team.logo_url %}<img src="{{ row.team.logo_url }}" alt="" style="width: 16px; height: 16px; object-fit: contain; vertical-align: middle; margin-right: 4px;">{% endif %}
-              <strong>{{ row.team.short_code }}</strong>
-              <span style="font-size: 0.76em; color: var(--dim);">{{ (row.team.region or '')|upper }}</span>
+          <tr class="{% if row.advanced %}status-qualified{% elif row.eliminated %}status-eliminated{% endif %}">
+            <td class="rank-cell">{{ loop.index }}</td>
+            <td>
+              <div class="team-meta">
+                {% if row.team.logo_url %}<img src="{{ row.team.logo_url }}" alt="" class="team-logo-xs">{% endif %}
+                <span class="club-code">{{ row.team.short_code }}</span>
+                <span class="v2-team-region">{{ (row.team.region or '')|upper }}</span>
+              </div>
             </td>
-            <td style="text-align: center; padding: 6px; font-weight: 700;">{{ row.wins }}-{{ row.losses }}</td>
-            <td style="text-align: center; padding: 6px; color: var(--dim);">{{ row.buchholz }}</td>
-            <td style="text-align: center; padding: 6px; color: var(--dim);">{{ '+' ~ row.map_diff if row.map_diff > 0 else row.map_diff }}</td>
-            <td style="text-align: right; padding: 6px;">
+            <td class="wl-cell">{{ row.wins }}-{{ row.losses }}</td>
+            <td style="text-align: center; color: var(--dim);">{{ row.buchholz }}</td>
+            <td style="text-align: center; color: var(--dim);">{{ '+' ~ row.map_diff if row.map_diff > 0 else row.map_diff }}</td>
+            <td style="text-align: right;">
               {% if sw.status == 'waiting' %}
-                <span style="color: #93c5fd;">Direct (0-0)</span>
+                <span class="badge-sm" style="background: rgba(59, 130, 246, 0.16); color: #93c5fd;">Direct (0-0)</span>
               {% elif row.advanced %}
-                <span style="color: #4ade80; font-weight: 700;">{{ advance_label|default('Đi tiếp') }}</span>
+                <span class="status-text qualified">✓ {{ advance_label|default('Đi tiếp') }}</span>
               {% elif row.eliminated %}
-                <span style="color: #f87171;">Loại</span>
+                <span class="status-text eliminated">Loại</span>
               {% else %}
-                <span style="color: var(--dim);">Đang đấu</span>
+                <span class="status-text pending">Đang đấu</span>
               {% endif %}
             </td>
           </tr>
@@ -68,28 +71,44 @@
       {% for r_num in range(1, (sw.current_round or 1) + 1) %}
       {% set r_matches = sw.matches | selectattr('round', 'equalto', r_num) | list %}
       {% if r_matches %}
-      <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px;">
-        <div style="font-size: 0.78em; font-weight: 800; color: #94a3b8; text-transform: uppercase; margin-bottom: 6px;">Vòng {{ r_num }} ({{ r_matches|length }} trận BO3)</div>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px;">
+      <div class="v2-round-card">
+        <div class="v2-round-head">
+          <span class="v2-round-title">Vòng {{ r_num }}</span>
+          <span style="font-size: 0.74em; color: var(--dim); font-weight: 600;">{{ r_matches|length }} trận BO3</span>
+        </div>
+        <div class="v2-round-body" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr)); gap: 8px; align-items: start;">
           {% for m in r_matches %}
-          <div style="background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-size: 0.84em;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; color: var(--dim); font-size: 0.78em;">
-              <span>{{ m.record_bracket or '0-0' }} • BO{{ m.bo or 3 }}</span>
+          <div class="v2-match-card {{ 'completed' if m.status == 'completed' else 'pending' }}">
+            <div class="v2-match-top">
+              <span class="v2-match-label">{{ m.record_bracket or '0-0' }} • BO{{ m.bo or 3 }}</span>
               {% if not is_confirmed %}
-              <span style="display: flex; gap: 4px;">
-                <button type="button" onclick="v2RollMatch('{{ m.id }}')" title="Roll kết quả" style="background: none; border: 1px solid var(--border); color: var(--text); border-radius: 4px; padding: 1px 5px; cursor: pointer;">🎲</button>
-                <button type="button" onclick="openV2ManualModal('{{ m.id }}', '{{ m.label|replace('\'', '\\\'') }}', {{ m.team_a.id }}, '{{ m.team_a.short_code }}', '{{ m.team_a.name|replace('\'', '\\\'') }}', {{ m.team_b.id }}, '{{ m.team_b.short_code }}', '{{ m.team_b.name|replace('\'', '\\\'') }}', {{ m.bo or 3 }})" title="Nhập tay" style="background: none; border: 1px solid var(--border); color: var(--text); border-radius: 4px; padding: 1px 5px; cursor: pointer;">✏️</button>
+              <span class="v2-match-tools">
+                <button type="button" class="v2-icon-btn roll" onclick="v2RollMatch('{{ m.id }}')" title="Roll ngẫu nhiên kết quả">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44c-.16.12-.36.18-.57.18-.21 0-.41-.06-.57-.18l-7.9-4.44A.99.99 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44c.16-.12.36-.18.57-.18.21 0 .41.06.57.18l7.9 4.44c.32.17.53.5.53.88v9z"/></svg>
+                </button>
+                <button type="button" class="v2-icon-btn edit" onclick="openV2ManualModal('{{ m.id }}', '{{ m.label|replace('\'', '\\\'') }}', {{ m.team_a.id }}, '{{ m.team_a.short_code }}', '{{ m.team_a.name|replace('\'', '\\\'') }}', {{ m.team_b.id }}, '{{ m.team_b.short_code }}', '{{ m.team_b.name|replace('\'', '\\\'') }}', {{ m.bo or 3 }})" title="{% if m.status == 'completed' %}Sửa kết quả{% else %}Nhập tay{% endif %}">
+                  <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                </button>
               </span>
               {% endif %}
             </div>
-            <div style="display: flex; justify-content: space-between; {% if m.winner_id == m.team_a.id %}color: #4ade80; font-weight: 800;{% endif %}">
-              <span>{{ m.team_a.short_code }}</span>
-              <span>{{ m.team_a_score if m.status == 'completed' else '-' }}</span>
+            <div class="v2-team-row {% if m.status == 'completed' %}{{ 'winner' if m.winner_id == m.team_a.id else 'loser' }}{% endif %}">
+              <div class="v2-team-meta">
+                {% if m.team_a.logo_url %}<img src="{{ m.team_a.logo_url }}" alt="" class="team-logo-xs">{% endif %}
+                <span class="v2-team-code">{{ m.team_a.short_code }}</span>
+                {% if m.team_a.region %}<span class="v2-team-region">{{ m.team_a.region|upper }}</span>{% endif %}
+              </div>
+              <div class="v2-score-cell">{{ m.team_a_score if m.status == 'completed' else '-' }}</div>
             </div>
-            <div style="display: flex; justify-content: space-between; {% if m.winner_id == m.team_b.id %}color: #4ade80; font-weight: 800;{% endif %}">
-              <span>{{ m.team_b.short_code }}</span>
-              <span>{{ m.team_b_score if m.status == 'completed' else '-' }}</span>
+            <div class="v2-team-row {% if m.status == 'completed' %}{{ 'winner' if m.winner_id == m.team_b.id else 'loser' }}{% endif %}">
+              <div class="v2-team-meta">
+                {% if m.team_b.logo_url %}<img src="{{ m.team_b.logo_url }}" alt="" class="team-logo-xs">{% endif %}
+                <span class="v2-team-code">{{ m.team_b.short_code }}</span>
+                {% if m.team_b.region %}<span class="v2-team-region">{{ m.team_b.region|upper }}</span>{% endif %}
+              </div>
+              <div class="v2-score-cell">{{ m.team_b_score if m.status == 'completed' else '-' }}</div>
             </div>
+            {{ render_v2_maps_detail(m) }}
           </div>
           {% endfor %}
         </div>

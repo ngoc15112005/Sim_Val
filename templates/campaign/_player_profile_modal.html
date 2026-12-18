@@ -273,6 +273,35 @@
     renderPpmBody();
   };
 
+  window.ppmToggleIgl = async function () {
+    const prof = PPM_STATE.profile;
+    const cid = PPM_STATE.campaignId;
+    const pid = PPM_STATE.playerId;
+    if (!prof || !prof.player || !cid || !pid) return;
+    const nextIgl = !Boolean(prof.player.is_igl);
+    try {
+      const resp = await fetch(`/api/campaign/${cid}/players/${pid}/igl`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_igl: nextIgl }),
+      });
+      const res = await resp.json();
+      if (!resp.ok || !res.success || !res.player) {
+        throw new Error(res.error || 'Không thể cập nhật trạng thái IGL');
+      }
+      prof.player = res.player;
+      renderFullPlayerProfile();
+      if (typeof window.phmLoadPlayers === 'function' && document.getElementById('players-hub-modal')?.style.display === 'flex') {
+        window.phmLoadPlayers();
+      }
+      if (typeof window.crmReload === 'function' && document.getElementById('club-roster-modal')?.style.display === 'flex') {
+        window.crmReload();
+      }
+    } catch (err) {
+      alert('Lỗi cập nhật IGL: ' + (err.message || err));
+    }
+  };
+
   window.openPlayerProfileModal = async function (playerId, optCampaignId) {
     if (!playerId) return;
     const cid = optCampaignId || PPM_STATE.campaignId || {{ campaign.id if campaign else 'null' }};
@@ -359,6 +388,9 @@
           <span style="padding:3px 9px; border-radius:6px; font-size:0.8em; font-weight:800; background:${flex ? 'rgba(251,191,36,0.16)' : 'rgba(56,189,248,0.14)'}; color:${flex ? '#fbbf24' : '#38bdf8'};">
             ${esc(roleLabel)}${p.secondary_role ? ' / ' + esc(p.secondary_role) : ''}
           </span>
+          <button type="button" onclick="ppmToggleIgl()" title="Nhấn để bật/tắt vai trò Chỉ huy đội hình (IGL) — IGL có thể thi đấu tới 33–35 tuổi" style="padding:3px 9px; border-radius:6px; font-size:0.78em; font-weight:800; cursor:pointer; background:${p.is_igl ? 'rgba(192,132,252,0.22)' : 'rgba(148,163,184,0.12)'}; color:${p.is_igl ? '#d8b4fe' : '#94a3b8'}; border:1px solid ${p.is_igl ? 'rgba(192,132,252,0.5)' : 'rgba(148,163,184,0.28)'};">
+            ${p.is_igl ? '🎖️ IGL (Bật)' : '🎖️ Đặt làm IGL'}
+          </button>
           ${p.is_custom
             ? '<span style="padding:2px 7px;border-radius:5px;font-size:0.72em;font-weight:800;background:rgba(244,114,182,0.18);color:#f472b6;">CUSTOM</span>'
             : (p.is_real_life ? '<span style="padding:2px 7px;border-radius:5px;font-size:0.72em;font-weight:800;background:rgba(16,185,129,0.16);color:#34d399;">PRO VCT</span>' : '<span style="padding:2px 7px;border-radius:5px;font-size:0.72em;font-weight:800;background:rgba(148,163,184,0.16);color:#cbd5e1;">REGEN</span>')}
@@ -592,6 +624,7 @@
           <div style="margin-top:8px;font-size:0.88em;line-height:1.7;color:#cbd5e1;">
             <div><strong>Vai trò chính:</strong> ${esc(p.is_flex ? '✨ Flex' : p.primary_role)}</div>
             <div><strong>Vai trò phụ:</strong> ${esc(p.secondary_role || 'Không')}</div>
+            <div><strong>Chỉ huy đội hình (IGL):</strong> ${p.is_igl ? '<span style="color:#d8b4fe;font-weight:800;">🎖️ Có (Hạn giải nghệ 33–35t)</span>' : '<span style="color:#94a3b8;">Không (Hết date ~33t)</span>'}</div>
             <div><strong>Chỉ số hiện tại:</strong> <strong style="color:#4ade80;">+${ovB}</strong> / +5 (Đỉnh: <strong style="color:#fbbf24;">+${Number(sum.peak_bonus || 0)}</strong>)</div>
             <div style="margin:6px 0;">
               <div style="display:flex;justify-content:space-between;font-size:0.82em;margin-bottom:3px;">

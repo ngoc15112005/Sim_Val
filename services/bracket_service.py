@@ -571,12 +571,8 @@ def get_final_standings(tournament):
             status_label = 'Á quân'
             status_class = 'runner-up'
         elif rank in (3, 4):
-            if ttype in ('ewc', 'champion'):
-                status_label = 'Đồng hạng 3-4'
-                status_class = 'third'
-            else:
-                status_label = 'Hạng ba' if rank == 3 else 'Hạng tư'
-                status_class = 'third' if rank == 3 else 'fourth'
+            status_label = 'Hạng ba' if rank == 3 else 'Hạng tư'
+            status_class = 'third' if rank == 3 else 'fourth'
         elif rank in (5, 6, 7, 8):
             if ttype in ('ewc', 'gauntlet', 'champion'):
                 status_label = 'Top 5-8'
@@ -651,6 +647,7 @@ def group_playoff_rounds(tournament):
         bracket['labels'] = {
             'quarterfinals': 'Quarterfinals',
             'semifinals': 'Semifinals',
+            'third_place': '3rd Place (BO3)',
             'grand_final': 'Grand Final',
         }
         qf_names = ['quarterfinal_1', 'quarterfinal_2', 'quarterfinal_3', 'quarterfinal_4']
@@ -665,6 +662,9 @@ def group_playoff_rounds(tournament):
 
         if 'grand_final' in match_by_name:
             bracket['grand'] = [match_by_name['grand_final']]
+
+        if 'third_place_match' in match_by_name:
+            bracket['third_place'] = [match_by_name['third_place_match']]
 
         return bracket
 

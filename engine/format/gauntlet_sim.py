@@ -5,7 +5,7 @@ Implements Section 3 of VCT_International_Tournament_Logic_v1.1:
 - Swiss Stage 1 (8 teams): Seed 3 + Seed 4 from all 4 regions -> 4 advance, 4 eliminated (Ranks 13-16).
 - Swiss Stage 2 (8 teams): 4 Advancers from Stage 1 + Seed 2 from all 4 regions -> 4 advance, 4 eliminated (Ranks 9-12).
 - Swiss Stage 3 (8 teams): 4 Advancers from Stage 2 + Seed 1 from all 4 regions -> 4 advance, 4 eliminated (Ranks 5-8).
-- All 3 Swiss Stages are independent 0-0 Bo3 3W/3L max-5-round stages using `engine.format.swiss_v2`.
+- All 3 Swiss Stages are independent 0-0 Bo3 2W/2L max-3-round stages using `engine.format.swiss_v2`.
 - 4-Team Double Elimination Playoffs:
   * Upper SF1 (#1 vs #4, Bo3), Upper SF2 (#2 vs #3, Bo3)
   * Upper Final (Bo3), Lower Semifinal (Bo3)

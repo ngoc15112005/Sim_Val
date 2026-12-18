@@ -393,6 +393,7 @@ def register_routes(app):
         auto_fill_club_roster,
         create_custom_player,
         create_bulk_players,
+        update_player_igl_status,
         generate_preseason_personnel_draft,
         commit_preseason_personnel_decisions,
     )
@@ -751,6 +752,7 @@ def register_routes(app):
         clubs_list = []
         for cs in cstates:
             c = cs.club
+            cs_d = cs.to_dict()
             clubs_list.append({
                 'id': c.id,
                 'name': c.name,
@@ -761,6 +763,13 @@ def register_routes(app):
                 'base_rating': c.base_rating,
                 'story_rating': cs.story_rating,
                 'form_modifier': cs.form_modifier,
+                'owner_tier': cs_d['owner_tier'],
+                'owner_archetype': cs_d['owner_archetype'],
+                'media_rating': cs_d['media_rating'],
+                'cash_reserve': cs_d['cash_reserve'],
+                'salary_cap': cs_d['salary_cap'],
+                'loss_tolerance_k': cs_d['loss_tolerance_k'],
+                'financial_health': cs_d['financial_health'],
             })
         return jsonify({'success': True, 'clubs': clubs_list})
 
@@ -868,6 +877,7 @@ def register_routes(app):
             role=request.args.get('role'),
             nationality=request.args.get('nationality'),
             search=request.args.get('search'),
+            is_igl=request.args.get('is_igl'),
         )
         return jsonify({'success': True, **res})
 
@@ -906,6 +916,21 @@ def register_routes(app):
         if not profile:
             return jsonify({'error': 'Player not found'}), 404
         return jsonify({'success': True, 'profile': profile})
+
+    @app.route('/api/campaign/<int:campaign_id>/players/<int:player_id>/igl', methods=['POST'])
+    def api_campaign_player_toggle_igl(campaign_id, player_id):
+        campaign = get_campaign(campaign_id)
+        if not campaign:
+            return jsonify({'error': 'Campaign not found'}), 404
+        data = request.get_json(silent=True) or {}
+        if 'is_igl' not in data:
+            return jsonify({'error': 'is_igl field is required'}), 400
+        try:
+            player = update_player_igl_status(campaign_id, player_id, bool(data.get('is_igl')))
+            return jsonify({'success': True, 'player': player})
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({'error': str(e)}), 400
 
     @app.route('/api/campaign/<int:campaign_id>/transfers')
     def api_campaign_transfers(campaign_id):
@@ -1550,8 +1575,9 @@ def register_routes(app):
         req_year = request.args.get('year', type=int) or campaign.current_year
         stage = get_stage_record(campaign_id, 'ewc_qualifier', year=req_year)
         eq_data = get_ewc_qualifier_data(campaign_id, year=req_year)
-        reg_data = eq_data.get('regions', {}).get(region_slug, {})
-        direct_qualifiers = eq_data.get('direct_ewc_qualifiers', {}).get(region_slug, [])
+        safe_eq = eq_data or {}
+        reg_data = safe_eq.get('regions', {}).get(region_slug, {})
+        direct_qualifiers = safe_eq.get('direct_ewc_qualifiers', {}).get(region_slug, [])
 
         return render_template(
             'campaign/ewc_qualifier.html',
@@ -2472,9 +2498,11 @@ def register_routes(app):
             personnel_decisions = data.get('personnel_decisions')
             if partnership_selections and isinstance(partnership_selections, dict):
                 commit_partnership_selection(campaign_id, partnership_selections, year=campaign.current_year)
-            res = advance_campaign_to_next_year(campaign_id, personnel_decisions=personnel_decisions)
-            if storylines_payload and isinstance(storylines_payload, list):
-                commit_season_storylines(campaign_id, storylines_payload, year=campaign.current_year)
+            res = advance_campaign_to_next_year(
+                campaign_id,
+                personnel_decisions=personnel_decisions,
+                storylines_payload=storylines_payload,
+            )
             return jsonify({'success': True, 'result': res})
         except Exception as e:
             return jsonify({'error': str(e)}), 400

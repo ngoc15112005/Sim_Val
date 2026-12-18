@@ -272,7 +272,7 @@ Suất đi Major:   Top 2 đội (Vô địch & Á quân) đại diện khu vự
 Tổng số trận:    Đúng 22 trận / khu vực (11 Nhánh thắng + 10 Nhánh thua + 1 Chung kết tổng)
 Hạt giống Byes:  4 đội nhận suất Đặc cách vào thẳng Tứ kết Upper QF:
                  - Năm 1: Top 4 Partner có Story Rating cao nhất
-                 - Năm 2+: 4 đội từng đại diện khu vực tham dự Champions năm trước
+                 - Năm 2+: Top 4 đội có Global Elo cuối mùa trước cao nhất khu vực trong số 12 đội góp mặt tại Kickoff (Non-Partner bắt buộc vượt qua Open Qualifier mới được xét ưu tiên; nếu rớt OQ thì suất tự động đôn cho đội Elo cao kế tiếp)
 
 Sơ đồ nhánh đấu:
 1. Nhánh Thắng (Upper Bracket - 11 trận, BO3):

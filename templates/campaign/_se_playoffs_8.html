@@ -1,45 +1,85 @@
-<!-- Shared 8-Team Single Elimination Playoffs (QF/SF Bo3, GF Bo5, Tied 3rd-4th) -->
+<!-- Shared 8-Team Single Elimination Playoffs (QF/SF Bo3, 3rd-Place Bo3, GF Bo5) -->
+{% from 'campaign/_v2_match_maps_detail.html' import render_v2_maps_detail %}
 {% set po = res.playoffs or {} %}
 {% set po_m = po.matches or {} %}
-<div class="card" style="margin-bottom: 24px;">
-  <h2 style="margin: 0 0 6px 0; font-size: 1.25em;">👑 {{ po_heading|default('Playoffs 8 Đội (Single Elimination)') }}</h2>
-  <div style="font-size: 0.85em; color: var(--dim); margin-bottom: 14px;">
-    Nhánh cố định theo hạng Swiss (#1 vs #8, #4 vs #5, #2 vs #7, #3 vs #6) • Tứ kết &amp; Bán kết BO3, Chung kết Tổng BO5 • Thua 1 trận là bị loại, không đấu tranh hạng 3 (đồng hạng 3-4).
+{% macro render_v2_po_card(pm, m_title, is_final=false) %}
+{% if pm %}
+{% set ready = pm.team_a and pm.team_b and not is_confirmed %}
+<div class="v2-match-card {{ 'completed' if pm.status == 'completed' else 'pending' }}" style="{% if is_final %}border-color: rgba(234, 179, 8, 0.55);{% endif %}">
+  <div class="v2-match-top">
+    <span class="v2-match-label">{{ m_title }} • BO{{ pm.bo or 3 }}</span>
+    {% if ready %}
+    <span class="v2-match-tools">
+      <button type="button" class="v2-icon-btn roll" onclick="v2RollMatch('{{ pm.id }}')" title="Roll ngẫu nhiên kết quả">
+        <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44c-.16.12-.36.18-.57.18-.21 0-.41-.06-.57-.18l-7.9-4.44A.99.99 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44c.16-.12.36-.18.57-.18.21 0 .41.06.57.18l7.9 4.44c.32.17.53.5.53.88v9z"/></svg>
+      </button>
+      <button type="button" class="v2-icon-btn edit" onclick="openV2ManualModal('{{ pm.id }}', '{{ m_title|replace('\'', '\\\'') }}', {{ pm.team_a.id }}, '{{ pm.team_a.short_code }}', '{{ pm.team_a.name|replace('\'', '\\\'') }}', {{ pm.team_b.id }}, '{{ pm.team_b.short_code }}', '{{ pm.team_b.name|replace('\'', '\\\'') }}', {{ pm.bo or 3 }})" title="{% if pm.status == 'completed' %}Sửa kết quả{% else %}Nhập tay{% endif %}">
+        <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+      </button>
+    </span>
+    {% endif %}
   </div>
+  <div class="v2-team-row {% if pm.winner_id and pm.team_a %}{{ 'winner' if pm.winner_id == pm.team_a.id else 'loser' }}{% endif %}">
+    <div class="v2-team-meta">
+      {% if pm.team_a and pm.team_a.logo_url %}<img src="{{ pm.team_a.logo_url }}" alt="" class="team-logo-xs">{% endif %}
+      <span class="v2-team-code">{{ pm.team_a.short_code if pm.team_a else 'TBD' }}</span>
+      {% if pm.team_a and pm.team_a.name %}<span class="v2-team-region" style="overflow: hidden; text-overflow: ellipsis;">{{ pm.team_a.name }}</span>{% endif %}
+    </div>
+    <div class="v2-score-cell">{{ pm.team_a_score if pm.status == 'completed' else '-' }}</div>
+  </div>
+  <div class="v2-team-row {% if pm.winner_id and pm.team_b %}{{ 'winner' if pm.winner_id == pm.team_b.id else 'loser' }}{% endif %}">
+    <div class="v2-team-meta">
+      {% if pm.team_b and pm.team_b.logo_url %}<img src="{{ pm.team_b.logo_url }}" alt="" class="team-logo-xs">{% endif %}
+      <span class="v2-team-code">{{ pm.team_b.short_code if pm.team_b else 'TBD' }}</span>
+      {% if pm.team_b and pm.team_b.name %}<span class="v2-team-region" style="overflow: hidden; text-overflow: ellipsis;">{{ pm.team_b.name }}</span>{% endif %}
+    </div>
+    <div class="v2-score-cell">{{ pm.team_b_score if pm.status == 'completed' else '-' }}</div>
+  </div>
+  {{ render_v2_maps_detail(pm) }}
+</div>
+{% endif %}
+{% endmacro %}
 
-  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px;">
-    {% for m_id, m_title in [
-      ('quarterfinal_1', 'Tứ kết 1 (#1 vs #8 · BO3)'),
-      ('quarterfinal_2', 'Tứ kết 2 (#4 vs #5 · BO3)'),
-      ('quarterfinal_3', 'Tứ kết 3 (#2 vs #7 · BO3)'),
-      ('quarterfinal_4', 'Tứ kết 4 (#3 vs #6 · BO3)'),
-      ('semifinal_1', 'Bán kết 1 (W QF1 vs W QF2 · BO3)'),
-      ('semifinal_2', 'Bán kết 2 (W QF3 vs W QF4 · BO3)'),
-      ('grand_final', '🏆 Chung kết Tổng (BO5)'),
-    ] %}
-    {% set pm = po_m.get(m_id) %}
-    {% if pm %}
-    {% set ready = pm.team_a and pm.team_b and not is_confirmed %}
-    <div style="background: var(--bg); border: 1px solid {% if m_id == 'grand_final' %}#eab308{% else %}var(--border){% endif %}; border-radius: 8px; padding: 10px;">
-      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.78em; color: var(--dim); margin-bottom: 6px;">
-        <strong>{{ m_title }}</strong>
-        {% if ready %}
-        <span style="display: flex; gap: 4px;">
-          <button type="button" onclick="v2RollMatch('{{ pm.id }}')" style="background: none; border: 1px solid var(--border); color: var(--text); border-radius: 4px; padding: 1px 6px; cursor: pointer;">🎲</button>
-          <button type="button" onclick="openV2ManualModal('{{ pm.id }}', '{{ m_title }}', {{ pm.team_a.id }}, '{{ pm.team_a.short_code }}', '{{ pm.team_a.name|replace('\'', '\\\'') }}', {{ pm.team_b.id }}, '{{ pm.team_b.short_code }}', '{{ pm.team_b.name|replace('\'', '\\\'') }}', {{ pm.bo or 3 }})" style="background: none; border: 1px solid var(--border); color: var(--text); border-radius: 4px; padding: 1px 6px; cursor: pointer;">✏️</button>
-        </span>
-        {% endif %}
-      </div>
-      <div style="display: flex; justify-content: space-between; padding: 3px 0; {% if pm.winner_id and pm.team_a and pm.winner_id == pm.team_a.id %}color: #4ade80; font-weight: 800;{% endif %}">
-        <span>{{ pm.team_a.short_code ~ ' · ' ~ pm.team_a.name if pm.team_a else 'TBD' }}</span>
-        <strong>{{ pm.team_a_score if pm.status == 'completed' else '-' }}</strong>
-      </div>
-      <div style="display: flex; justify-content: space-between; padding: 3px 0; {% if pm.winner_id and pm.team_b and pm.winner_id == pm.team_b.id %}color: #4ade80; font-weight: 800;{% endif %}">
-        <span>{{ pm.team_b.short_code ~ ' · ' ~ pm.team_b.name if pm.team_b else 'TBD' }}</span>
-        <strong>{{ pm.team_b_score if pm.status == 'completed' else '-' }}</strong>
+<div class="card v2-section-card" style="margin-bottom: 24px;">
+  <div class="v2-section-header" style="margin-bottom: 14px;">
+    <div>
+      <h2 style="margin: 0 0 4px 0; font-size: 1.2em; color: var(--accent);">👑 {{ po_heading|default('Playoffs 8 Đội (Single Elimination)') }}</h2>
+      <div style="font-size: 0.85em; color: var(--dim);">
+        Nhánh cố định theo hạng Swiss (#1 vs #8, #4 vs #5, #2 vs #7, #3 vs #6) • Tứ kết &amp; Bán kết BO3, Tranh hạng 3 BO3, Chung kết Tổng BO5.
       </div>
     </div>
-    {% endif %}
-    {% endfor %}
+  </div>
+
+  <div class="v2-playoffs-grid">
+    <div class="v2-po-column">
+      <div class="v2-po-col-head">Tứ Kết (BO3)</div>
+      {% for m_id, m_title in [
+        ('quarterfinal_1', 'Tứ kết 1 (#1 vs #8)'),
+        ('quarterfinal_2', 'Tứ kết 2 (#4 vs #5)'),
+        ('quarterfinal_3', 'Tứ kết 3 (#2 vs #7)'),
+        ('quarterfinal_4', 'Tứ kết 4 (#3 vs #6)'),
+      ] %}
+        {{ render_v2_po_card(po_m.get(m_id), m_title) }}
+      {% endfor %}
+    </div>
+
+    <div class="v2-po-column" style="justify-content: space-around; align-self: stretch;">
+      <div class="v2-po-col-head">Bán Kết (BO3)</div>
+      <div style="display: flex; flex-direction: column; justify-content: space-around; gap: 18px; flex: 1;">
+        {{ render_v2_po_card(po_m.get('semifinal_1'), 'Bán kết 1 (W QF1 vs W QF2)') }}
+        {{ render_v2_po_card(po_m.get('semifinal_2'), 'Bán kết 2 (W QF3 vs W QF4)') }}
+      </div>
+    </div>
+
+    <div class="v2-po-column" style="justify-content: space-between; align-self: stretch;">
+      <div>
+        <div class="v2-po-col-head final" style="margin-bottom: 10px;">🏆 Chung Kết Tổng (BO5)</div>
+        {{ render_v2_po_card(po_m.get('grand_final'), 'Chung Kết Tổng', true) }}
+      </div>
+      <div>
+        <div class="v2-po-col-head" style="border-left-color: #d97706; color: #fbbf24; margin-bottom: 10px;">🥉 Tranh Hạng 3 (BO3)</div>
+        {{ render_v2_po_card(po_m.get('third_place_match'), 'Tranh Hạng 3', false) }}
+      </div>
+    </div>
   </div>
 </div>

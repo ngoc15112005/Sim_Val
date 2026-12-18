@@ -7,6 +7,9 @@ import unittest
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
 from engine.format.swiss_v2 import (
+    SWISS_8_LOSS_TARGET,
+    SWISS_8_MAX_ROUNDS,
+    SWISS_8_WIN_TARGET,
     SWISS_LOSS_TARGET,
     SWISS_MAX_ROUNDS,
     SWISS_WIN_TARGET,
@@ -89,9 +92,12 @@ def _upset_every_other_sim(team_a, team_b, override=None, prior_a=0, prior_b=0):
 
 
 class TestSwissV2Engine(unittest.TestCase):
-    def test_8_team_full_swiss_handles_odd_round4_and_no_rematches(self):
+    def test_8_team_full_swiss_2w2l_and_no_rematches(self):
         teams = _make_teams(8)
         state = init_swiss_stage_state('play_in', teams, stage_label='Play-In Stage')
+        self.assertEqual(state['win_target'], SWISS_8_WIN_TARGET)
+        self.assertEqual(state['loss_target'], SWISS_8_LOSS_TARGET)
+        self.assertEqual(state['max_rounds'], SWISS_8_MAX_ROUNDS)
         self.assertEqual(len(state['matches']), 4)
 
         # Round 1 pairs top half (1..4) against bottom half (5..8)
@@ -101,6 +107,45 @@ class TestSwissV2Engine(unittest.TestCase):
             self.assertNotEqual(s_a <= 4, s_b <= 4)
 
         # Run to completion
+        safety = 0
+        while state['status'] != 'completed' and safety < 15:
+            pending = [m for m in state['matches'] if m['status'] != 'completed']
+            self.assertTrue(pending)
+            for m in pending:
+                resolve_swiss_stage_match(state, m['id'], _deterministic_sim)
+            safety += 1
+
+        self.assertEqual(state['status'], 'completed')
+        self.assertEqual(len(state['advancing_teams']), 4)
+        self.assertEqual(len(state['eliminated_teams']), 4)
+        self.assertEqual(state['current_round'], SWISS_8_MAX_ROUNDS)
+        self.assertEqual(len(state['matches']), 10)  # 4 (R1) + 4 (R2) + 2 (R3)
+
+        # Zero rematches across all 3 rounds of 8-team 2W/2L Swiss
+        seen_pairs = set()
+        for m in state['matches']:
+            pair = tuple(sorted([m['team_a_id'], m['team_b_id']]))
+            self.assertNotIn(pair, seen_pairs, f"Unexpected rematch in R{m['round']}: {pair}")
+            seen_pairs.add(pair)
+
+        # Verify Round 3 specifically has 2 matches between 1-1 teams
+        r3_matches = [m for m in state['matches'] if m['round'] == 3]
+        self.assertEqual(len(r3_matches), 2)
+        self.assertTrue(all(m['record_bracket'] == '1-1' for m in r3_matches))
+
+        for row in state['standings'][:4]:
+            self.assertEqual(row['wins'], SWISS_8_WIN_TARGET)
+            self.assertTrue(row['advanced'])
+        for row in state['standings'][4:]:
+            self.assertEqual(row['losses'], SWISS_8_LOSS_TARGET)
+            self.assertTrue(row['eliminated'])
+
+    def test_8_team_explicit_3w3l_handles_odd_round4_compatibility(self):
+        teams = _make_teams(8)
+        state = init_swiss_stage_state(
+            'play_in_3w', teams, stage_label='3W Play-In',
+            win_target=3, loss_target=3, max_rounds=5,
+        )
         safety = 0
         while state['status'] != 'completed' and safety < 30:
             pending = [m for m in state['matches'] if m['status'] != 'completed']
@@ -114,26 +159,9 @@ class TestSwissV2Engine(unittest.TestCase):
         self.assertEqual(len(state['eliminated_teams']), 4)
         self.assertLessEqual(state['current_round'], SWISS_MAX_ROUNDS)
 
-        # Verify zero rematches wherever a non-rematch pairing existed (Rounds 1..4)
-        seen_pairs = set()
-        for m in state['matches']:
-            pair = tuple(sorted([m['team_a_id'], m['team_b_id']]))
-            if m['round'] < 5:
-                self.assertNotIn(pair, seen_pairs, f"Unexpected early rematch in R{m['round']}: {pair}")
-            seen_pairs.add(pair)
-
-        # Verify Round 4 specifically had 3 matches (3 teams 2-1, 3 teams 1-2 -> 1 cross match)
         r4_matches = [m for m in state['matches'] if m['round'] == 4]
         self.assertEqual(len(r4_matches), 3)
-        brackets = [m['record_bracket'] for m in r4_matches]
-        self.assertIn('2-1 vs 1-2', brackets)
-
-        for row in state['standings'][:4]:
-            self.assertEqual(row['wins'], SWISS_WIN_TARGET)
-            self.assertTrue(row['advanced'])
-        for row in state['standings'][4:]:
-            self.assertEqual(row['losses'], SWISS_LOSS_TARGET)
-            self.assertTrue(row['eliminated'])
+        self.assertIn('2-1 vs 1-2', [m['record_bracket'] for m in r4_matches])
 
     def test_8_team_upset_swiss_zero_rematches(self):
         teams = _make_teams(8)

@@ -10,8 +10,8 @@ Implements the single unified Global Elo system across Pacific, EMEA, Americas, 
   * EWC Regional Qualifier (ewc_qualifier): K = 10 (no Placement Bonus)
   * Regional Circuits (kickoff, stage1, stage2): K = 16 (Placement Bonus 20/12/6/3%)
   * Masters 1 & Gauntlet (master, major, gauntlet): K = 24 (Placement Bonus 25/15/10/5%)
-  * Esports World Cup (ewc): K = 28 (Placement Bonus 25/15/10/5%)
-  * VALORANT Champions (champion): K = 32 (Placement Bonus 25/15/10/5%)
+  * Esports World Cup (ewc): K = 28 (Placement Bonus 25/15/12/8/5%)
+  * VALORANT Champions (champion): K = 32 (Placement Bonus 25/15/12/8/5%)
 - Precision & Tie-break §9.2:
   1. Exact internal Elo (9 decimal precision, no display rounding before comparison)
   2. Head-to-head series wins in the current season
@@ -70,6 +70,17 @@ INTL_PLACEMENT_RATES: Dict[int, float] = {
     8: 0.05,
 }
 
+INTL_SE_PLACEMENT_RATES: Dict[int, float] = {
+    1: 0.25,
+    2: 0.15,
+    3: 0.12,
+    4: 0.08,
+    5: 0.05,
+    6: 0.05,
+    7: 0.05,
+    8: 0.05,
+}
+
 DEFAULT_PLACEMENT_RATES_BY_STAGE: Dict[str, Dict[int, float]] = {
     'kickoff': REGIONAL_PLACEMENT_RATES,
     'stage1': REGIONAL_PLACEMENT_RATES,
@@ -77,8 +88,8 @@ DEFAULT_PLACEMENT_RATES_BY_STAGE: Dict[str, Dict[int, float]] = {
     'master': INTL_PLACEMENT_RATES,
     'major': INTL_PLACEMENT_RATES,
     'gauntlet': INTL_PLACEMENT_RATES,
-    'ewc': INTL_PLACEMENT_RATES,
-    'champion': INTL_PLACEMENT_RATES,
+    'ewc': INTL_SE_PLACEMENT_RATES,
+    'champion': INTL_SE_PLACEMENT_RATES,
 }
 
 DEFAULT_TIER_THRESHOLDS: Tuple[Tuple[float, Dict[str, Any]], ...] = (

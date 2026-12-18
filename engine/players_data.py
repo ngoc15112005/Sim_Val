@@ -468,6 +468,32 @@ REAL_LIFE_FREE_AGENTS: List[Tuple[str, int, str, str, int, str | None, bool, str
     ("KiraVN", 20, "VN", "Duelist", 1, None, False, "pacific"),
 ]
 
+# Danh sách IGL (In-Game Leader) thực tế trong pool VCT 2026 & Free Agents
+REAL_LIFE_IGL_IGNS: frozenset[str] = frozenset({
+    # Pacific
+    "f0rsakeN", "Francis", "stax", "xavi8k", "Kr1stal", "Karon", "MaKo",
+    "crazyguy", "kellyS", "SSeeS", "PTC", "YESicaN", "fl1pzjder",
+    # Americas
+    "erde", "kiNgg", "vora", "valyn", "Ethan", "Verno", "johnqt",
+    "saadhak", "artzin", "mitch", "supamen",
+    # EMEA
+    "Jamppi", "Boaster", "sheydos", "Boo", "nAts", "ataKaptan",
+    "Rosé", "starxo", "Shao", "Flickless",
+    # China
+    "nobody", "SiuFatBB", "WsLeo", "LuoK1ng", "nephh", "Nicc",
+    "qiutiaN", "shr1mp", "AAAAY", "BerLIN", "Monk",
+    # Free Agents
+    "Sayf", "Zest",
+})
+REAL_LIFE_IGL_LOWER: frozenset[str] = frozenset(ign.lower() for ign in REAL_LIFE_IGL_IGNS)
+
+
+def is_real_life_igl(ign: str | None) -> bool:
+    """Kiểm tra một tuyển thủ thực tế có phải IGL trong cơ sở dữ liệu VCT hay không."""
+    if not ign:
+        return False
+    return str(ign).strip().lower() in REAL_LIFE_IGL_LOWER
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # BỘ TỪ VỰNG SINH TÊN IGN CHUẨN QUỐC GIA (CHO CÁC ĐỘI TIER 2 & REGEN TƯƠNG LAI)

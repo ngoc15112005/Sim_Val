@@ -11,7 +11,7 @@ from sqlalchemy.orm import joinedload
 from models import (
     db, Club, Campaign, CampaignClubState, CampaignStage, CampaignPlayer, CampaignStagePlacement,
     CampaignMatchRecord, CampaignPlayerTeamStint, CampaignPlayerPlacement, CampaignPlayerEvent,
-    CampaignTransferLog,
+    CampaignTransferLog, CampaignStoryline,
 )
 from config import format_usd
 from engine.partnership import SUBREGION_METADATA, get_club_country_info
@@ -23,6 +23,7 @@ from engine.players_data import (
     MAX_FOREIGN_STARTERS,
     REAL_LIFE_ROSTERS,
     REAL_LIFE_FREE_AGENTS,
+    is_real_life_igl,
 )
 from engine.player_engine import (
     clamp_bonus,
@@ -97,16 +98,22 @@ def initialize_campaign_players(campaign_id: int, start_year: int = 2027) -> int
         c_info = get_club_country_info(club.short_code, reg_slug)
         c_code = c_info["country_code"]
 
-        cap = get_club_salary_cap(club.short_code, bool(cs.is_partner), reg_slug)
+        cap = cs.salary_cap if (cs.salary_cap and cs.salary_cap > 0) else get_club_salary_cap(
+            club.short_code, bool(cs.is_partner), reg_slug,
+            owner_tier=cs.owner_tier, cash_reserve=cs.cash_reserve, media_rating=cs.media_rating,
+            consecutive_deficit_years=cs.consecutive_deficit_years or 0,
+        )
         cs.salary_cap = cap
 
         roster_entries = REAL_LIFE_ROSTERS.get(club.short_code)
         starters_bonus_sum = 0
+        seeded_payroll = 0
 
         if roster_entries:
             for ign, age, nat, p_role, b_val, sec_role, is_flx in roster_entries:
                 b = clamp_bonus(b_val)
                 sal = calculate_player_salary(b, is_flex=is_flx, roster_slot="starter")
+                seeded_payroll += sal
                 cp = CampaignPlayer(
                     campaign_id=campaign_id,
                     club_id=club.id,
@@ -118,6 +125,7 @@ def initialize_campaign_players(campaign_id: int, start_year: int = 2027) -> int
                     primary_role=p_role,
                     secondary_role=sec_role,
                     is_flex=bool(is_flx or p_role == "Flex"),
+                    is_igl=is_real_life_igl(ign),
                     bonus_rating=b,
                     salary=sal,
                     roster_slot="starter",
@@ -160,6 +168,7 @@ def initialize_campaign_players(campaign_id: int, start_year: int = 2027) -> int
                     primary_role=r_name,
                     secondary_role=sec,
                     is_flex=is_flx,
+                    is_igl=(idx == 1),
                     bonus_rating=b,
                     salary=sal,
                     roster_slot="starter",
@@ -175,6 +184,9 @@ def initialize_campaign_players(campaign_id: int, start_year: int = 2027) -> int
                 created_count += 1
 
         cs.player_bonus = starters_bonus_sum
+        if roster_entries and seeded_payroll > (cs.salary_cap or 0):
+            # Nếu đội hình thực tế đầu chiến dịch có lương cao hơn cap nền, tự mở cap khởi điểm cho khớp thực tế
+            cs.salary_cap = int(((seeded_payroll + 9) // 10) * 10)
 
     # Tạo Pool Tuyển thủ Tự do (Free Agents) thực tế + dự trữ vùng để thị trường chuyển nhượng hoạt động ngay
     for ign, age, nat, p_role, b_val, sec_role, is_flx, reg_slug in REAL_LIFE_FREE_AGENTS:
@@ -191,6 +203,7 @@ def initialize_campaign_players(campaign_id: int, start_year: int = 2027) -> int
             primary_role=p_role,
             secondary_role=sec_role,
             is_flex=bool(is_flx or p_role == "Flex"),
+            is_igl=is_real_life_igl(ign),
             bonus_rating=b,
             salary=sal,
             roster_slot="free_agent",
@@ -231,6 +244,7 @@ def initialize_campaign_players(campaign_id: int, start_year: int = 2027) -> int
             primary_role=rookie_d["primary_role"],
             secondary_role=rookie_d["secondary_role"],
             is_flex=rookie_d["is_flex"],
+            is_igl=bool(rookie_d.get("is_igl", False)),
             bonus_rating=rookie_d["bonus_rating"],
             salary=rookie_d["salary"],
             roster_slot="free_agent",
@@ -286,7 +300,11 @@ def sync_all_club_player_bonuses_and_caps(campaign_id: int):
     for cs in club_states:
         if cs.club:
             reg_slug = cs.club.region.slug if cs.club.region else "pacific"
-            cs.salary_cap = get_club_salary_cap(cs.club.short_code, bool(cs.is_partner), reg_slug)
+            cs.salary_cap = get_club_salary_cap(
+                cs.club.short_code, bool(cs.is_partner), reg_slug,
+                owner_tier=cs.owner_tier, cash_reserve=cs.cash_reserve, media_rating=cs.media_rating,
+                consecutive_deficit_years=cs.consecutive_deficit_years or 0,
+            )
         plist = by_club.get(cs.club_id, [])
         cs.player_bonus = calculate_roster_bonus([{"bonus_rating": p.bonus_rating} for p in plist])
 
@@ -299,6 +317,7 @@ def get_campaign_players(
     role: Optional[str] = None,
     nationality: Optional[str] = None,
     search: Optional[str] = None,
+    is_igl: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Lấy danh sách tuyển thủ trong chiến dịch kèm thông kê tổng quan."""
     q = (
@@ -319,6 +338,12 @@ def get_campaign_players(
             q = q.filter((CampaignPlayer.primary_role == "Flex") | (CampaignPlayer.is_flex == True))
         else:
             q = q.filter_by(primary_role=role)
+    if is_igl is not None and str(is_igl).strip().lower() not in ("", "all"):
+        igl_norm = str(is_igl).strip().lower()
+        if igl_norm in ("1", "true", "igl", "yes"):
+            q = q.filter(CampaignPlayer.is_igl == True)
+        elif igl_norm in ("0", "false", "non_igl", "no"):
+            q = q.filter((CampaignPlayer.is_igl == False) | (CampaignPlayer.is_igl.is_(None)))
     if search and search.strip():
         term = f"%{search.strip()}%"
         q = q.filter(CampaignPlayer.ign.ilike(term))
@@ -367,6 +392,7 @@ def get_campaign_clubs_roster_summary(campaign_id: int) -> Dict[int, Dict[str, A
             "primary_role": p.primary_role,
             "secondary_role": p.secondary_role,
             "is_flex": bool(p.is_flex or p.primary_role == "Flex"),
+            "is_igl": bool(p.is_igl),
             "bonus_rating": clamp_bonus(p.bonus_rating),
             "salary": p.salary,
             "nationality": p.nationality,
@@ -629,6 +655,7 @@ def create_custom_player(campaign_id: int, data: Dict[str, Any]) -> Dict[str, An
         sec_role = None
 
     is_flex = bool(data.get("is_flex")) or (role == "Flex")
+    is_igl = bool(data.get("is_igl", False))
     bonus_val = clamp_bonus(data.get("bonus_rating", 1))
     try:
         raw_bonus = int(data.get("bonus_rating", 1))
@@ -659,6 +686,7 @@ def create_custom_player(campaign_id: int, data: Dict[str, Any]) -> Dict[str, An
         primary_role=role,
         secondary_role=sec_role,
         is_flex=is_flex,
+        is_igl=is_igl,
         bonus_rating=bonus_val,
         salary=salary,
         roster_slot=target_slot,
@@ -712,7 +740,7 @@ def create_custom_player(campaign_id: int, data: Dict[str, Any]) -> Dict[str, An
     _log_player_event(
         campaign_id, new_p.id, campaign.current_year, "debut",
         f"Ra mắt giải đấu (Tuyển thủ tự tạo)",
-        f"Role: {new_p.primary_role} · Bonus +{new_p.bonus_rating}.",
+        f"Role: {new_p.primary_role}{' · 🎖️ IGL' if new_p.is_igl else ''} · Bonus +{new_p.bonus_rating}.",
         stage_key=campaign.current_stage, club=signed_club,
     )
     if signed_club:
@@ -774,6 +802,13 @@ def create_bulk_players(campaign_id: int, data: Dict[str, Any]) -> Dict[str, Any
     except (TypeError, ValueError):
         flex_rate = 0.14 if allow_flex else 0.0
     flex_rate = max(0.0, min(1.0, flex_rate))
+
+    igl_mode = str(data.get("igl_mode") or "auto").strip().lower()
+    if data.get("is_igl") is not None and data.get("igl_mode") is None:
+        igl_mode = "all" if bool(data.get("is_igl")) else "none"
+    if igl_mode not in ("auto", "all", "none"):
+        igl_mode = "auto"
+    raw_igl_rate = data.get("igl_rate")
 
     # Bonus range mode
     bonus_mode = str(data.get("bonus_mode") or "rookie_mix").strip()
@@ -861,6 +896,17 @@ def create_bulk_players(campaign_id: int, data: Dict[str, Any]) -> Dict[str, Any
             role = role_mode
 
         is_flex = (role == "Flex") or (allow_flex and role != "Flex" and rng.random() < flex_rate)
+        if igl_mode == "all":
+            is_igl_val = True
+        elif igl_mode == "none":
+            is_igl_val = False
+        elif raw_igl_rate is not None:
+            try:
+                is_igl_val = rng.random() < max(0.0, min(1.0, float(raw_igl_rate)))
+            except (TypeError, ValueError):
+                is_igl_val = rng.random() < (0.08 if role == "Duelist" else 0.23)
+        else:
+            is_igl_val = rng.random() < (0.08 if role == "Duelist" else 0.23)
         sec_choices = [cr for cr in CORE_ROLES if cr != role]
         secondary_role = rng.choice(sec_choices) if sec_choices and (is_flex or rng.random() < 0.25) else None
 
@@ -923,6 +969,7 @@ def create_bulk_players(campaign_id: int, data: Dict[str, Any]) -> Dict[str, Any
             primary_role=role,
             secondary_role=secondary_role,
             is_flex=is_flex,
+            is_igl=is_igl_val,
             bonus_rating=bonus_val,
             salary=salary,
             roster_slot=target_slot,
@@ -975,6 +1022,16 @@ def create_bulk_players(campaign_id: int, data: Dict[str, Any]) -> Dict[str, Any
     }
 
 
+def update_player_igl_status(campaign_id: int, player_id: int, is_igl: bool) -> Dict[str, Any]:
+    """Bật/tắt vai trò Chỉ huy đội hình (IGL) cho một tuyển thủ trong chiến dịch."""
+    player = CampaignPlayer.query.filter_by(campaign_id=campaign_id, id=player_id).first()
+    if not player:
+        raise ValueError("Không tìm thấy tuyển thủ trong chiến dịch")
+    player.is_igl = bool(is_igl)
+    db.session.commit()
+    return player.to_dict()
+
+
 def _fill_club_roster_to_valid(
     campaign_id: int,
     club: Club,
@@ -987,7 +1044,11 @@ def _fill_club_roster_to_valid(
     reg_slug = club.region.slug if club.region else "pacific"
     c_info = get_club_country_info(club.short_code, reg_slug)
     c_code = c_info["country_code"]
-    salary_cap = get_club_salary_cap(club.short_code, bool(cs.is_partner), reg_slug)
+    salary_cap = cs.salary_cap if (cs.salary_cap and cs.salary_cap > 0) else get_club_salary_cap(
+        club.short_code, bool(cs.is_partner), reg_slug,
+        owner_tier=cs.owner_tier, cash_reserve=cs.cash_reserve, media_rating=cs.media_rating,
+        consecutive_deficit_years=cs.consecutive_deficit_years or 0,
+    )
     cs.salary_cap = salary_cap
 
     club_players = CampaignPlayer.query.filter_by(
@@ -996,12 +1057,16 @@ def _fill_club_roster_to_valid(
     starters = [p for p in club_players if p.roster_slot == "starter"]
     bench = [p for p in club_players if p.roster_slot == "bench"]
 
-    # 1. Nếu có cầu thủ trên Bench giúp ích hoặc đủ 5 Starter vượt quỹ lương -> cân đối lại
+    # 1. Nếu có cầu thủ trên Bench giúp ích hoặc quỹ lương dự kiến tối thiểu (tính cả $60K/slot trống) vượt quỹ lương -> cân đối lại
     def _current_payroll() -> int:
         return sum(p.salary for p in starters) + sum(p.salary for p in bench)
 
-    # Nếu vượt trần quỹ lương, nhả bớt Bench trước rồi tới Starter đắt nhất không làm gãy 4 role
-    while _current_payroll() > salary_cap and bench:
+    def _projected_min_payroll() -> int:
+        open_slots = max(0, MAX_STARTERS - len(starters))
+        return _current_payroll() + open_slots * 60
+
+    # Nếu vượt trần quỹ lương dự kiến, nhả bớt Bench trước rồi tới Starter đắt nhất để đủ quỹ ký thay thế $60K
+    while _projected_min_payroll() > salary_cap and bench:
         priciest_b = max(bench, key=lambda p: p.salary)
         bench.remove(priciest_b)
         priciest_b.club_id = None
@@ -1017,7 +1082,7 @@ def _fill_club_roster_to_valid(
             stage_key="preseason", club=club,
         )
 
-    while _current_payroll() > salary_cap and starters:
+    while _projected_min_payroll() > salary_cap and starters:
         # Nhả người lương cao nhất mà sau đó có thể bù bằng cầu thủ rẻ +0 (+60K)
         priciest_s = max(starters, key=lambda p: p.salary)
         starters.remove(priciest_s)
@@ -1089,9 +1154,9 @@ def _fill_club_roster_to_valid(
             )
 
         slots_left = MAX_STARTERS - len(starters)
-        # Dành tối thiểu $60K cho mỗi slot còn lại sau lượt ký này
+        # Dành tối thiểu $60K cho mỗi slot còn lại sau lượt ký này; không tự ý phình vượt salary_cap
         reserve_for_others = max(0, (slots_left - 1) * 60)
-        budget_now = max(60, salary_cap - _current_payroll() - reserve_for_others)
+        budget_now = max(0, salary_cap - _current_payroll() - reserve_for_others)
 
         _, _, missing_roles = check_4_roles_covered([p.to_dict() for p in starters])
         needed = missing_roles if (missing_roles and len(missing_roles) >= slots_left) or (len(starters) >= 3 and missing_roles) else (missing_roles or list(CORE_ROLES))
@@ -1154,6 +1219,7 @@ def _fill_club_roster_to_valid(
                 primary_role=rk_dict["primary_role"],
                 secondary_role=rk_dict["secondary_role"],
                 is_flex=rk_dict["is_flex"],
+                is_igl=bool(rk_dict.get("is_igl", False)),
                 bonus_rating=0,
                 salary=60,
                 roster_slot="starter",
@@ -1309,6 +1375,7 @@ def _build_rostermania_inputs(
             "primary_role": cb["primary_role"],
             "secondary_role": cb.get("secondary_role"),
             "is_flex": bool(cb.get("is_flex")),
+            "is_igl": bool(cb.get("is_igl")),
             "bonus_rating": clamp_bonus(cb.get("bonus_rating", 0)),
             "roster_slot": "free_agent",
             "status": "free_agent",
@@ -1327,6 +1394,11 @@ def _build_rostermania_inputs(
         .all()
     )
 
+    scenarios_by_club: Dict[int, List[str]] = {}
+    for stl in CampaignStoryline.query.filter_by(campaign_id=campaign_id, year=next_year).all():
+        if stl.club_id and stl.scenario_key:
+            scenarios_by_club.setdefault(stl.club_id, []).append(stl.scenario_key)
+
     clubs_in: List[Dict[str, Any]] = []
     for cs in club_states:
         club = cs.club
@@ -1334,7 +1406,11 @@ def _build_rostermania_inputs(
             continue
         reg_slug = club.region.slug if club.region else "pacific"
         c_info = get_club_country_info(club.short_code, reg_slug)
-        cap = get_club_salary_cap(club.short_code, bool(cs.is_partner), reg_slug)
+        cap = cs.salary_cap if (cs.salary_cap and cs.salary_cap > 0) else get_club_salary_cap(
+            club.short_code, bool(cs.is_partner), reg_slug,
+            owner_tier=cs.owner_tier, cash_reserve=cs.cash_reserve, media_rating=cs.media_rating,
+            consecutive_deficit_years=cs.consecutive_deficit_years or 0,
+        )
         perf = club_perf.get(club.id, {})
         b_intl = perf.get("best_intl_rank")
         b_reg = perf.get("best_regional_rank")
@@ -1349,6 +1425,11 @@ def _build_rostermania_inputs(
             "country_code": c_info["country_code"],
             "is_partner": bool(cs.is_partner),
             "salary_cap": cap,
+            "owner_tier": int(cs.owner_tier or 2),
+            "cash_reserve": int(cs.cash_reserve if cs.cash_reserve is not None else 900),
+            "media_rating": int(cs.media_rating if cs.media_rating is not None else 65),
+            "consecutive_deficit_years": int(cs.consecutive_deficit_years or 0),
+            "active_scenarios": scenarios_by_club.get(club.id, []),
             "best_intl_rank": b_intl,
             "best_regional_rank": b_reg,
             "intl_appearances": intl_cnt,
@@ -1577,6 +1658,7 @@ def commit_preseason_personnel_decisions(
             primary_role=rk.get("primary_role", "Duelist"),
             secondary_role=rk.get("secondary_role"),
             is_flex=is_flx,
+            is_igl=bool(rk.get("is_igl", False)),
             bonus_rating=b,
             salary=calculate_player_salary(b, is_flex=is_flx, roster_slot="free_agent"),
             roster_slot="free_agent",
@@ -2491,7 +2573,8 @@ def get_player_profile_data(campaign_id: int, player_id: int) -> Optional[Dict[s
     else:
         tier_phrase = "Đang trên hành trình khẳng định tên tuổi tại đấu trường VCT."
 
-    auto_bio = f"{p.ign} ({p_dict['nationality_name']}, {p.age} tuổi) thi đấu ở vai trò {'Flex' if p_dict['is_flex'] else p.primary_role}. {status_phrase}. {tier_phrase}"
+    igl_tag = "IGL / " if p_dict.get("is_igl") else ""
+    auto_bio = f"{p.ign} ({p_dict['nationality_name']}, {p.age} tuổi) thi đấu ở vai trò {igl_tag}{'Flex' if p_dict['is_flex'] else p.primary_role}. {status_phrase}. {tier_phrase}"
 
     return {
         "campaign_id": campaign_id,
@@ -2716,6 +2799,7 @@ def _apply_rostermania_moves(
                 prole = rk["primary_role"]
                 srole = rk["secondary_role"]
                 is_flx = rk["is_flex"]
+                is_igl_val = bool(rk.get("is_igl", False))
                 age_val = rk["age"]
             else:
                 existing_igns.add(ign.lower())
@@ -2724,6 +2808,7 @@ def _apply_rostermania_moves(
                 prole = raw_role if raw_role in ALL_ROLES else "Duelist"
                 srole = None
                 is_flx = (prole == "Flex")
+                is_igl_val = bool(mv.get("player_is_igl", False))
                 age_val = int(mv.get("player_age") or 18)
 
             acad = CampaignPlayer(
@@ -2737,6 +2822,7 @@ def _apply_rostermania_moves(
                 primary_role=prole,
                 secondary_role=srole,
                 is_flex=is_flx,
+                is_igl=is_igl_val,
                 bonus_rating=0,
                 salary=60,
                 roster_slot="starter",

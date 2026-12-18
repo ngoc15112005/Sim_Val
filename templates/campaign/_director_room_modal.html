@@ -1,20 +1,21 @@
-<!-- Director Room Modal (Phòng Đạo Diễn & Biên Tập Kịch Bản Mùa Giải) -->
+<!-- Director Room Modal (Phòng Đạo Diễn Kịch Bản & Tài Chính Mùa Giải v2.0) -->
 <div id="director-room-modal" class="modal-backdrop" style="display: none; position: fixed; inset: 0; background: rgba(8, 10, 15, 0.88); z-index: 9999; backdrop-filter: blur(6px); justify-content: center; align-items: center; padding: 20px;">
-  <div class="card" style="width: 1050px; max-width: 96vw; max-height: 92vh; display: flex; flex-direction: column; background: #0f172a; border: 1px solid #334155; border-radius: 14px; box-shadow: 0 25px 60px -15px rgba(0,0,0,0.85); overflow: hidden; animation: popIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);">
-    
+  <div class="card" style="width: 1120px; max-width: 97vw; max-height: 93vh; display: flex; flex-direction: column; background: #0f172a; border: 1px solid #334155; border-radius: 14px; box-shadow: 0 25px 60px -15px rgba(0,0,0,0.85); overflow: hidden; animation: popIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);">
+
     <!-- Modal Header -->
-    <div style="padding: 18px 24px; border-bottom: 1px solid #1e293b; background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%); display: flex; justify-content: space-between; align-items: center;">
+    <div style="padding: 16px 24px; border-bottom: 1px solid #1e293b; background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%); display: flex; justify-content: space-between; align-items: center;">
       <div style="display: flex; align-items: center; gap: 12px;">
         <div style="width: 44px; height: 44px; border-radius: 10px; background: rgba(99, 102, 241, 0.2); border: 1px solid rgba(99, 102, 241, 0.4); display: flex; align-items: center; justify-content: center; font-size: 22px;">
           🎬
         </div>
         <div>
-          <h2 style="margin: 0; font-size: 1.25rem; font-weight: 800; color: #fff; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px;">
-            <span>PHÒNG ĐẠO DIỄN KỊCH BẢN MÙA GIẢI</span>
+          <h2 style="margin: 0; font-size: 1.22rem; font-weight: 800; color: #fff; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span>PHÒNG ĐẠO DIỄN KỊCH BẢN &amp; TÀI CHÍNH MÙA GIẢI</span>
             <span id="dr-modal-year-badge" style="font-size: 0.75rem; font-weight: 700; background: #3b82f6; color: #fff; padding: 2px 8px; border-radius: 9999px;">2027</span>
+            <span style="font-size: 0.7rem; font-weight: 800; background: rgba(16,185,129,0.18); color: #34d399; border: 1px solid rgba(16,185,129,0.4); padding: 2px 8px; border-radius: 6px;">v2.0 · 20 Kịch bản Đa Tác Động</span>
           </h2>
-          <p style="margin: 3px 0 0; font-size: 0.82rem; color: #94a3b8;">
-            Hệ thống tự động biên kịch các câu chuyện chấn động Esports — Bạn có toàn quyền duyệt, đổi đội hoặc tùy biến trước khi khởi tranh!
+          <p style="margin: 3px 0 0; font-size: 0.81rem; color: #94a3b8;">
+            Kịch bản gắn trực tiếp vào Quỹ dự trữ, Trần Quỹ lương, Media, Ông chủ &amp; được áp dụng ngay trước kỳ Chuyển nhượng tiền mùa giải!
           </p>
         </div>
       </div>
@@ -31,10 +32,10 @@
       </div>
 
       <div style="display: flex; align-items: center; gap: 8px;">
-        <button type="button" onclick="rerollDirectorDraft()" id="btn-dr-reroll" style="padding: 7px 13px; font-size: 0.8rem; font-weight: 600; background: #1e293b; border: 1px solid #475569; color: #f8fafc; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.15s;">
+        <button type="button" onclick="rerollDirectorDraft()" id="btn-dr-reroll" style="padding: 7px 13px; font-size: 0.8rem; font-weight: 600; background: #1e293b; border: 1px solid #475569; color: #f8fafc; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
           <span>🎲</span> Máy Đạo Diễn Lại (Random)
         </button>
-        <button type="button" onclick="toggleAddStorylineForm()" id="btn-dr-add" style="padding: 7px 13px; font-size: 0.8rem; font-weight: 600; background: #334155; border: 1px solid #64748b; color: #f8fafc; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.15s;">
+        <button type="button" onclick="toggleAddStorylineForm()" id="btn-dr-add" style="padding: 7px 13px; font-size: 0.8rem; font-weight: 600; background: #0284c7; border: 1px solid #38bdf8; color: #fff; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
           <span>➕</span> Thêm Kịch Bản
         </button>
       </div>
@@ -42,37 +43,51 @@
 
     <!-- Manual Add Scenario Form (Hidden by default) -->
     <div id="dr-add-form" style="display: none; padding: 14px 24px; background: #16203a; border-bottom: 1px solid #334155; animation: slideDown 0.2s ease;">
-      <div style="font-size: 0.85rem; font-weight: 700; color: #38bdf8; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;">
-        <span>TỰ TAY CHỌN KỊCH BẢN VÀ GÁN CHO ĐỘI BẠN MUỐN:</span>
+      <div style="font-size: 0.84rem; font-weight: 700; color: #38bdf8; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;">
+        <span>TỰ TAY CHỌN KỊCH BẢN (20 ARCHETYPES) &amp; TÙY CHỈNH TÁC ĐỘNG:</span>
         <span onclick="toggleAddStorylineForm()" style="cursor: pointer; color: #94a3b8; font-size: 0.8rem;">Đóng form ✕</span>
       </div>
-      <div style="display: grid; grid-template-columns: 2fr 2fr 1fr 1fr auto; gap: 10px; align-items: center;">
+      <div style="display: grid; grid-template-columns: 2fr 2fr 1fr 1fr; gap: 10px; margin-bottom: 10px;">
         <div>
-          <label style="font-size: 0.72rem; color: #94a3b8; display: block; margin-bottom: 3px;">Kịch bản (14 Archetypes)</label>
-          <select id="dr-add-scenario-select" style="width: 100%; background: #0f172a; border: 1px solid #475569; color: #fff; border-radius: 6px; padding: 7px 10px; font-size: 0.82rem;" onchange="onAddScenarioSelectChange()">
-            <!-- Populated via JS -->
-          </select>
+          <label style="font-size: 0.72rem; color: #94a3b8; display: block; margin-bottom: 3px;">Kịch bản (20 Archetypes)</label>
+          <select id="dr-add-scenario-select" style="width: 100%; background: #0f172a; border: 1px solid #475569; color: #fff; border-radius: 6px; padding: 7px 10px; font-size: 0.82rem;" onchange="onAddScenarioSelectChange()"></select>
         </div>
         <div>
           <label style="font-size: 0.72rem; color: #94a3b8; display: block; margin-bottom: 3px;">Đội tuyển mục tiêu</label>
-          <select id="dr-add-club-select" style="width: 100%; background: #0f172a; border: 1px solid #475569; color: #fff; border-radius: 6px; padding: 7px 10px; font-size: 0.82rem;">
-            <!-- Populated via JS -->
-          </select>
+          <select id="dr-add-club-select" style="width: 100%; background: #0f172a; border: 1px solid #475569; color: #fff; border-radius: 6px; padding: 7px 10px; font-size: 0.82rem;"></select>
         </div>
         <div>
-          <label style="font-size: 0.72rem; color: #94a3b8; display: block; margin-bottom: 3px;">Tác động vào</label>
+          <label style="font-size: 0.72rem; color: #94a3b8; display: block; margin-bottom: 3px;">Trọng tâm</label>
           <select id="dr-add-target-type" style="width: 100%; background: #0f172a; border: 1px solid #475569; color: #fff; border-radius: 6px; padding: 7px 10px; font-size: 0.82rem;">
             <option value="rating">Sức mạnh gốc</option>
             <option value="form">Phong độ</option>
           </select>
         </div>
         <div>
-          <label style="font-size: 0.72rem; color: #94a3b8; display: block; margin-bottom: 3px;">Mức +/-</label>
-          <input type="number" id="dr-add-impact" value="10" style="width: 100%; background: #0f172a; border: 1px solid #475569; color: #fff; border-radius: 6px; padding: 6px 10px; font-size: 0.82rem; text-align: center;">
+          <label style="font-size: 0.72rem; color: #94a3b8; display: block; margin-bottom: 3px;">Chỉ số chính (+/-)</label>
+          <input type="number" id="dr-add-impact" value="6" style="width: 100%; background: #0f172a; border: 1px solid #475569; color: #fff; border-radius: 6px; padding: 6px 10px; font-size: 0.82rem; text-align: center;">
         </div>
-        <div style="padding-top: 17px;">
-          <button type="button" onclick="commitAddCustomStoryline()" style="padding: 7px 15px; font-weight: 700; font-size: 0.82rem; background: #0284c7; color: #fff; border: none; border-radius: 6px; cursor: pointer;">
-            Thêm
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(4, 1fr) auto; gap: 10px; align-items: end;">
+        <div>
+          <label style="font-size: 0.71rem; color: #34d399; display: block; margin-bottom: 3px;">🏦 Quỹ Dự trữ ($K)</label>
+          <input type="number" id="dr-add-reserve" value="0" step="50" style="width: 100%; background: #0f172a; border: 1px solid #475569; color: #34d399; border-radius: 6px; padding: 6px 10px; font-size: 0.82rem; text-align: center;">
+        </div>
+        <div>
+          <label style="font-size: 0.71rem; color: #38bdf8; display: block; margin-bottom: 3px;">💵 Quỹ lương Cap ($K)</label>
+          <input type="number" id="dr-add-cap" value="0" step="50" style="width: 100%; background: #0f172a; border: 1px solid #475569; color: #38bdf8; border-radius: 6px; padding: 6px 10px; font-size: 0.82rem; text-align: center;">
+        </div>
+        <div>
+          <label style="font-size: 0.71rem; color: #c084fc; display: block; margin-bottom: 3px;">📱 Media (+/- điểm)</label>
+          <input type="number" id="dr-add-media" value="0" style="width: 100%; background: #0f172a; border: 1px solid #475569; color: #c084fc; border-radius: 6px; padding: 6px 10px; font-size: 0.82rem; text-align: center;">
+        </div>
+        <div>
+          <label style="font-size: 0.71rem; color: #fbbf24; display: block; margin-bottom: 3px;">👑 Hạng Ông chủ (+/-)</label>
+          <input type="number" id="dr-add-owner" value="0" min="-2" max="3" style="width: 100%; background: #0f172a; border: 1px solid #475569; color: #fbbf24; border-radius: 6px; padding: 6px 10px; font-size: 0.82rem; text-align: center;">
+        </div>
+        <div>
+          <button type="button" onclick="commitAddCustomStoryline()" style="padding: 7px 18px; font-weight: 700; font-size: 0.82rem; background: #10b981; color: #fff; border: none; border-radius: 6px; cursor: pointer;">
+            Thêm thẻ
           </button>
         </div>
       </div>
@@ -80,24 +95,23 @@
 
     <!-- Modal Body: Storylines List -->
     <div id="dr-modal-body" style="padding: 20px 24px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 14px;">
-      <!-- Populated dynamically via JS -->
       <div style="text-align: center; padding: 40px; color: #64748b;">
-        <div style="font-size: 28px; margin-bottom: 10px; animation: spin 1s infinite;">⏳</div>
+        <div style="font-size: 28px; margin-bottom: 10px;">⏳</div>
         <div>Đang nạp dữ liệu Phòng Đạo Diễn...</div>
       </div>
     </div>
 
     <!-- Modal Footer -->
-    <div style="padding: 16px 24px; border-top: 1px solid #1e293b; background: #0b1120; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+    <div style="padding: 15px 24px; border-top: 1px solid #1e293b; background: #0b1120; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
       <div style="font-size: 0.8rem; color: #64748b;">
-        💡 <em>Mẹo: Bạn có thể sửa tít báo chí, đổi đội dính kịch bản hoặc chỉnh giá trị trực tiếp trên từng thẻ.</em>
+        💡 <em>Mẹo: Tăng/giảm Quỹ dự trữ &amp; Salary Cap sẽ lập tức mở rộng hoặc thu hẹp khả năng đi chợ Free Agent trước mùa mới!</em>
       </div>
       <div style="display: flex; gap: 10px;">
         <button type="button" onclick="closeDirectorRoomModal()" style="padding: 9px 18px; font-size: 0.85rem; background: #1e293b; border: 1px solid #334155; color: #cbd5e1; border-radius: 7px; cursor: pointer;">
           Để sau / Đóng
         </button>
         <button type="button" id="btn-dr-confirm-save" onclick="saveAndCommitStorylines()" style="padding: 9px 24px; font-size: 0.88rem; font-weight: 800; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #fff; border: none; border-radius: 7px; cursor: pointer; display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);">
-          <span>🚀</span> Chốt Kịch Bản & Khởi Tranh Mùa Giải
+          <span>🚀</span> Chốt Kịch Bản &amp; Khởi Tranh Mùa Giải
         </button>
       </div>
     </div>
@@ -118,12 +132,42 @@
   background: #131d35;
   border: 1px solid #283756;
   border-radius: 10px;
-  padding: 16px;
+  padding: 15px 16px;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .dr-story-card:hover {
   border-color: #3b82f6;
   box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+}
+.dr-eff-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.dr-eff-box {
+  background: #0b1120;
+  border: 1px solid #1e293b;
+  border-radius: 6px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dr-eff-box label {
+  font-size: 0.68rem;
+  color: #94a3b8;
+  font-weight: 700;
+}
+.dr-eff-box input {
+  width: 100%;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 4px;
+  padding: 3px 6px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 0.86rem;
 }
 .dr-badge-amber { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
 .dr-badge-purple { background: rgba(168, 85, 247, 0.18); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.4); }
@@ -137,15 +181,28 @@
 </style>
 
 <script>
-// Biến toàn cục quản lý trạng thái Director Room
 let DR_STATE = {
   campaignId: null,
   year: 2027,
   storylines: [],
   catalog: {},
   clubs: [],
-  isAdvanceFlow: false, // True nếu mở từ season_summary để sang năm mới
+  isAdvanceFlow: false,
 };
+
+function ensureEffectsObj(item) {
+  if (!item.effects || typeof item.effects !== 'object') {
+    const scDef = DR_STATE.catalog[item.scenario_key] || {};
+    const defEff = Object.assign(
+      { rating_delta: 0, form_delta: 0, reserve_delta: 0, salary_cap_delta: 0, media_delta: 0, owner_tier_delta: 0 },
+      scDef.effects || {}
+    );
+    if (item.target_type === 'rating' && item.impact_value !== undefined) defEff.rating_delta = parseInt(item.impact_value) || 0;
+    if (item.target_type === 'form' && item.impact_value !== undefined) defEff.form_delta = parseInt(item.impact_value) || 0;
+    item.effects = defEff;
+  }
+  return item.effects;
+}
 
 async function openDirectorRoom(campaignId, year, isAdvanceFlow = false) {
   DR_STATE.campaignId = campaignId;
@@ -155,29 +212,20 @@ async function openDirectorRoom(campaignId, year, isAdvanceFlow = false) {
   document.getElementById('dr-modal-year-badge').textContent = year;
   document.getElementById('director-room-modal').style.display = 'flex';
 
-  // Nạp catalog và CLB nếu chưa có
   if (Object.keys(DR_STATE.catalog).length === 0) {
     try {
       const catRes = await API.get(`/api/campaign/${campaignId}/storylines/catalog`);
       if (catRes.success) DR_STATE.catalog = catRes.catalog;
-    } catch (e) {
-      console.error("Load catalog error:", e);
-    }
+    } catch (e) { console.error("Load catalog error:", e); }
   }
 
-  // Nạp danh sách CLB
-  if (DR_STATE.clubs.length === 0) {
-    try {
-      const clubsRes = await API.get(`/api/campaign/${campaignId}/clubs`);
-      if (clubsRes.success) DR_STATE.clubs = clubsRes.clubs;
-    } catch (e) {
-      console.error("Load clubs error:", e);
-    }
-  }
+  try {
+    const clubsRes = await API.get(`/api/campaign/${campaignId}/clubs`);
+    if (clubsRes.success) DR_STATE.clubs = clubsRes.clubs;
+  } catch (e) { console.error("Load clubs error:", e); }
 
   populateManualAddDropdowns();
 
-  // Kiểm tra xem năm này đã có kịch bản đã commit chưa
   try {
     const activeRes = await API.get(`/api/campaign/${campaignId}/storylines?year=${year}`);
     if (activeRes.success && activeRes.storylines && activeRes.storylines.length > 0 && !isAdvanceFlow) {
@@ -185,11 +233,8 @@ async function openDirectorRoom(campaignId, year, isAdvanceFlow = false) {
       renderStorylinesList();
       return;
     }
-  } catch (e) {
-    console.warn("Check active storylines error:", e);
-  }
+  } catch (e) { console.warn("Check active storylines error:", e); }
 
-  // Nếu chưa có hoặc là luồng Advance Year: Máy tự động tạo Draft mới!
   await rerollDirectorDraft();
 }
 
@@ -202,7 +247,7 @@ async function rerollDirectorDraft() {
   body.innerHTML = `
     <div style="text-align: center; padding: 40px; color: #64748b;">
       <div style="font-size: 28px; margin-bottom: 10px;">🎲</div>
-      <div>Máy đang phân tích mùa giải cũ và đạo diễn kịch bản mới...</div>
+      <div>Máy đang phân tích Gốc Tài Chính &amp; Thành Tích mùa cũ để đạo diễn kịch bản mới...</div>
     </div>`;
 
   try {
@@ -218,6 +263,26 @@ async function rerollDirectorDraft() {
   }
 }
 
+function formatClubFinPill(item) {
+  const club = DR_STATE.clubs.find(c => c.id == item.club_id);
+  const oTier = club ? club.owner_tier : (item.club_owner_tier ?? 2);
+  const resK = club ? club.cash_reserve : (item.club_cash_reserve ?? 900);
+  const capK = club ? club.salary_cap : (item.club_salary_cap ?? 1200);
+  const med = club ? club.media_rating : (item.club_media_rating ?? 65);
+  const statusLbl = (club && club.financial_health ? club.financial_health.label : item.club_finance_status) || '';
+  const statusCol = (club && club.financial_health ? club.financial_health.color : item.club_finance_color) || '#94a3b8';
+  const resColor = resK >= 1000 ? '#34d399' : (resK >= 200 ? '#38bdf8' : '#f87171');
+  return `
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.74rem;margin-top:6px;padding:6px 10px;background:#0b1120;border:1px solid #1e293b;border-radius:6px;">
+      <span style="color:${statusCol};font-weight:800;">${statusLbl}</span>
+      <span style="color:#94a3b8;">• Chủ: <strong style="color:#fbbf24;">Tier-${oTier}</strong></span>
+      <span style="color:#94a3b8;">• Dự trữ: <strong style="color:${resColor};">$${resK}K</strong></span>
+      <span style="color:#94a3b8;">• Quỹ lương Cap: <strong style="color:#38bdf8;">$${capK}K</strong></span>
+      <span style="color:#94a3b8;">• Media: <strong style="color:#c084fc;">${med}/99</strong></span>
+    </div>
+  `;
+}
+
 function renderStorylinesList() {
   const body = document.getElementById('dr-modal-body');
   if (!DR_STATE.storylines || DR_STATE.storylines.length === 0) {
@@ -231,64 +296,79 @@ function renderStorylinesList() {
     return;
   }
 
-  // Cập nhật Ticker bằng tít đầu tiên
   updateTicker(DR_STATE.storylines[0].headline);
 
   let html = '';
   DR_STATE.storylines.forEach((item, index) => {
+    const eff = ensureEffectsObj(item);
     const badgeColorClass = `dr-badge-${item.badge_color || 'amber'}`;
-    const isRating = item.target_type === 'rating';
-    const targetLabel = isRating ? 'Sức mạnh gốc (Rating)' : 'Phong độ (Form)';
-    const impactPrefix = item.impact_value > 0 ? `+${item.impact_value}` : `${item.impact_value}`;
-    const impactColor = item.impact_value > 0 ? '#34d399' : '#f87171';
+    const catLabels = { finance: '💰 Tài Chính', media: '📱 Media', roster: '👥 Nhân Sự', competition: '⚔️ Thi Đấu' };
+    const catLbl = catLabels[item.category] || '📰 Tiêu điểm';
+
+    const valCol = (v) => (v > 0 ? '#34d399' : (v < 0 ? '#f87171' : '#94a3b8'));
 
     html += `
       <div class="dr-story-card" id="dr-card-${index}">
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px;">
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <span class="${badgeColorClass}" style="font-size: 0.78rem; font-weight: 700; padding: 3px 10px; border-radius: 9999px;">
               ${item.badge || '📰 Tiêu Điểm'}
             </span>
-            <span style="font-size: 0.75rem; color: #94a3b8; background: #1e293b; padding: 2px 8px; border-radius: 4px; text-transform: uppercase;">
-              ${item.region_name || 'Quốc tế'}
+            <span style="font-size: 0.74rem; color: #cbd5e1; background: #1e293b; padding: 2px 8px; border-radius: 4px;">
+              ${catLbl}
             </span>
-            <span style="font-size: 0.75rem; color: #38bdf8; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); padding: 2px 8px; border-radius: 4px;">
-              🎯 Tác động: <strong>${targetLabel}</strong>
+            <span style="font-size: 0.74rem; color: #94a3b8; background: #1e293b; padding: 2px 8px; border-radius: 4px; text-transform: uppercase;">
+              ${item.region_name || 'Quốc tế'}
             </span>
           </div>
 
-          <button type="button" onclick="removeStoryline(${index})" title="Xóa kịch bản này" style="background: none; border: 1px solid #334155; color: #94a3b8; border-radius: 6px; padding: 3px 8px; cursor: pointer; font-size: 0.75rem; transition: all 0.15s;" onmouseover="this.style.color='#f87171'; this.style.borderColor='#f87171'" onmouseout="this.style.color='#94a3b8'; this.style.borderColor='#334155'">
+          <button type="button" onclick="removeStoryline(${index})" title="Xóa kịch bản này" style="background: none; border: 1px solid #334155; color: #94a3b8; border-radius: 6px; padding: 3px 8px; cursor: pointer; font-size: 0.75rem;" onmouseover="this.style.color='#f87171'; this.style.borderColor='#f87171'" onmouseout="this.style.color='#94a3b8'; this.style.borderColor='#334155'">
             🗑️ Xóa
           </button>
         </div>
 
-        <!-- Headline Input (Editable) -->
-        <div style="margin-bottom: 10px;">
-          <label style="font-size: 0.7rem; color: #64748b; text-transform: uppercase; font-weight: 700; letter-spacing: 0.05em; display: block; margin-bottom: 3px;">Tiêu đề Báo chí VLR.gg</label>
-          <input type="text" value="${escapeHtml(item.headline)}" onchange="updateStorylineField(${index}, 'headline', this.value)" style="width: 100%; background: #0b1120; border: 1px solid #334155; color: #f8fafc; font-weight: 700; font-size: 0.92rem; padding: 8px 12px; border-radius: 6px;">
+        <div style="margin-bottom: 8px;">
+          <label style="font-size: 0.69rem; color: #64748b; text-transform: uppercase; font-weight: 700; letter-spacing: 0.05em; display: block; margin-bottom: 3px;">Tiêu đề Báo chí VLR.gg</label>
+          <input type="text" value="${escapeHtml(item.headline)}" onchange="updateStorylineField(${index}, 'headline', this.value)" style="width: 100%; background: #0b1120; border: 1px solid #334155; color: #f8fafc; font-weight: 700; font-size: 0.9rem; padding: 7px 12px; border-radius: 6px;">
         </div>
 
-        <!-- Description Lore -->
-        <div style="margin-bottom: 12px; font-size: 0.82rem; color: #cbd5e1; line-height: 1.5; background: #0b1120; border-radius: 6px; padding: 8px 12px; border: 1px solid #1e293b;">
+        <div style="margin-bottom: 10px; font-size: 0.81rem; color: #cbd5e1; line-height: 1.45; background: #0b1120; border-radius: 6px; padding: 8px 12px; border: 1px solid #1e293b;">
           ${item.description || ''}
         </div>
 
-        <!-- Target Controls Grid -->
-        <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 12px; align-items: center; background: rgba(15, 23, 42, 0.6); padding: 10px 14px; border-radius: 8px; border: 1px solid #1e293b;">
+        <div style="background: rgba(15, 23, 42, 0.65); padding: 10px 14px; border-radius: 8px; border: 1px solid #1e293b;">
           <div>
-            <label style="font-size: 0.72rem; color: #94a3b8; display: block; margin-bottom: 4px;">Đội tuyển nhận kịch bản:</label>
-            <select onchange="updateStorylineClub(${index}, this.value)" style="width: 100%; background: #0f172a; border: 1px solid #475569; color: #fff; border-radius: 6px; padding: 6px 10px; font-size: 0.85rem;">
+            <label style="font-size: 0.72rem; color: #94a3b8; display: block; margin-bottom: 4px;">Đội tuyển nhận kịch bản &amp; Gốc Tài chính hiện tại:</label>
+            <select onchange="updateStorylineClub(${index}, this.value)" style="width: 100%; background: #0f172a; border: 1px solid #475569; color: #fff; border-radius: 6px; padding: 6px 10px; font-size: 0.84rem;">
               ${renderClubOptions(item.club_id)}
             </select>
+            ${formatClubFinPill(item)}
           </div>
 
-          <div>
-            <label style="font-size: 0.72rem; color: #94a3b8; display: block; margin-bottom: 4px;">Biên độ tác động (${targetLabel}):</label>
-            <div style="display: flex; align-items: center; gap: 6px;">
-              <button type="button" onclick="stepImpactValue(${index}, -2)" style="width: 28px; height: 28px; background: #1e293b; border: 1px solid #475569; color: #cbd5e1; border-radius: 4px; font-weight: bold; cursor: pointer;">-</button>
-              <input type="number" value="${item.impact_value}" onchange="updateStorylineField(${index}, 'impact_value', parseInt(this.value) || 0)" style="width: 60px; height: 28px; text-align: center; background: #0f172a; border: 1px solid #475569; color: ${impactColor}; font-weight: 800; font-size: 0.9rem; border-radius: 4px;">
-              <button type="button" onclick="stepImpactValue(${index}, 2)" style="width: 28px; height: 28px; background: #1e293b; border: 1px solid #475569; color: #cbd5e1; border-radius: 4px; font-weight: bold; cursor: pointer;">+</button>
-              <span style="font-size: 0.75rem; color: #64748b;">(Điểm)</span>
+          <div class="dr-eff-grid">
+            <div class="dr-eff-box">
+              <label>⚔️ Sức mạnh gốc (+/-)</label>
+              <input type="number" value="${eff.rating_delta || 0}" style="color:${valCol(eff.rating_delta || 0)};" onchange="updateStorylineEffect(${index}, 'rating_delta', this.value)">
+            </div>
+            <div class="dr-eff-box">
+              <label>🔥 Phong độ (+/-)</label>
+              <input type="number" value="${eff.form_delta || 0}" style="color:${valCol(eff.form_delta || 0)};" onchange="updateStorylineEffect(${index}, 'form_delta', this.value)">
+            </div>
+            <div class="dr-eff-box">
+              <label>🏦 Quỹ Dự Trữ ($K)</label>
+              <input type="number" step="50" value="${eff.reserve_delta || 0}" style="color:${valCol(eff.reserve_delta || 0)};" onchange="updateStorylineEffect(${index}, 'reserve_delta', this.value)">
+            </div>
+            <div class="dr-eff-box">
+              <label>💵 Quỹ Lương Cap ($K)</label>
+              <input type="number" step="50" value="${eff.salary_cap_delta || 0}" style="color:${valCol(eff.salary_cap_delta || 0)};" onchange="updateStorylineEffect(${index}, 'salary_cap_delta', this.value)">
+            </div>
+            <div class="dr-eff-box">
+              <label>📱 Media (+/- điểm)</label>
+              <input type="number" value="${eff.media_delta || 0}" style="color:${valCol(eff.media_delta || 0)};" onchange="updateStorylineEffect(${index}, 'media_delta', this.value)">
+            </div>
+            <div class="dr-eff-box">
+              <label>👑 Hạng Ông Chủ (+/-)</label>
+              <input type="number" min="-2" max="3" value="${eff.owner_tier_delta || 0}" style="color:${valCol(eff.owner_tier_delta || 0)};" onchange="updateStorylineEffect(${index}, 'owner_tier_delta', this.value)">
             </div>
           </div>
         </div>
@@ -311,7 +391,7 @@ function renderClubOptions(selectedId) {
   }
   return DR_STATE.clubs.map(c => `
     <option value="${c.id}" ${c.id == selectedId ? 'selected' : ''}>
-      [${c.region_slug ? c.region_slug.toUpperCase() : ''}] ${c.short_code} - ${c.name} (Gốc: ${c.story_rating || c.base_rating})
+      [${c.region_slug ? c.region_slug.toUpperCase() : ''}] ${c.short_code} - ${c.name} (Gốc:${c.story_rating || c.base_rating} | Chủ T${c.owner_tier || 2} | Quỹ:$${c.cash_reserve ?? 900}K | Cap:$${c.salary_cap ?? 1200}K)
     </option>
   `).join('');
 }
@@ -322,29 +402,41 @@ function updateStorylineField(index, field, value) {
   }
 }
 
+function updateStorylineEffect(index, effKey, rawValue) {
+  const item = DR_STATE.storylines[index];
+  if (!item) return;
+  const eff = ensureEffectsObj(item);
+  eff[effKey] = parseInt(rawValue) || 0;
+  if (item.target_type === 'rating' && effKey === 'rating_delta') {
+    item.impact_value = eff.rating_delta;
+  } else if (item.target_type === 'form' && effKey === 'form_delta') {
+    item.impact_value = eff.form_delta;
+  }
+  renderStorylinesList();
+}
+
 function updateStorylineClub(index, newClubId) {
   const cid = parseInt(newClubId);
   const found = DR_STATE.clubs.find(c => c.id === cid);
   if (found && DR_STATE.storylines[index]) {
-    DR_STATE.storylines[index].club_id = cid;
-    DR_STATE.storylines[index].club_name = found.name;
-    DR_STATE.storylines[index].club_short_code = found.short_code;
-    DR_STATE.storylines[index].region_name = found.region_name || 'Khu vực';
-    DR_STATE.storylines[index].region_slug = found.region_slug;
-    
-    // Tự động thay tên đội trong headline nếu có
-    const scKey = DR_STATE.storylines[index].scenario_key;
-    const scDef = DR_STATE.catalog[scKey];
-    if (scDef && scDef.headlines && scDef.headlines.length > 0) {
-      DR_STATE.storylines[index].headline = scDef.headlines[0].replace(/{club}/g, found.name).replace(/{region}/g, found.region_name || '');
-      renderStorylinesList();
-    }
-  }
-}
+    const it = DR_STATE.storylines[index];
+    it.club_id = cid;
+    it.club_name = found.name;
+    it.club_short_code = found.short_code;
+    it.region_name = found.region_name || 'Khu vực';
+    it.region_slug = found.region_slug;
+    it.club_owner_tier = found.owner_tier;
+    it.club_cash_reserve = found.cash_reserve;
+    it.club_salary_cap = found.salary_cap;
+    it.club_media_rating = found.media_rating;
 
-function stepImpactValue(index, step) {
-  if (DR_STATE.storylines[index]) {
-    DR_STATE.storylines[index].impact_value = (DR_STATE.storylines[index].impact_value || 0) + step;
+    const scDef = DR_STATE.catalog[it.scenario_key];
+    if (scDef && scDef.headlines && scDef.headlines.length > 0) {
+      it.headline = scDef.headlines[0].replace(/{club}/g, found.name).replace(/{region}/g, found.region_name || '');
+    }
+    if (scDef && scDef.descriptions && scDef.descriptions.length > 0) {
+      it.description = scDef.descriptions[0].replace(/{club}/g, found.name).replace(/{region}/g, found.region_name || '');
+    }
     renderStorylinesList();
   }
 }
@@ -363,28 +455,30 @@ function populateManualAddDropdowns() {
   const sSelect = document.getElementById('dr-add-scenario-select');
   if (sSelect && Object.keys(DR_STATE.catalog).length > 0) {
     sSelect.innerHTML = Object.values(DR_STATE.catalog).map(s => `
-      <option value="${s.key}">${s.badge} - ${s.title} (${s.target_type === 'rating' ? 'Rating' : 'Form'})</option>
+      <option value="${s.key}">${s.badge} - ${s.title}</option>
     `).join('');
+    onAddScenarioSelectChange();
   }
 
   const cSelect = document.getElementById('dr-add-club-select');
   if (cSelect && DR_STATE.clubs.length > 0) {
     cSelect.innerHTML = DR_STATE.clubs.map(c => `
-      <option value="${c.id}">[${c.region_slug ? c.region_slug.toUpperCase() : ''}] ${c.short_code} - ${c.name}</option>
+      <option value="${c.id}">[${c.region_slug ? c.region_slug.toUpperCase() : ''}] ${c.short_code} - ${c.name} (Quỹ $${c.cash_reserve ?? 900}K)</option>
     `).join('');
   }
 }
 
 function onAddScenarioSelectChange() {
   const sSelect = document.getElementById('dr-add-scenario-select');
-  const tSelect = document.getElementById('dr-add-target-type');
-  const iInput = document.getElementById('dr-add-impact');
-
   const chosen = DR_STATE.catalog[sSelect.value];
-  if (chosen) {
-    tSelect.value = chosen.target_type;
-    iInput.value = chosen.default_impact;
-  }
+  if (!chosen) return;
+  document.getElementById('dr-add-target-type').value = chosen.target_type;
+  document.getElementById('dr-add-impact').value = chosen.default_impact;
+  const eff = chosen.effects || {};
+  document.getElementById('dr-add-reserve').value = eff.reserve_delta || 0;
+  document.getElementById('dr-add-cap').value = eff.salary_cap_delta || 0;
+  document.getElementById('dr-add-media').value = eff.media_delta || 0;
+  document.getElementById('dr-add-owner').value = eff.owner_tier_delta || 0;
 }
 
 function commitAddCustomStoryline() {
@@ -395,6 +489,13 @@ function commitAddCustomStoryline() {
 
   const scDef = DR_STATE.catalog[sKey] || {};
   const clubObj = DR_STATE.clubs.find(c => c.id === cId) || {};
+  const baseEff = Object.assign({ rating_delta: 0, form_delta: 0 }, scDef.effects || {});
+  if (targetType === 'rating') baseEff.rating_delta = impactVal;
+  else baseEff.form_delta = impactVal;
+  baseEff.reserve_delta = parseInt(document.getElementById('dr-add-reserve').value) || 0;
+  baseEff.salary_cap_delta = parseInt(document.getElementById('dr-add-cap').value) || 0;
+  baseEff.media_delta = parseInt(document.getElementById('dr-add-media').value) || 0;
+  baseEff.owner_tier_delta = parseInt(document.getElementById('dr-add-owner').value) || 0;
 
   const headline = (scDef.headlines && scDef.headlines.length > 0)
     ? scDef.headlines[0].replace(/{club}/g, clubObj.name || '').replace(/{region}/g, clubObj.region_name || '')
@@ -409,13 +510,19 @@ function commitAddCustomStoryline() {
     title: scDef.title || 'Kịch bản Mới',
     badge: scDef.badge || '📰 Tiêu Điểm',
     badge_color: scDef.badge_color || 'amber',
+    category: scDef.category || 'competition',
     target_type: targetType,
     impact_value: impactVal,
+    effects: baseEff,
     club_id: cId,
     club_name: clubObj.name,
     club_short_code: clubObj.short_code,
     region_name: clubObj.region_name || 'Khu vực',
     region_slug: clubObj.region_slug || 'americas',
+    club_owner_tier: clubObj.owner_tier,
+    club_cash_reserve: clubObj.cash_reserve,
+    club_salary_cap: clubObj.salary_cap,
+    club_media_rating: clubObj.media_rating,
     headline: headline,
     description: desc,
     is_global: false,
@@ -432,7 +539,6 @@ async function saveAndCommitStorylines() {
 
   try {
     if (DR_STATE.isAdvanceFlow) {
-      // Nếu là luồng sang năm mới từ season_summary -> Chuyển sang Hội đồng Nhân sự Tuyển thủ để duyệt giải nghệ / comeback / debut
       if (typeof openPreseasonPersonnelModal === 'function') {
         closeDirectorRoomModal();
         openPreseasonPersonnelModal(DR_STATE.campaignId, DR_STATE.year, true, DR_STATE.storylines);
@@ -448,7 +554,6 @@ async function saveAndCommitStorylines() {
         alert("Lỗi khi chuyển mùa giải: " + (res.error || 'Unknown error'));
       }
     } else {
-      // Nếu là lưu kịch bản của mùa giải hiện tại:
       const res = await API.post(`/api/campaign/${DR_STATE.campaignId}/storylines/commit`, {
         year: DR_STATE.year,
         storylines: DR_STATE.storylines
@@ -465,7 +570,7 @@ async function saveAndCommitStorylines() {
     alert("Lỗi kết nối: " + e.message);
   } finally {
     btn.disabled = false;
-    btn.innerHTML = `<span>🚀</span> Chốt Kịch Bản & Khởi Tranh Mùa Giải`;
+    btn.innerHTML = `<span>🚀</span> Chốt Kịch Bản &amp; Khởi Tranh Mùa Giải`;
   }
 }
 

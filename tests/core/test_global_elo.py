@@ -66,12 +66,14 @@ class TestGlobalEloMathAndTiebreaks(unittest.TestCase):
 
         self.assertAlmostEqual(get_placement_bonus('ewc', 1), 7.00, places=9)
         self.assertAlmostEqual(get_placement_bonus('ewc', 2), 4.20, places=9)
-        self.assertAlmostEqual(get_placement_bonus('ewc', 3), 2.80, places=9)
+        self.assertAlmostEqual(get_placement_bonus('ewc', 3), 3.36, places=9)
+        self.assertAlmostEqual(get_placement_bonus('ewc', 4), 2.24, places=9)
         self.assertAlmostEqual(get_placement_bonus('ewc', 5), 1.40, places=9)
 
         self.assertAlmostEqual(get_placement_bonus('champion', 1), 8.00, places=9)
         self.assertAlmostEqual(get_placement_bonus('champion', 2), 4.80, places=9)
-        self.assertAlmostEqual(get_placement_bonus('champion', 3), 3.20, places=9)
+        self.assertAlmostEqual(get_placement_bonus('champion', 3), 3.84, places=9)
+        self.assertAlmostEqual(get_placement_bonus('champion', 4), 2.56, places=9)
         self.assertAlmostEqual(get_placement_bonus('champion', 5), 1.60, places=9)
 
     def test_invariance_against_map_round_diff_and_idempotency(self):
