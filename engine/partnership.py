@@ -295,123 +295,123 @@ SUBREGION_METADATA: Dict[str, Dict[str, Any]] = {
     "CN_CD": {"code": "CN_CD", "name": "Tây Nam - Thành Đô / Trùng Khánh", "short_name": "Tây Nam (Thành Đô)", "flag": "🐼", "region": "china", "market_norm": 1.07},
 }
 
-# Ánh xạ từng đội trong 96 CLB vào đúng Quốc gia / Tiểu khu vực và chỉ số nền tảng của tổ chức (Org Prestige Tier: 1=Tier-S, 2=Tier-A, 3=Tier-B)
+# Ánh xạ từng đội trong 96 CLB active (+ CLB giải thể cũ để tương thích save cũ) vào Quốc gia / Tiểu khu vực và Org Prestige Tier (1=Tier-S, 2=Tier-A, 3=Tier-B)
 CLUB_COUNTRY_MAP: Dict[str, Dict[str, Any]] = {
-    # ── PACIFIC (24) ──
+    # ── PACIFIC (24 Active) ──
     # Hàn Quốc (KR): 7 đội (Partner gốc: T1, GEN)
     "T1": {"country_code": "KR", "org_tier": 1},
     "GEN": {"country_code": "KR", "org_tier": 1},
     "DRX": {"country_code": "KR", "org_tier": 1},
     "NS": {"country_code": "KR", "org_tier": 2},
     "DK": {"country_code": "KR", "org_tier": 1},
-    "SPG": {"country_code": "KR", "org_tier": 3},
-    "SLT": {"country_code": "KR", "org_tier": 3},
-    # Nhật Bản (JP): 5 đội (Partner gốc: ZETA, CR)
+    "VRL": {"country_code": "KR", "org_tier": 2},
+    "ONS": {"country_code": "KR", "org_tier": 3},
+    # Nhật Bản (JP): 6 đội (Partner gốc: ZETA, CR)
     "ZETA": {"country_code": "JP", "org_tier": 1},
     "CR": {"country_code": "JP", "org_tier": 1},
     "DFM": {"country_code": "JP", "org_tier": 2},
+    "SCZ": {"country_code": "JP", "org_tier": 2},
     "FL": {"country_code": "JP", "org_tier": 2},
     "RID": {"country_code": "JP", "org_tier": 2},
-    # Singapore & Malaysia (SG_MY): 3 đội (Partner gốc: PRX)
+    # Singapore & Malaysia (SG_MY): 2 đội (Partner gốc: PRX)
     "PRX": {"country_code": "SG_MY", "org_tier": 1},
-    "BLD": {"country_code": "SG_MY", "org_tier": 3},
-    "DSG": {"country_code": "SG_MY", "org_tier": 2},
+    "MOTV": {"country_code": "SG_MY", "org_tier": 3},
     # Indonesia (ID): 2 đội (Partner gốc: RRQ)
     "RRQ": {"country_code": "ID", "org_tier": 1},
     "BOOM": {"country_code": "ID", "org_tier": 2},
-    # Thái Lan (TH): 3 đội (Partner gốc: FS)
+    # Thái Lan (TH): 2 đội (Partner gốc: FS)
     "FS": {"country_code": "TH", "org_tier": 2},
-    "TLN": {"country_code": "TH", "org_tier": 1},
-    "MITH": {"country_code": "TH", "org_tier": 2},
+    "SHP": {"country_code": "TH", "org_tier": 2},
     # Việt Nam (VN): 2 đội (Partner gốc: GAM)
     "GAM": {"country_code": "VN", "org_tier": 1},
     "FC": {"country_code": "VN", "org_tier": 2},
-    # Philippines (PH): 1 đội
+    # Philippines (PH): 2 đội
     "TS": {"country_code": "PH", "org_tier": 1},
+    "NAOS": {"country_code": "PH", "org_tier": 3},
     # Nam Á (SA): 1 đội
-    "GE": {"country_code": "SA", "org_tier": 1},
+    "RVNT": {"country_code": "SA", "org_tier": 2},
 
-    # ── AMERICAS (24) ──
-    # Brazil (BR): 6 đội (Partner gốc: LOUD, MIBR)
+    # ── AMERICAS (24 Active) ──
+    # Brazil (BR): 7 đội (Partner gốc: LOUD, MIBR)
     "LOUD": {"country_code": "BR", "org_tier": 1},
     "MIBR": {"country_code": "BR", "org_tier": 1},
-    "FUR": {"country_code": "BR", "org_tier": 2},
     "2G": {"country_code": "BR", "org_tier": 2},
+    "SLD": {"country_code": "BR", "org_tier": 2},
+    "FX": {"country_code": "BR", "org_tier": 2},
     "GLR": {"country_code": "BR", "org_tier": 3},
     "RED": {"country_code": "BR", "org_tier": 2},
-    # Nam Mỹ (LATAM): 4 đội (Partner gốc: LEV, KRU)
+    # Nam Mỹ (LATAM): 5 đội (Partner gốc: LEV, KRU)
     "LEV": {"country_code": "LATAM", "org_tier": 1},
     "KRU": {"country_code": "LATAM", "org_tier": 1},
     "9z": {"country_code": "LATAM", "org_tier": 2},
-    "AK": {"country_code": "LATAM", "org_tier": 3},
+    "FSN": {"country_code": "LATAM", "org_tier": 2},
+    "SHN": {"country_code": "LATAM", "org_tier": 3},
     # Bắc Mỹ - Bờ Tây (NA_WEST): 5 đội (Partner gốc: SEN, 100T)
     "SEN": {"country_code": "NA_WEST", "org_tier": 1},
     "100T": {"country_code": "NA_WEST", "org_tier": 1},
     "C9": {"country_code": "NA_WEST", "org_tier": 1},
-    "EG": {"country_code": "NA_WEST", "org_tier": 2},
     "SR": {"country_code": "NA_WEST", "org_tier": 2},
-    # Bắc Mỹ - Trung & Đông (NA_EAST): 6 đội (Partner gốc: NRG, G2)
+    "FLY": {"country_code": "NA_WEST", "org_tier": 2},
+    # Bắc Mỹ - Trung & Đông (NA_EAST): 5 đội (Partner gốc: NRG, G2)
     "NRG": {"country_code": "NA_EAST", "org_tier": 1},
     "G2": {"country_code": "NA_EAST", "org_tier": 1},
     "NV": {"country_code": "NA_EAST", "org_tier": 1},
-    "TSM": {"country_code": "NA_EAST", "org_tier": 2},
-    "DZ": {"country_code": "NA_EAST", "org_tier": 2},
-    "OXG": {"country_code": "NA_EAST", "org_tier": 3},
-    # Bắc Mỹ - Canada & Bắc Lục Địa (NA_NORTH): 3 đội
-    "MxS": {"country_code": "NA_NORTH", "org_tier": 2},
+    "WU": {"country_code": "NA_EAST", "org_tier": 3},
+    "QOR": {"country_code": "NA_EAST", "org_tier": 3},
+    # Bắc Mỹ - Canada & Bắc Lục Địa (NA_NORTH): 2 đội
+    "WC": {"country_code": "NA_NORTH", "org_tier": 2},
     "YFP": {"country_code": "NA_NORTH", "org_tier": 3},
-    "TT": {"country_code": "NA_NORTH", "org_tier": 3},
 
-    # ── EMEA (24) ──
-    # Thổ Nhĩ Kỳ (TR): 4 đội (Partner gốc: FUT, BBL)
+    # ── EMEA (24 Active) ──
+    # Thổ Nhĩ Kỳ (TR): 6 đội (Partner gốc: FUT, BBL)
     "FUT": {"country_code": "TR", "org_tier": 1},
     "BBL": {"country_code": "TR", "org_tier": 1},
     "EF": {"country_code": "TR", "org_tier": 2},
+    "FF": {"country_code": "TR", "org_tier": 2},
+    "BJK": {"country_code": "TR", "org_tier": 2},
     "PCF": {"country_code": "TR", "org_tier": 3},
     # Pháp (FR): 4 đội (Partner gốc: KC, M8)
     "KC": {"country_code": "FR", "org_tier": 1},
     "M8": {"country_code": "FR", "org_tier": 1},
     "JL": {"country_code": "FR", "org_tier": 2},
     "MDR": {"country_code": "FR", "org_tier": 2},
-    # Liên Âu / Benelux (EU_WEST): 4 đội (Partner gốc: VIT, TL)
+    # Liên Âu / Benelux (EU_WEST): 3 đội (Partner gốc: VIT, TL)
     "VIT": {"country_code": "EU_WEST", "org_tier": 1},
     "TL": {"country_code": "EU_WEST", "org_tier": 1},
-    "ACE": {"country_code": "EU_WEST", "org_tier": 2},
-    "DSY": {"country_code": "EU_WEST", "org_tier": 3},
-    # Anh & Bắc Âu (UK_NORD): 3 đội (Partner gốc: FNC)
+    "ENT": {"country_code": "EU_WEST", "org_tier": 2},
+    # Anh & Bắc Âu (UK_NORD): 2 đội (Partner gốc: FNC)
     "FNC": {"country_code": "UK_NORD", "org_tier": 1},
-    "APK": {"country_code": "UK_NORD", "org_tier": 2},
     "GX": {"country_code": "UK_NORD", "org_tier": 2},
     # Tây Ban Nha & Iberia (ES): 4 đội (Partner gốc: TH)
     "TH": {"country_code": "ES", "org_tier": 1},
-    "KOI": {"country_code": "ES", "org_tier": 1},
-    "CASE": {"country_code": "ES", "org_tier": 2},
     "BAR": {"country_code": "ES", "org_tier": 2},
+    "UCAM": {"country_code": "ES", "org_tier": 2},
+    "KPI": {"country_code": "ES", "org_tier": 2},
     # Đức / DACH (DACH): 3 đội
-    "MOUZ": {"country_code": "DACH", "org_tier": 1},
+    "SGE": {"country_code": "DACH", "org_tier": 2},
     "FKS": {"country_code": "DACH", "org_tier": 2},
     "CGN": {"country_code": "DACH", "org_tier": 3},
     # Đông Âu & MENA (CIS_MENA): 2 đội
     "NAVI": {"country_code": "CIS_MENA", "org_tier": 1},
-    "FLC": {"country_code": "CIS_MENA", "org_tier": 1},
+    "AUR": {"country_code": "CIS_MENA", "org_tier": 2},
 
-    # ── CHINA (24) — 6 Tiểu khu vực Đô thị Sân nhà ──
+    # ── CHINA (24 Active) — 6 Tiểu khu vực Đô thị Sân nhà ──
     # Hoa Đông - Thượng Hải (CN_SH): 6 đội (Partner gốc: EDG, BLG)
     "EDG": {"country_code": "CN_SH", "org_tier": 1},
     "BLG": {"country_code": "CN_SH", "org_tier": 1},
     "FPX": {"country_code": "CN_SH", "org_tier": 1},
     "iG": {"country_code": "CN_SH", "org_tier": 2},
-    "TES": {"country_code": "CN_SH", "org_tier": 2},
+    "AQ": {"country_code": "CN_SH", "org_tier": 2},
     "RA": {"country_code": "CN_SH", "org_tier": 3},
     # Hoa Bắc - Bắc Kinh (CN_BJ): 4 đội (Partner gốc: JDG, WBG)
     "JDG": {"country_code": "CN_BJ", "org_tier": 1},
     "WBG": {"country_code": "CN_BJ", "org_tier": 1},
-    "RNG": {"country_code": "CN_BJ", "org_tier": 2},
-    "NIP": {"country_code": "CN_BJ", "org_tier": 2},
+    "UR": {"country_code": "CN_BJ", "org_tier": 3},
+    "SEC": {"country_code": "CN_BJ", "org_tier": 3},
     # Hoa Nam - Thâm Quyến / Quảng Đông (CN_SZ): 4 đội (Partner gốc: XLG)
     "XLG": {"country_code": "CN_SZ", "org_tier": 2},
-    "WOL": {"country_code": "CN_SZ", "org_tier": 1},
     "DRG": {"country_code": "CN_SZ", "org_tier": 2},
+    "ALG": {"country_code": "CN_SZ", "org_tier": 2},
     "Q9": {"country_code": "CN_SZ", "org_tier": 3},
     # Giang Chiết - Hàng Châu / Tô Châu (CN_HZ): 4 đội (Partner gốc: TYL)
     "TYL": {"country_code": "CN_HZ", "org_tier": 1},
@@ -421,11 +421,41 @@ CLUB_COUNTRY_MAP: Dict[str, Dict[str, Any]] = {
     # Hoa Trung - Trường Sa / Vũ Hán (CN_CS): 3 đội (Partner gốc: TE)
     "TE": {"country_code": "CN_CS", "org_tier": 1},
     "TEC": {"country_code": "CN_CS", "org_tier": 2},
-    "ASE": {"country_code": "CN_CS", "org_tier": 3},
+    "VLG": {"country_code": "CN_CS", "org_tier": 3},
     # Tây Nam - Thành Đô / Trùng Khánh (CN_CD): 3 đội (Partner gốc: AG)
     "AG": {"country_code": "CN_CD", "org_tier": 1},
-    "4AM": {"country_code": "CN_CD", "org_tier": 2},
     "CCG": {"country_code": "CN_CD", "org_tier": 3},
+    "ODG": {"country_code": "CN_CD", "org_tier": 3},
+
+    # ── LEGACY / DISBANDED CLUBS (tương thích Campaign cũ & giải lịch sử) ──
+    "SPG": {"country_code": "KR", "org_tier": 3},
+    "SLT": {"country_code": "KR", "org_tier": 3},
+    "BLD": {"country_code": "SG_MY", "org_tier": 3},
+    "DSG": {"country_code": "SG_MY", "org_tier": 2},
+    "TLN": {"country_code": "TH", "org_tier": 1},
+    "MITH": {"country_code": "TH", "org_tier": 2},
+    "GE": {"country_code": "SA", "org_tier": 1},
+    "FUR": {"country_code": "BR", "org_tier": 2},
+    "AK": {"country_code": "LATAM", "org_tier": 3},
+    "EG": {"country_code": "NA_WEST", "org_tier": 2},
+    "TSM": {"country_code": "NA_EAST", "org_tier": 2},
+    "DZ": {"country_code": "NA_EAST", "org_tier": 2},
+    "OXG": {"country_code": "NA_EAST", "org_tier": 3},
+    "MxS": {"country_code": "NA_NORTH", "org_tier": 2},
+    "TT": {"country_code": "NA_NORTH", "org_tier": 3},
+    "ACE": {"country_code": "EU_WEST", "org_tier": 2},
+    "DSY": {"country_code": "EU_WEST", "org_tier": 3},
+    "APK": {"country_code": "UK_NORD", "org_tier": 2},
+    "KOI": {"country_code": "ES", "org_tier": 1},
+    "CASE": {"country_code": "ES", "org_tier": 2},
+    "MOUZ": {"country_code": "DACH", "org_tier": 1},
+    "FLC": {"country_code": "CIS_MENA", "org_tier": 1},
+    "TES": {"country_code": "CN_SH", "org_tier": 2},
+    "RNG": {"country_code": "CN_BJ", "org_tier": 2},
+    "NIP": {"country_code": "CN_BJ", "org_tier": 2},
+    "WOL": {"country_code": "CN_SZ", "org_tier": 1},
+    "ASE": {"country_code": "CN_CS", "org_tier": 3},
+    "4AM": {"country_code": "CN_CD", "org_tier": 2},
 }
 
 

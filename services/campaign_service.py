@@ -209,7 +209,7 @@ def create_campaign(name: str = "VCT 2027 Circuit Journey", start_year: int = 20
     db.session.add(campaign)
     db.session.flush()
 
-    clubs = Club.query.join(Region).all()
+    clubs = Club.query.join(Region).filter(Club.is_active == True).all()
     partner_map = Config.PARTNER_TEAMS_BY_REGION
 
     for club in clubs:
@@ -6284,7 +6284,15 @@ def get_all_time_trophy_table(campaign_id: int, skip_backfill: bool = False) -> 
     if not skip_backfill:
         backfill_stage_placements_if_needed(campaign_id)
 
-    clubs = Club.query.options(joinedload(Club.region)).all()
+    participant_ids = {
+        cs.club_id
+        for cs in CampaignClubState.query.filter_by(campaign_id=campaign_id).all()
+    }
+    clubs_q = Club.query.options(joinedload(Club.region)).all()
+    if participant_ids:
+        clubs = [c for c in clubs_q if c.id in participant_ids]
+    else:
+        clubs = [c for c in clubs_q if c.is_active]
 
     # Query all 1st and 2nd placements
     title_placements = CampaignStagePlacement.query.filter(

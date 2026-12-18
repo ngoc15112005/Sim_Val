@@ -366,9 +366,20 @@ def import_campaign_save(payload: Dict[str, Any], custom_name: Optional[str] = N
         )
         db.session.add(new_cs)
 
-    # If any clubs in system weren't in save file, initialize default state
+    # Count imported clubs per region; only backfill active clubs for genuinely incomplete saves
+    club_region_by_id = {c.id: c.region_id for c in all_clubs}
+    imported_per_region = {}
+    for cid in imported_club_ids:
+        rid = club_region_by_id.get(cid)
+        if rid is not None:
+            imported_per_region[rid] = imported_per_region.get(rid, 0) + 1
+
+    # If any active clubs are missing (partial/incomplete save), initialize default state up to 24/region
     for club in all_clubs:
-        if club.id not in imported_club_ids:
+        if not club.is_active:
+            continue
+        if club.id not in imported_club_ids and imported_per_region.get(club.region_id, 0) < 24:
+            imported_per_region[club.region_id] = imported_per_region.get(club.region_id, 0) + 1
             from engine.finance import get_club_financial_profile
             def_fin = get_club_financial_profile(club.short_code, club.region.slug if club.region else 'pacific', False)
             db.session.add(CampaignClubState(

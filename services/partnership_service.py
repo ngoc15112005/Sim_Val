@@ -308,7 +308,11 @@ def generate_partnership_evaluation(
         reg_obj = Region.query.filter_by(slug=reg_slug).first()
         if not reg_obj:
             continue
-        reg_clubs = Club.query.filter_by(region_id=reg_obj.id).all()
+        all_reg_clubs = Club.query.filter_by(region_id=reg_obj.id).all()
+        if any(c.id in cs_by_club for c in all_reg_clubs):
+            reg_clubs = [c for c in all_reg_clubs if c.id in cs_by_club]
+        else:
+            reg_clubs = [c for c in all_reg_clubs if c.is_active]
 
         evaluated_clubs = []
         for club in reg_clubs:

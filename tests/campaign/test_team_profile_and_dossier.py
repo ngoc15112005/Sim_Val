@@ -51,7 +51,7 @@ class TestTeamProfileService(unittest.TestCase):
         self.campaign_id = self.campaign.id
 
         # Fetch clubs in campaign
-        self.pacific_clubs = Club.query.join(Region).filter(Region.slug == 'pacific').all()
+        self.pacific_clubs = Club.query.join(Region).filter(Region.slug == 'pacific', Club.is_active == True).all()
         self.assertTrue(len(self.pacific_clubs) > 0, "Pacific clubs should exist")
         self.club = self.pacific_clubs[0]
         self.club_id = self.club.id
@@ -254,7 +254,7 @@ class TestTeamProfileWebAndAPI(unittest.TestCase):
 
         self.campaign = create_campaign(name="VCT Web Route Circuit", start_year=2026)
         self.campaign_id = self.campaign.id
-        self.club = Club.query.first()
+        self.club = Club.query.filter_by(is_active=True).first()
         self.club_id = self.club.id
 
     def tearDown(self):
@@ -346,7 +346,7 @@ class TestTeamProfileWebAndAPI(unittest.TestCase):
         db.session.add_all([p_2026, p_2027])
 
         # Also add stage JSON with GSL group + playoff maps for replay
-        opp = Club.query.filter(Club.id != self.club_id).first()
+        opp = Club.query.filter(Club.id != self.club_id, Club.is_active == True).first()
         champ_stage = CampaignStage(
             campaign_id=self.campaign_id, year=2026, stage_key='champion',
             stage_name='VALORANT Champions 2026', status='completed',
@@ -436,7 +436,7 @@ class TestHeadToHeadSystem(unittest.TestCase):
         self.client = self.app.test_client()
         self.campaign = create_campaign(name="VCT H2H Test Circuit", start_year=2027)
         self.campaign_id = self.campaign.id
-        clubs = Club.query.limit(4).all()
+        clubs = Club.query.filter_by(is_active=True).limit(4).all()
         self.team_a = clubs[0]
         self.team_b = clubs[1]
         self.team_c = clubs[2]

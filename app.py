@@ -197,7 +197,8 @@ def create_app():
                     from seed import seed_initial_data
                     seed_initial_data()
                 else:
-                    from seed import sync_club_logos_internal
+                    from seed import sync_active_clubs_internal, sync_club_logos_internal
+                    sync_active_clubs_internal()
                     sync_club_logos_internal()
             except Exception as e:
                 app.logger.warning(f"Database initialization deferred or failed: {e}")

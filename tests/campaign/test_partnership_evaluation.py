@@ -85,8 +85,8 @@ class TestPartnershipEvaluationSystem(unittest.TestCase):
         self.assertAlmostEqual(score_qualitative_rubric(2.5, 6.0), 3.0)
 
     def test_all_96_clubs_country_mapping_and_default_partners(self):
-        """Kiểm tra toàn bộ 96 CLB đều có mã quốc gia/tiểu khu vực hợp lệ và mặc định <= 2 đội/nước."""
-        clubs = Club.query.all()
+        """Kiểm tra toàn bộ 96 CLB đang hoạt động đều có mã quốc gia/tiểu khu vực hợp lệ và mặc định <= 2 đội/nước."""
+        clubs = Club.query.filter_by(is_active=True).all()
         self.assertEqual(len(clubs), 96)
 
         for c in clubs:
@@ -365,7 +365,7 @@ class TestPartnershipEvaluationSystem(unittest.TestCase):
                 'campaign_has_matches': True,
             }
 
-            if code == 'BLD':
+            if code == 'MOTV':
                 bld_id = cs.club_id
                 cs_dict['story_rating'] = 88
                 cs_dict['team_elo'] = 1690.0
