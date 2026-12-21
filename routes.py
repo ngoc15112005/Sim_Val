@@ -394,6 +394,7 @@ def register_routes(app):
         create_custom_player,
         create_bulk_players,
         update_player_igl_status,
+        update_player_contract,
         generate_preseason_personnel_draft,
         commit_preseason_personnel_decisions,
     )
@@ -878,6 +879,8 @@ def register_routes(app):
             nationality=request.args.get('nationality'),
             search=request.args.get('search'),
             is_igl=request.args.get('is_igl'),
+            contract_filter=request.args.get('contract'),
+            sort_by=request.args.get('sort_by'),
         )
         return jsonify({'success': True, **res})
 
@@ -932,6 +935,19 @@ def register_routes(app):
             db.session.rollback()
             return jsonify({'error': str(e)}), 400
 
+    @app.route('/api/campaign/<int:campaign_id>/players/<int:player_id>/contract', methods=['POST'])
+    def api_campaign_player_update_contract(campaign_id, player_id):
+        campaign = get_campaign(campaign_id)
+        if not campaign:
+            return jsonify({'error': 'Campaign not found'}), 404
+        data = request.get_json(silent=True) or {}
+        try:
+            player = update_player_contract(campaign_id, player_id, data)
+            return jsonify({'success': True, 'player': player})
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({'error': str(e)}), 400
+
     @app.route('/api/campaign/<int:campaign_id>/transfers')
     def api_campaign_transfers(campaign_id):
         campaign = get_campaign(campaign_id)
@@ -970,6 +986,7 @@ def register_routes(app):
                 club_id,
                 starter_ids=data.get('starter_ids', []),
                 bench_ids=data.get('bench_ids', []),
+                contract_terms=data.get('contract_terms'),
             )
             return jsonify({'success': True, **details})
         except Exception as e:

@@ -4842,6 +4842,11 @@ def get_season_summary_data(
                         campaign_id, sk, year=target_year, skip_backfill=True
                     )
                 archived['stage_placements'] = stage_placements
+                if not isinstance(archived.get('player_awards'), dict) or not archived['player_awards'].get('has_data'):
+                    from services.player_service import compute_year_end_player_awards
+                    archived['player_awards'] = compute_year_end_player_awards(
+                        campaign_id, target_year, skip_backfill=True
+                    )
                 return archived
             except Exception:
                 pass
@@ -5067,6 +5072,9 @@ def get_season_summary_data(
     for sk in ('kickoff', 'master', 'stage1', 'gauntlet', 'ewc', 'stage2', 'champion'):
         stage_placements[sk] = get_stage_placements_history(campaign_id, sk, year=year, skip_backfill=True)
 
+    from services.player_service import compute_year_end_player_awards
+    player_awards = compute_year_end_player_awards(campaign_id, year, skip_backfill=True)
+
     return {
         'year': year,
         'available_years': available_years,
@@ -5091,6 +5099,7 @@ def get_season_summary_data(
             'club': most_improved_state.club.to_dict() if most_improved_state and most_improved_state.club else None,
             'rating': most_improved_state.story_rating if most_improved_state else 80,
         } if most_improved_state else None,
+        'player_awards': player_awards,
         'leaderboards': leaderboards,
         'global_elo_snapshot': elo_standings,
         'global_elo_standings': elo_standings,
@@ -5127,6 +5136,8 @@ def advance_campaign_to_next_year(
     backfill_stage_placements_if_needed(campaign.id)
     recalculate_campaign_global_elo(campaign.id, year=old_year, max_stage_cutoff='champion', persist=True, commit=False)
     summary_data = get_season_summary_data(campaign_id, year=old_year, include_past_records=False)
+    from services.player_service import record_year_end_player_award_events
+    record_year_end_player_award_events(campaign.id, old_year, summary_data.get('player_awards', {}))
     storable_summary_json = json.dumps(_strip_summary_for_storage(summary_data))
 
     # 1. Archive to permanent Hall of Fame stage record
@@ -6755,6 +6766,7 @@ def get_team_profile_data(campaign_id: int, club_id: int) -> Optional[Dict[str, 
     # 3b. Active Club Roster & Salary/Import Compliance (1 indexed query via ix_cplayer_campaign_club)
     from engine.player_engine import validate_roster_lineup, get_club_salary_cap, get_club_import_openness
     from engine.partnership import get_club_country_info
+    from services.player_service import build_campaign_accolades_map
 
     active_players = (
         CampaignPlayer.query
@@ -6762,8 +6774,9 @@ def get_team_profile_data(campaign_id: int, club_id: int) -> Optional[Dict[str, 
         .order_by(CampaignPlayer.roster_slot.desc(), CampaignPlayer.bonus_rating.desc(), CampaignPlayer.age.asc())
         .all()
     )
-    starters_list = [pl.to_dict() for pl in active_players if pl.roster_slot == 'starter']
-    bench_list = [pl.to_dict() for pl in active_players if pl.roster_slot == 'bench']
+    tp_acc_map = build_campaign_accolades_map(campaign_id, active_players)
+    starters_list = [pl.to_dict(current_year=campaign.current_year, accolades=tp_acc_map.get(pl.id)) for pl in active_players if pl.roster_slot == 'starter']
+    bench_list = [pl.to_dict(current_year=campaign.current_year, accolades=tp_acc_map.get(pl.id)) for pl in active_players if pl.roster_slot == 'bench']
     c_info = get_club_country_info(club.short_code, c_reg)
     is_partner_flag = bool(c_state.is_partner) if c_state else False
     sal_cap = (c_state.salary_cap if c_state and c_state.salary_cap else None) or get_club_salary_cap(club.short_code, is_partner_flag, c_reg)

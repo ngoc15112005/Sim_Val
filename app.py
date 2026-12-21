@@ -149,6 +149,78 @@ def create_app():
                                             f"UPDATE campaign_players SET is_igl = 1 WHERE is_real_life = 1 AND LOWER(ign) IN ({placeholders})",
                                             tuple(REAL_LIFE_IGL_LOWER),
                                         )
+                                if 'contract_years' not in cplayer_cols:
+                                    cursor.execute("ALTER TABLE campaign_players ADD COLUMN contract_years INTEGER NOT NULL DEFAULT 1")
+                                if 'contract_start_year' not in cplayer_cols:
+                                    cursor.execute("ALTER TABLE campaign_players ADD COLUMN contract_start_year INTEGER")
+                                if 'contract_end_year' not in cplayer_cols:
+                                    cursor.execute("ALTER TABLE campaign_players ADD COLUMN contract_end_year INTEGER")
+                                if 'contract_type' not in cplayer_cols:
+                                    cursor.execute("ALTER TABLE campaign_players ADD COLUMN contract_type VARCHAR(30) NOT NULL DEFAULT 'standard'")
+                                if 'buyout_fee' not in cplayer_cols:
+                                    cursor.execute("ALTER TABLE campaign_players ADD COLUMN buyout_fee INTEGER NOT NULL DEFAULT 0")
+                                if 'signing_bonus' not in cplayer_cols:
+                                    cursor.execute("ALTER TABLE campaign_players ADD COLUMN signing_bonus INTEGER NOT NULL DEFAULT 0")
+                                if 'salary_factor' not in cplayer_cols:
+                                    cursor.execute("ALTER TABLE campaign_players ADD COLUMN salary_factor FLOAT NOT NULL DEFAULT 1.0")
+                                # Backfill legacy players lacking contract_end_year based on campaign current_year
+                                cursor.execute("""
+                                    UPDATE campaign_players
+                                    SET contract_years = CASE
+                                            WHEN status != 'active' THEN 0
+                                            WHEN (id % 5) = 0 THEN 3
+                                            WHEN (id % 3) = 0 THEN 1
+                                            ELSE 2
+                                        END,
+                                        contract_start_year = (SELECT current_year FROM campaigns WHERE campaigns.id = campaign_players.campaign_id),
+                                        contract_end_year = CASE
+                                            WHEN status != 'active' THEN NULL
+                                            ELSE (SELECT current_year FROM campaigns WHERE campaigns.id = campaign_players.campaign_id)
+                                                + CASE WHEN (id % 5) = 0 THEN 2 WHEN (id % 3) = 0 THEN 0 ELSE 1 END
+                                        END,
+                                        contract_type = CASE
+                                            WHEN status = 'free_agent' THEN 'free_agent'
+                                            WHEN status = 'retired' THEN 'retired'
+                                            WHEN bonus_rating >= 4 THEN 'franchise'
+                                            WHEN (id % 3) = 0 THEN 'bridge'
+                                            ELSE 'standard'
+                                        END,
+                                        salary_factor = ROUND(0.88 + ((id * 37) % 35) / 100.0, 3),
+                                        buyout_fee = CASE
+                                            WHEN status != 'active' THEN 0
+                                            ELSE CAST(ROUND(salary * (CASE WHEN (id % 5) = 0 THEN 3 WHEN (id % 3) = 0 THEN 1 ELSE 2 END) * (CASE WHEN bonus_rating >= 3 THEN 0.95 ELSE 0.6 END) / 5.0) * 5 AS INTEGER)
+                                        END
+                                    WHERE contract_end_year IS NULL AND status = 'active'
+                                """)
+                                cursor.execute("""
+                                    UPDATE campaign_players
+                                    SET contract_years = 0,
+                                        contract_type = CASE WHEN status = 'retired' THEN 'retired' ELSE 'free_agent' END,
+                                        buyout_fee = 0
+                                    WHERE status != 'active' AND (contract_type = 'standard' OR buyout_fee != 0)
+                                """)
+
+                            cursor.execute("PRAGMA table_info(campaign_player_stints)")
+                            cps_cols = [row[1] for row in cursor.fetchall()]
+                            if cps_cols:
+                                if 'contract_years' not in cps_cols:
+                                    cursor.execute("ALTER TABLE campaign_player_stints ADD COLUMN contract_years INTEGER NOT NULL DEFAULT 1")
+                                if 'contract_end_year' not in cps_cols:
+                                    cursor.execute("ALTER TABLE campaign_player_stints ADD COLUMN contract_end_year INTEGER")
+                                if 'contract_type' not in cps_cols:
+                                    cursor.execute("ALTER TABLE campaign_player_stints ADD COLUMN contract_type VARCHAR(30) NOT NULL DEFAULT 'standard'")
+                                if 'buyout_fee' not in cps_cols:
+                                    cursor.execute("ALTER TABLE campaign_player_stints ADD COLUMN buyout_fee INTEGER NOT NULL DEFAULT 0")
+
+                            cursor.execute("PRAGMA table_info(campaign_transfer_logs)")
+                            ctl_cols = [row[1] for row in cursor.fetchall()]
+                            if ctl_cols:
+                                if 'salary_k' not in ctl_cols:
+                                    cursor.execute("ALTER TABLE campaign_transfer_logs ADD COLUMN salary_k INTEGER NOT NULL DEFAULT 0")
+                                if 'contract_years' not in ctl_cols:
+                                    cursor.execute("ALTER TABLE campaign_transfer_logs ADD COLUMN contract_years INTEGER NOT NULL DEFAULT 0")
+                                if 'buyout_fee_k' not in ctl_cols:
+                                    cursor.execute("ALTER TABLE campaign_transfer_logs ADD COLUMN buyout_fee_k INTEGER NOT NULL DEFAULT 0")
 
                             cursor.execute("PRAGMA table_info(campaign_match_records)")
                             cmr_cols = [row[1] for row in cursor.fetchall()]

@@ -61,6 +61,22 @@
       <select id="phm-nationality" onchange="phmLoadPlayers()" style="padding: 7px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff; font-size: 0.85em; max-width: 170px;">
         <option value="all">Tất cả Quốc tịch</option>
       </select>
+      <select id="phm-contract" onchange="phmLoadPlayers()" style="padding: 7px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff; font-size: 0.85em;">
+        <option value="all">Tất cả Hợp đồng</option>
+        <option value="expiring">⏰ Sắp hết hạn</option>
+        <option value="1yr">1 năm</option>
+        <option value="2yr">2 năm</option>
+        <option value="3yr">3 năm (Dài hạn)</option>
+        <option value="steal">💎 Hợp đồng Siêu Hời</option>
+        <option value="albatross">💸 Gánh Lương / Hơi Đắt</option>
+      </select>
+      <select id="phm-sort" onchange="phmLoadPlayers()" style="padding: 7px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff; font-size: 0.85em;">
+        <option value="default">Sắp xếp: Mặc định</option>
+        <option value="salary_desc">💰 Lương cao → thấp</option>
+        <option value="salary_asc">💰 Lương thấp → cao</option>
+        <option value="buyout_desc">💣 Buyout cao → thấp</option>
+        <option value="contract_end">📅 Hết hạn sớm nhất</option>
+      </select>
       <span id="phm-result-badge" style="margin-left: auto; font-size: 0.82em; color: var(--dim);"></span>
     </div>
 
@@ -97,7 +113,7 @@
             <th style="padding: 10px 8px; text-align: center;">Tuổi</th>
             <th style="padding: 10px 8px;">Vai trò</th>
             <th style="padding: 10px 8px; text-align: center;">Bonus (0..+5)</th>
-            <th style="padding: 10px 8px; text-align: right;">Lương</th>
+            <th style="padding: 10px 8px; text-align: right;">Lương / HĐ</th>
             <th style="padding: 10px 8px;">CLB / Trạng thái</th>
             <th style="padding: 10px 8px;">Ghi chú</th>
           </tr>
@@ -144,12 +160,12 @@
       <div>
         <label style="display: block; font-size: 0.8em; color: var(--dim); margin-bottom: 4px;">Chỉ số cộng thêm (0 đến +5)</label>
         <select id="cp-bonus" style="width: 100%; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff;">
-          <option value="0">+0 (Role player / Rookie · $60K)</option>
-          <option value="1">+1 (Đạt chuẩn giải · $110K)</option>
-          <option value="2">+2 (Trụ cột ổn định · $180K)</option>
-          <option value="3">+3 (Ngôi sao khu vực · $280K)</option>
-          <option value="4">+4 (Siêu sao hàng đầu · $400K)</option>
-          <option value="5">+5 (Huyền thoại đỉnh cao · $550K)</option>
+          <option value="0">+0 (Role player / Rookie · cơ sở ~$60K)</option>
+          <option value="1">+1 (Đạt chuẩn giải · cơ sở ~$110K)</option>
+          <option value="2">+2 (Trụ cột ổn định · cơ sở ~$180K)</option>
+          <option value="3">+3 (Ngôi sao khu vực · cơ sở ~$280K)</option>
+          <option value="4">+4 (Siêu sao hàng đầu · cơ sở ~$400K)</option>
+          <option value="5">+5 (Huyền thoại đỉnh cao · cơ sở ~$550K)</option>
         </select>
       </div>
     </div>
@@ -187,7 +203,7 @@
       <span>🎖️ Chỉ huy đội hình (<strong>IGL</strong>) — Kinh nghiệm chiến thuật giúp kéo dài sự nghiệp tới 33–35 tuổi</span>
     </label>
 
-    <div style="display: grid; grid-template-columns: 1fr 150px; gap: 12px; margin-bottom: 18px;">
+    <div style="display: grid; grid-template-columns: 1fr 150px; gap: 12px; margin-bottom: 12px;">
       <div>
         <label style="display: block; font-size: 0.8em; color: var(--dim); margin-bottom: 4px;">Đội tuyển chủ quản</label>
         <select id="cp-club-id" onchange="cpClubChanged()" style="width: 100%; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff;">
@@ -201,6 +217,22 @@
           <option value="bench">Dự bị (Bench)</option>
           <option value="starter">Đội hình chính</option>
         </select>
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px; padding: 10px 12px; background: rgba(15,23,42,0.55); border: 1px solid rgba(56,189,248,0.22); border-radius: 8px;">
+      <div>
+        <label style="display: block; font-size: 0.78em; color: #7dd3fc; margin-bottom: 4px;">Thời hạn hợp đồng</label>
+        <select id="cp-contract-years" style="width: 100%; padding: 7px 9px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff; font-size: 0.86em;">
+          <option value="">Tự động theo AI (1–3 năm)</option>
+          <option value="1">1 năm (Ngắn hạn / Bridge)</option>
+          <option value="2">2 năm (Tiêu chuẩn)</option>
+          <option value="3">3 năm (Dài hạn / Franchise)</option>
+        </select>
+      </div>
+      <div>
+        <label style="display: block; font-size: 0.78em; color: #34d399; margin-bottom: 4px;">Lương tùy chỉnh ($K/năm)</label>
+        <input type="number" id="cp-salary" min="25" max="900" step="5" placeholder="Để trống = AI định giá" style="width: 100%; padding: 7px 9px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: #fff; font-size: 0.86em;">
       </div>
     </div>
 
@@ -397,6 +429,12 @@ function phmEsc(str) {
   return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+function phmFmtK(k) {
+  const v = Number(k || 0);
+  if (v >= 1000) return `$${(v / 1000).toFixed(2).replace(/\.?0+$/, '')}M`;
+  return `$${v}K`;
+}
+
 async function phmLoadTransfers() {
   const cid = PHM_STATE.campaignId;
   if (!cid) return;
@@ -442,20 +480,29 @@ async function phmLoadTransfers() {
     const playerBtn = l.player_id && l.player_ign
       ? `<button type="button" onclick="openPlayerProfileModal(${Number(l.player_id)}, PHM_STATE.campaignId)" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#7dd3fc;font-weight:800;">${phmEsc(l.player_ign)}</button>`
       : '';
+    const salVal = Number(l.salary_k || 0);
+    const cyrVal = Number(l.contract_years || 0);
+    const buyVal = Number(l.buyout_fee_k || 0);
+    const totVal = Number(l.total_value_k || (salVal * cyrVal));
+    const dealChips = [
+      (salVal > 0 && cyrVal > 0) ? `<span style="padding:1px 6px;border-radius:4px;background:rgba(16,185,129,0.14);color:#34d399;border:1px solid rgba(16,185,129,0.3);font-weight:700;">$${salVal}K/n × ${cyrVal}n${totVal ? ' · Tổng ' + phmFmtK(totVal) : ''}</span>` : '',
+      buyVal > 0 ? `<span style="padding:1px 6px;border-radius:4px;background:rgba(244,63,94,0.16);color:#fda4af;border:1px solid rgba(244,63,94,0.35);font-weight:700;">💣 Buyout ${phmFmtK(buyVal)}</span>` : '',
+    ].filter(Boolean).join(' ');
     return `
-      <div style="padding:11px 14px;background:var(--bg);border:1px solid ${l.is_featured ? 'rgba(56,189,248,0.35)' : 'var(--border)'};border-radius:8px;">
+      <div style="padding:11px 14px;background:var(--bg);border:1px solid ${buyVal > 0 ? 'rgba(244,63,94,0.4)' : (l.is_featured ? 'rgba(56,189,248,0.35)' : 'var(--border)')};border-radius:8px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <div style="font-size:0.95em;font-weight:800;color:#fff;">
             ${phmEsc(l.headline)} ${playerBtn ? ('· ' + playerBtn) : ''}
           </div>
-          <div style="display:flex;align-items:center;gap:6px;font-size:0.78em;">
+          <div style="display:flex;align-items:center;gap:6px;font-size:0.78em;flex-wrap:wrap;">
             ${winTag}
             <span style="padding:1px 6px;border-radius:4px;background:rgba(255,255,255,0.06);color:#cbd5e1;font-weight:700;">${phmEsc((l.region_slug || '').toUpperCase())}</span>
             <span style="color:#94a3b8;font-weight:700;">Năm ${Number(l.year)}</span>
           </div>
         </div>
-        <div style="font-size:0.82em;color:var(--dim);margin-top:4px;">
-          <span style="color:#cbd5e1;">[${phmEsc(l.posture_label)}]</span> ${phmEsc(l.reason)}
+        <div style="font-size:0.82em;color:var(--dim);margin-top:4px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span><span style="color:#cbd5e1;">[${phmEsc(l.posture_label)}]</span> ${phmEsc(l.reason)}</span>
+          ${dealChips ? `<span style="display:flex;gap:5px;flex-wrap:wrap;font-size:0.9em;">${dealChips}</span>` : ''}
         </div>
       </div>
     `;
@@ -482,8 +529,12 @@ async function phmLoadPlayers() {
   const is_igl = isIglEl ? (isIglEl.value || 'all') : 'all';
   const natEl = document.getElementById('phm-nationality');
   const nationality = natEl ? (natEl.value || 'all') : 'all';
+  const contractEl = document.getElementById('phm-contract');
+  const contract = contractEl ? (contractEl.value || 'all') : 'all';
+  const sortEl = document.getElementById('phm-sort');
+  const sort_by = sortEl ? (sortEl.value || 'default') : 'default';
 
-  const qs = new URLSearchParams({ search, status, region, role, is_igl, nationality }).toString();
+  const qs = new URLSearchParams({ search, status, region, role, is_igl, nationality, contract, sort_by }).toString();
   const res = await API.get(`/api/campaign/${cid}/players?${qs}`);
   if (!res.success) return;
 
@@ -548,7 +599,17 @@ async function phmLoadPlayers() {
           ${(b < 5 && gp > 0) ? `<div style="font-size:0.72em; color:#fbbf24; font-weight:700;" title="Thưởng ảo: ${gp}/${gth}">⭐${gp}/${gth}</div>` : ''}
           ${(b > 0 && wp > 0) ? `<div style="font-size:0.72em; color:#fb923c; font-weight:700;" title="Cảnh cáo: ${wp}/${wth}">⚠️${wp}/${wth}</div>` : ''}
         </td>
-        <td style="padding:9px 8px; text-align:right; color:#cbd5e1;">$${p.salary}K</td>
+        <td style="padding:9px 8px; text-align:right;" title="${p.status === 'active' ? `${p.contract_type_label || 'Chuẩn'} · Thị trường: $${p.market_salary || p.salary}K/n · Tổng HĐ: ${phmFmtK(p.contract_total_value_k || (p.salary * (p.contract_years || 1)))}${p.buyout_fee ? ' · Buyout: ' + phmFmtK(p.buyout_fee) : ''}${Number(p.accolade_bonus_pct || 0) > 0 ? ' · Danh hiệu/MVP +' + Number(p.accolade_bonus_pct) + '% (' + (p.accolade_reasons || []).join(', ') + ')' : ''}` : `Giá thị trường ước tính: $${p.market_salary || p.salary}K/n${Number(p.accolade_bonus_pct || 0) > 0 ? ' · Danh hiệu/MVP +' + Number(p.accolade_bonus_pct) + '%' : ''}`}">
+          <div style="color:${p.status === 'active' ? '#34d399' : '#94a3b8'}; font-weight:800;">$${p.salary}K<span style="font-size:0.75em;color:var(--dim);font-weight:500;">/n</span></div>
+          ${p.status === 'active' ? `
+            <div style="font-size:0.72em; margin-top:2px; display:flex; justify-content:flex-end; align-items:center; gap:4px; flex-wrap:wrap;">
+              ${Number(p.accolade_bonus_pct || 0) > 0 ? `<span style="padding:0 4px;border-radius:3px;background:rgba(251,191,36,0.16);color:#fbbf24;font-weight:800;" title="${phmEsc((p.accolade_reasons || []).join(' · '))}">🏆+${Number(p.accolade_bonus_pct)}%</span>` : ''}
+              <span style="color:${p.is_expiring ? '#fb923c' : '#94a3b8'}; font-weight:${p.is_expiring ? '800' : '600'};">${p.is_expiring ? '⏰' : ''}${p.contract_years || 1}n${p.contract_end_year ? '→' + String(p.contract_end_year).slice(-2) : ''}</span>
+              ${(p.contract_value_tag === 'steal' || p.contract_value_tag === 'value') ? `<span style="color:${p.contract_value_color || '#38bdf8'};" title="${phmEsc(p.contract_value_label)}">💎</span>` : ''}
+              ${p.contract_value_tag === 'albatross' ? `<span style="color:#f87171;" title="${phmEsc(p.contract_value_label)}">💸</span>` : ''}
+              ${p.contract_value_tag === 'overpaid' ? `<span style="color:#fbbf24;" title="${phmEsc(p.contract_value_label)}">⚠️</span>` : ''}
+            </div>` : (p.status === 'free_agent' ? `<div style="font-size:0.7em;color:var(--dim);">${Number(p.accolade_bonus_pct || 0) > 0 ? `<span style="color:#fbbf24;font-weight:700;">🏆+${Number(p.accolade_bonus_pct)}%</span> · ` : ''}Ước tính FA</div>` : '')}
+        </td>
         <td style="padding:9px 8px;">${statusBadge}</td>
         <td style="padding:9px 8px; color:var(--dim); font-size:0.85em; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${p.career_note || ''}">${p.career_note || '-'}</td>
       </tr>
@@ -592,6 +653,10 @@ async function openCustomPlayerCreator(campaignId, presetClubId = null, onCreate
   document.getElementById('cp-is-flex').checked = false;
   const cpIglEl = document.getElementById('cp-is-igl');
   if (cpIglEl) cpIglEl.checked = false;
+  const cpYearsEl = document.getElementById('cp-contract-years');
+  if (cpYearsEl) cpYearsEl.value = '';
+  const cpSalEl = document.getElementById('cp-salary');
+  if (cpSalEl) cpSalEl.value = '';
 
   if (presetClubId) {
     clubSel.value = String(presetClubId);
@@ -600,6 +665,7 @@ async function openCustomPlayerCreator(campaignId, presetClubId = null, onCreate
     clubSel.value = '';
     document.getElementById('cp-roster-slot').value = 'free_agent';
   }
+  cpClubChanged();
 
   document.getElementById('custom-player-modal').style.display = 'flex';
 }
@@ -777,10 +843,13 @@ function cpRoleChanged() {
 function cpClubChanged() {
   const cid = document.getElementById('cp-club-id').value;
   const slotEl = document.getElementById('cp-roster-slot');
+  const yrsEl = document.getElementById('cp-contract-years');
   if (!cid) {
     slotEl.value = 'free_agent';
-  } else if (slotEl.value === 'free_agent') {
-    slotEl.value = 'bench';
+    if (yrsEl) { yrsEl.value = ''; yrsEl.disabled = true; }
+  } else {
+    if (slotEl.value === 'free_agent') slotEl.value = 'bench';
+    if (yrsEl) yrsEl.disabled = false;
   }
 }
 
@@ -791,6 +860,8 @@ async function createCustomPlayerSubmit() {
     return;
   }
   const clubVal = document.getElementById('cp-club-id').value;
+  const yrsVal = document.getElementById('cp-contract-years')?.value || '';
+  const salVal = document.getElementById('cp-salary')?.value || '';
   const payload = {
     ign,
     age: parseInt(document.getElementById('cp-age').value || 18, 10),
@@ -802,6 +873,8 @@ async function createCustomPlayerSubmit() {
     is_igl: Boolean(document.getElementById('cp-is-igl')?.checked),
     club_id: clubVal ? parseInt(clubVal, 10) : null,
     roster_slot: clubVal ? document.getElementById('cp-roster-slot').value : 'free_agent',
+    contract_years: (clubVal && yrsVal) ? parseInt(yrsVal, 10) : null,
+    salary: salVal ? parseInt(salVal, 10) : null,
   };
 
   const btn = document.getElementById('cp-btn-submit');

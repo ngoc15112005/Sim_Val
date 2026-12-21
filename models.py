@@ -669,7 +669,14 @@ class CampaignPlayer(db.Model):
     bonus_rating = db.Column(db.Integer, default=0, nullable=False)  # Strictly 0..5 (never negative)
     growth_points = db.Column(db.Integer, default=0, nullable=False) # Cumulative merit stars (Thưởng Ảo)
     warning_points = db.Column(db.Integer, default=0, nullable=False) # Cumulative slump warnings (Cảnh cáo)
-    salary = db.Column(db.Integer, default=60, nullable=False)       # Annual wage in $K
+    salary = db.Column(db.Integer, default=60, nullable=False)       # Contracted annual wage (AAV) in $K
+    contract_years = db.Column(db.Integer, default=1, nullable=False)  # Original term: 1, 2, or 3 years (0 if FA/retired)
+    contract_start_year = db.Column(db.Integer, nullable=True)         # Start season of current contract
+    contract_end_year = db.Column(db.Integer, nullable=True)           # Final season covered (inclusive)
+    contract_type = db.Column(db.String(30), default='standard', nullable=False)
+    buyout_fee = db.Column(db.Integer, default=0, nullable=False)      # Active buyout clause in $K
+    signing_bonus = db.Column(db.Integer, default=0, nullable=False)   # Upfront signing bonus in $K
+    salary_factor = db.Column(db.Float, default=1.0, nullable=False)   # Individual market appeal multiplier (0.78..1.38)
 
     roster_slot = db.Column(db.String(20), default='starter')  # 'starter', 'bench', 'free_agent', 'retired'
     status = db.Column(db.String(20), default='active')        # 'active', 'free_agent', 'retired'
@@ -691,20 +698,89 @@ class CampaignPlayer(db.Model):
     events = db.relationship('CampaignPlayerEvent', backref='player', lazy=True,
                              cascade='all, delete-orphan')
 
-    def to_dict(self):
+    def to_dict(self, current_year: int | None = None, accolades: dict | None = None):
         from engine.partnership import SUBREGION_METADATA
-        from engine.player_engine import get_growth_threshold, get_warning_threshold
+        from engine.players_data import get_real_life_accolades
+        from engine.player_engine import (
+            get_growth_threshold,
+            get_warning_threshold,
+            get_contract_type_meta,
+            evaluate_contract_value,
+            calculate_dynamic_contract_offer,
+        )
         meta = SUBREGION_METADATA.get(self.nationality, {})
         b_val = max(0, min(5, int(self.bonus_rating or 0)))
         c_dict = None
+        reg_slug = self.region_slug
         if self.club:
+            reg_slug = self.club.region.slug if self.club.region else self.region_slug
             c_dict = {
                 'id': self.club.id,
                 'name': self.club.name,
                 'short_code': self.club.short_code,
                 'logo_url': self.club.logo_url,
-                'region_slug': self.club.region.slug if self.club.region else self.region_slug,
+                'region_slug': reg_slug,
             }
+
+        sal = int(self.salary or 60)
+        s_factor = float(self.salary_factor if self.salary_factor is not None else 1.0)
+        c_yrs = int(self.contract_years if self.contract_years is not None else (1 if self.status == 'active' else 0))
+        c_start = self.contract_start_year
+        c_end = self.contract_end_year
+        if self.status == 'active' and current_year is not None and c_end is not None:
+            yrs_rem = max(0, int(c_end) - int(current_year) + 1)
+        elif self.status == 'active' and c_start is not None and c_end is not None:
+            yrs_rem = max(0, int(c_end) - int(c_start) + 1)
+        elif self.status == 'active':
+            yrs_rem = max(1, c_yrs)
+        else:
+            yrs_rem = 0
+        c_type = self.contract_type or ('free_agent' if self.status == 'free_agent' else ('retired' if self.status == 'retired' else 'standard'))
+        c_type_meta = get_contract_type_meta(c_type)
+        buyout = int(self.buyout_fee or 0) if self.status == 'active' else 0
+        sign_bonus = int(self.signing_bonus or 0)
+        total_val_k = sal * max(1, c_yrs) if self.status == 'active' else 0
+
+        # Merge real-life VCT accolades (2021-2026) with live campaign accolades (if provided)
+        base_acc = get_real_life_accolades(self.ign) if self.is_real_life else get_real_life_accolades(None)
+        if accolades:
+            for ak in base_acc.keys():
+                if accolades.get(ak) is not None:
+                    base_acc[ak] = max(0, int(accolades[ak]))
+
+        # Estimate current open-market salary for bargain/overpaid tag (including titles & MVPs!)
+        est = calculate_dynamic_contract_offer(
+            bonus_rating=b_val,
+            age=int(self.age or 20),
+            is_flex=bool(self.is_flex or self.primary_role == 'Flex'),
+            is_igl=bool(self.is_igl),
+            nationality=self.nationality,
+            club_region_slug=reg_slug,
+            club_country_code=self.nationality,
+            is_partner=bool(self.club is not None),
+            owner_tier=2,
+            roster_slot='starter' if self.roster_slot != 'bench' else 'bench',
+            contract_years=2,
+            salary_factor=s_factor,
+            champions_titles=base_acc['champions_titles'],
+            masters_titles=base_acc['masters_titles'],
+            ewc_gauntlet_titles=base_acc['ewc_gauntlet_titles'],
+            intl_runners_up=base_acc['intl_runners_up'],
+            regional_titles=base_acc['regional_titles'],
+            tournament_mvps=base_acc['tournament_mvps'],
+            mvp_count=base_acc['mvp_count'],
+            svp_count=base_acc['svp_count'],
+            world_poty_count=base_acc['world_poty_count'],
+            world_top3_count=base_acc['world_top3_count'],
+            world_top10_count=base_acc['world_top10_count'],
+            regional_role_1st=base_acc['regional_role_1st'],
+            regional_role_top3=base_acc['regional_role_top3'],
+            deterministic=True,
+        )
+        market_sal = int(est['salary'])
+        val_info = evaluate_contract_value(sal, market_sal, status=self.status, years_remaining=yrs_rem)
+        is_expiring = (self.status == 'active' and yrs_rem <= 1)
+
         return {
             'id': self.id,
             'campaign_id': self.campaign_id,
@@ -726,7 +802,28 @@ class CampaignPlayer(db.Model):
             'growth_threshold': get_growth_threshold(b_val),
             'warning_points': max(0, int(self.warning_points or 0)),
             'warning_threshold': get_warning_threshold(b_val),
-            'salary': int(self.salary or 60),
+            'salary': sal,
+            'salary_factor': round(s_factor, 3),
+            'market_salary': market_sal,
+            'contract_years': c_yrs,
+            'contract_start_year': c_start,
+            'contract_end_year': c_end,
+            'years_remaining': yrs_rem,
+            'is_expiring': is_expiring,
+            'contract_type': c_type,
+            'contract_type_label': c_type_meta['label'],
+            'contract_type_color': c_type_meta['color'],
+            'contract_total_value_k': total_val_k,
+            'buyout_fee': buyout,
+            'signing_bonus': sign_bonus,
+            'contract_value_tag': val_info['tag'],
+            'contract_value_label': val_info['label'],
+            'contract_value_color': val_info['color'],
+            'contract_value_ratio': val_info['ratio'],
+            'accolades_summary': base_acc,
+            'accolade_bonus_pct': int(est.get('accolade_bonus_pct') or 0),
+            'accolade_reasons': list(est.get('accolade_reasons') or []),
+            'accolade_tier_label': est.get('accolade_tier_label') or '',
             'roster_slot': self.roster_slot,
             'status': self.status,
             'debut_year': self.debut_year,
@@ -754,6 +851,10 @@ class CampaignPlayerTeamStint(db.Model):
     club_name_snapshot = db.Column(db.String(100), nullable=False)
     roster_slot = db.Column(db.String(20), default='starter', nullable=False)
     salary_at_signing = db.Column(db.Integer, default=60, nullable=False)
+    contract_years = db.Column(db.Integer, default=1, nullable=False)
+    contract_end_year = db.Column(db.Integer, nullable=True)
+    contract_type = db.Column(db.String(30), default='standard', nullable=False)
+    buyout_fee = db.Column(db.Integer, default=0, nullable=False)
     joined_year = db.Column(db.Integer, nullable=False)
     joined_stage = db.Column(db.String(30), nullable=True)
     left_year = db.Column(db.Integer, nullable=True)
@@ -846,6 +947,9 @@ class CampaignTransferLog(db.Model):
     to_club_code = db.Column(db.String(20), nullable=True)
     headline = db.Column(db.String(180), nullable=False)
     reason = db.Column(db.String(255), nullable=True)
+    salary_k = db.Column(db.Integer, default=0, nullable=False)
+    contract_years = db.Column(db.Integer, default=0, nullable=False)
+    buyout_fee_k = db.Column(db.Integer, default=0, nullable=False)
     is_featured = db.Column(db.Boolean, default=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 

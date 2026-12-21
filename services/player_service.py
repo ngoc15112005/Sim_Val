@@ -24,10 +24,18 @@ from engine.players_data import (
     REAL_LIFE_ROSTERS,
     REAL_LIFE_FREE_AGENTS,
     is_real_life_igl,
+    get_real_life_accolades,
 )
 from engine.player_engine import (
     clamp_bonus,
     calculate_player_salary,
+    roll_player_salary_factor,
+    choose_contract_years,
+    calculate_buyout_fee,
+    calculate_dynamic_contract_offer,
+    evaluate_contract_value,
+    format_usd_k_short,
+    get_contract_type_meta,
     get_club_salary_cap,
     get_club_import_openness,
     is_foreign_player,
@@ -48,6 +56,133 @@ from engine.player_engine import (
     apply_merit_or_warning_delta,
     compute_stage_merit_awards,
 )
+
+
+def build_campaign_accolades_map(
+    campaign_id: int,
+    players: Optional[List[CampaignPlayer]] = None,
+) -> Dict[int, Dict[str, int]]:
+    """Tổng hợp thành tích kép (VCT thực tế 2021–2026 + cúp / Match MVP / SVP tích lũy trong chiến dịch)
+    cho toàn bộ hoặc một tập tuyển thủ bằng 2–3 truy vấn GROUP BY siêu nhẹ.
+    """
+    if players is None:
+        players = CampaignPlayer.query.filter_by(campaign_id=campaign_id).all()
+    if not players:
+        return {}
+
+    p_ids = [p.id for p in players if p.id is not None]
+    acc_map: Dict[int, Dict[str, int]] = {}
+    for p in players:
+        acc_map[p.id] = get_real_life_accolades(p.ign) if p.is_real_life else get_real_life_accolades(None)
+
+    if not p_ids:
+        return acc_map
+
+    intl_rank2_keys = {"champion", "major", "master", "ewc", "gauntlet"}
+    pl_q = CampaignPlayerPlacement.query.filter(
+        CampaignPlayerPlacement.campaign_id == campaign_id,
+        CampaignPlayerPlacement.roster_slot == "starter",
+        CampaignPlayerPlacement.rank.in_([1, 2]),
+    )
+    if len(p_ids) <= 120:
+        pl_q = pl_q.filter(CampaignPlayerPlacement.player_id.in_(p_ids))
+    for pp in pl_q.all():
+        bkt = acc_map.get(pp.player_id)
+        if bkt is None:
+            continue
+        if pp.rank == 1:
+            if pp.stage_key == "champion":
+                bkt["champions_titles"] += 1
+            elif pp.stage_key in ("major", "master"):
+                bkt["masters_titles"] += 1
+            elif pp.stage_key in ("ewc", "gauntlet"):
+                bkt["ewc_gauntlet_titles"] += 1
+            elif pp.stage_key in ("kickoff", "stage1", "stage2"):
+                bkt["regional_titles"] += 1
+        elif pp.rank == 2 and pp.stage_key in intl_rank2_keys:
+            bkt["intl_runners_up"] += 1
+
+    mvp_q = (
+        db.session.query(CampaignMatchRecord.mvp_player_id, db.func.count(CampaignMatchRecord.id))
+        .filter(CampaignMatchRecord.campaign_id == campaign_id, CampaignMatchRecord.mvp_player_id.isnot(None))
+    )
+    if len(p_ids) <= 120:
+        mvp_q = mvp_q.filter(CampaignMatchRecord.mvp_player_id.in_(p_ids))
+    for pid_raw, cnt in mvp_q.group_by(CampaignMatchRecord.mvp_player_id).all():
+        bkt = acc_map.get(int(pid_raw))
+        if bkt is not None:
+            bkt["mvp_count"] += int(cnt or 0)
+
+    svp_q = (
+        db.session.query(CampaignMatchRecord.svp_player_id, db.func.count(CampaignMatchRecord.id))
+        .filter(CampaignMatchRecord.campaign_id == campaign_id, CampaignMatchRecord.svp_player_id.isnot(None))
+    )
+    if len(p_ids) <= 120:
+        svp_q = svp_q.filter(CampaignMatchRecord.svp_player_id.in_(p_ids))
+    for pid_raw, cnt in svp_q.group_by(CampaignMatchRecord.svp_player_id).all():
+        bkt = acc_map.get(int(pid_raw))
+        if bkt is not None:
+            bkt["svp_count"] += int(cnt or 0)
+
+    # Fold archived year-end player awards (Top 10 World + Regional Role Top 3) into valuation
+    hof_stages = (
+        CampaignStage.query
+        .filter(
+            CampaignStage.campaign_id == campaign_id,
+            CampaignStage.stage_key.like("hof_year_%"),
+        )
+        .all()
+    )
+    for hs in hof_stages:
+        pa = None
+        if hs.stage_data:
+            try:
+                parsed = json.loads(hs.stage_data)
+                cand = parsed.get("player_awards")
+                if isinstance(cand, dict) and cand.get("has_data"):
+                    pa = cand
+            except Exception:
+                pa = None
+        if pa is None and hs.year:
+            pa = compute_year_end_player_awards(campaign_id, hs.year, skip_backfill=True)
+        if not pa or not pa.get("has_data"):
+            continue
+
+        for item in pa.get("world_top_10", []):
+            pid_a = item.get("player_id")
+            rk_a = int(item.get("rank") or 99)
+            bkt = acc_map.get(pid_a) if pid_a is not None else None
+            if bkt is None:
+                continue
+            if rk_a == 1:
+                bkt["world_poty_count"] += 1
+            elif rk_a <= 3:
+                bkt["world_top3_count"] += 1
+            elif rk_a <= 10:
+                bkt["world_top10_count"] += 1
+
+        # Count at most 1 regional role award tier per player per year (best finish) so dual Flex/IGL winners stay balanced
+        best_role_rank_by_pid: Dict[int, int] = {}
+        for role_dict in (pa.get("regional_role_awards") or {}).values():
+            for top_list in (role_dict or {}).values():
+                for item in top_list or []:
+                    pid_a = item.get("player_id")
+                    rk_a = int(item.get("rank") or 99)
+                    if pid_a is None:
+                        continue
+                    prev_rk = best_role_rank_by_pid.get(pid_a, 99)
+                    if rk_a < prev_rk:
+                        best_role_rank_by_pid[pid_a] = rk_a
+        for pid_a, best_rk in best_role_rank_by_pid.items():
+            bkt = acc_map.get(pid_a)
+            if bkt is None:
+                continue
+            if best_rk == 1:
+                bkt["regional_role_1st"] += 1
+            elif best_rk <= 3:
+                bkt["regional_role_top3"] += 1
+
+    return acc_map
 
 
 def _initial_club_bonus_for_tier(club_rating: int, slot_idx: int) -> int:
@@ -112,7 +247,34 @@ def initialize_campaign_players(campaign_id: int, start_year: int = 2027) -> int
         if roster_entries:
             for ign, age, nat, p_role, b_val, sec_role, is_flx in roster_entries:
                 b = clamp_bonus(b_val)
-                sal = calculate_player_salary(b, is_flex=is_flx, roster_slot="starter")
+                flx_bool = bool(is_flx or p_role == "Flex")
+                igl_bool = is_real_life_igl(ign)
+                rl_acc = get_real_life_accolades(ign)
+                s_factor = roll_player_salary_factor(b, age, is_real_life=True, is_igl=igl_bool, rng=rng)
+                c_yrs = choose_contract_years(
+                    b, age, is_partner=bool(cs.is_partner), is_igl=igl_bool, staggered_initial=True, rng=rng
+                )
+                offer = calculate_dynamic_contract_offer(
+                    bonus_rating=b,
+                    age=age,
+                    is_flex=flx_bool,
+                    is_igl=igl_bool,
+                    nationality=nat,
+                    club_region_slug=reg_slug,
+                    club_country_code=c_code,
+                    is_partner=bool(cs.is_partner),
+                    owner_tier=int(cs.owner_tier or 2),
+                    roster_slot="starter",
+                    contract_years=c_yrs,
+                    salary_factor=s_factor,
+                    champions_titles=rl_acc["champions_titles"],
+                    masters_titles=rl_acc["masters_titles"],
+                    ewc_gauntlet_titles=rl_acc["ewc_gauntlet_titles"],
+                    regional_titles=rl_acc["regional_titles"],
+                    tournament_mvps=rl_acc["tournament_mvps"],
+                    rng=rng,
+                )
+                sal = int(offer["salary"])
                 seeded_payroll += sal
                 cp = CampaignPlayer(
                     campaign_id=campaign_id,
@@ -124,10 +286,17 @@ def initialize_campaign_players(campaign_id: int, start_year: int = 2027) -> int
                     region_slug=reg_slug,
                     primary_role=p_role,
                     secondary_role=sec_role,
-                    is_flex=bool(is_flx or p_role == "Flex"),
-                    is_igl=is_real_life_igl(ign),
+                    is_flex=flx_bool,
+                    is_igl=igl_bool,
                     bonus_rating=b,
                     salary=sal,
+                    contract_years=c_yrs,
+                    contract_start_year=start_year,
+                    contract_end_year=start_year + c_yrs - 1,
+                    contract_type=offer["contract_type"],
+                    buyout_fee=offer["buyout_fee"],
+                    signing_bonus=offer["signing_bonus"],
+                    salary_factor=s_factor,
                     roster_slot="starter",
                     status="active",
                     debut_year=start_year - max(1, age - 18),
@@ -156,7 +325,28 @@ def initialize_campaign_players(campaign_id: int, start_year: int = 2027) -> int
 
                 ign = generate_authentic_ign(nat, used_igns, rng=rng)
                 sec = rng.choice([cr for cr in CORE_ROLES if cr != r_name]) if (is_flx or rng.random() < 0.2) else None
-                sal = calculate_player_salary(b, is_flex=is_flx, roster_slot="starter")
+                igl_bool = (idx == 1)
+                s_factor = roll_player_salary_factor(b, p_age, is_real_life=False, is_igl=igl_bool, rng=rng)
+                c_yrs = choose_contract_years(
+                    b, p_age, is_partner=bool(cs.is_partner), is_igl=igl_bool, staggered_initial=True, rng=rng
+                )
+                offer = calculate_dynamic_contract_offer(
+                    bonus_rating=b,
+                    age=p_age,
+                    is_flex=is_flx,
+                    is_igl=igl_bool,
+                    nationality=nat,
+                    club_region_slug=reg_slug,
+                    club_country_code=c_code,
+                    is_partner=bool(cs.is_partner),
+                    owner_tier=int(cs.owner_tier or 2),
+                    roster_slot="starter",
+                    contract_years=c_yrs,
+                    salary_factor=s_factor,
+                    rng=rng,
+                )
+                sal = int(offer["salary"])
+                seeded_payroll += sal
                 cp = CampaignPlayer(
                     campaign_id=campaign_id,
                     club_id=club.id,
@@ -168,9 +358,16 @@ def initialize_campaign_players(campaign_id: int, start_year: int = 2027) -> int
                     primary_role=r_name,
                     secondary_role=sec,
                     is_flex=is_flx,
-                    is_igl=(idx == 1),
+                    is_igl=igl_bool,
                     bonus_rating=b,
                     salary=sal,
+                    contract_years=c_yrs,
+                    contract_start_year=start_year,
+                    contract_end_year=start_year + c_yrs - 1,
+                    contract_type=offer["contract_type"],
+                    buyout_fee=offer["buyout_fee"],
+                    signing_bonus=offer["signing_bonus"],
+                    salary_factor=s_factor,
                     roster_slot="starter",
                     status="active",
                     debut_year=start_year - max(0, p_age - 18),
@@ -184,14 +381,37 @@ def initialize_campaign_players(campaign_id: int, start_year: int = 2027) -> int
                 created_count += 1
 
         cs.player_bonus = starters_bonus_sum
-        if roster_entries and seeded_payroll > (cs.salary_cap or 0):
-            # Nếu đội hình thực tế đầu chiến dịch có lương cao hơn cap nền, tự mở cap khởi điểm cho khớp thực tế
-            cs.salary_cap = int(((seeded_payroll + 9) // 10) * 10)
+        if seeded_payroll > (cs.salary_cap or 0):
+            # Tự mở cap khởi điểm nếu hợp đồng thực tế/bất đối xứng ban đầu vượt nhẹ cap nền
+            cs.salary_cap = int(((seeded_payroll + 19) // 10) * 10)
 
     # Tạo Pool Tuyển thủ Tự do (Free Agents) thực tế + dự trữ vùng để thị trường chuyển nhượng hoạt động ngay
     for ign, age, nat, p_role, b_val, sec_role, is_flx, reg_slug in REAL_LIFE_FREE_AGENTS:
         b = clamp_bonus(b_val)
-        sal = calculate_player_salary(b, is_flex=is_flx, roster_slot="free_agent")
+        flx_bool = bool(is_flx or p_role == "Flex")
+        igl_bool = is_real_life_igl(ign)
+        rl_acc = get_real_life_accolades(ign)
+        s_factor = roll_player_salary_factor(b, age, is_real_life=True, is_igl=igl_bool, rng=rng)
+        sal = calculate_dynamic_contract_offer(
+            bonus_rating=b,
+            age=age,
+            is_flex=flx_bool,
+            is_igl=igl_bool,
+            nationality=nat,
+            club_region_slug=reg_slug,
+            club_country_code=nat,
+            is_partner=True,
+            owner_tier=2,
+            roster_slot="free_agent",
+            contract_years=0,
+            salary_factor=s_factor,
+            champions_titles=rl_acc["champions_titles"],
+            masters_titles=rl_acc["masters_titles"],
+            ewc_gauntlet_titles=rl_acc["ewc_gauntlet_titles"],
+            regional_titles=rl_acc["regional_titles"],
+            tournament_mvps=rl_acc["tournament_mvps"],
+            rng=rng,
+        )["salary"]
         fa = CampaignPlayer(
             campaign_id=campaign_id,
             club_id=None,
@@ -202,10 +422,17 @@ def initialize_campaign_players(campaign_id: int, start_year: int = 2027) -> int
             region_slug=reg_slug,
             primary_role=p_role,
             secondary_role=sec_role,
-            is_flex=bool(is_flx or p_role == "Flex"),
-            is_igl=is_real_life_igl(ign),
+            is_flex=flx_bool,
+            is_igl=igl_bool,
             bonus_rating=b,
             salary=sal,
+            contract_years=0,
+            contract_start_year=None,
+            contract_end_year=None,
+            contract_type="free_agent",
+            buyout_fee=0,
+            signing_bonus=0,
+            salary_factor=s_factor,
             roster_slot="free_agent",
             status="free_agent",
             debut_year=start_year - max(1, age - 18),
@@ -318,8 +545,12 @@ def get_campaign_players(
     nationality: Optional[str] = None,
     search: Optional[str] = None,
     is_igl: Optional[str] = None,
+    contract_filter: Optional[str] = None,
+    sort_by: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Lấy danh sách tuyển thủ trong chiến dịch kèm thông kê tổng quan."""
+    """Lấy danh sách tuyển thủ trong chiến dịch kèm thông kê tổng quan & lọc hợp đồng."""
+    camp = db.session.get(Campaign, campaign_id)
+    cur_year = camp.current_year if camp else 2027
     q = (
         CampaignPlayer.query
         .options(joinedload(CampaignPlayer.club).joinedload(Club.region))
@@ -350,9 +581,36 @@ def get_campaign_players(
 
     players = q.order_by(
         CampaignPlayer.bonus_rating.desc(),
+        CampaignPlayer.salary.desc(),
         CampaignPlayer.age.asc(),
         CampaignPlayer.ign.asc(),
     ).all()
+
+    acc_map = build_campaign_accolades_map(campaign_id, players)
+    p_dicts = [p.to_dict(current_year=cur_year, accolades=acc_map.get(p.id)) for p in players]
+    if contract_filter and contract_filter != "all":
+        cf = str(contract_filter).lower()
+        if cf == "expiring":
+            p_dicts = [d for d in p_dicts if d["is_expiring"]]
+        elif cf == "1yr":
+            p_dicts = [d for d in p_dicts if d["status"] == "active" and d["contract_years"] == 1]
+        elif cf == "2yr":
+            p_dicts = [d for d in p_dicts if d["status"] == "active" and d["contract_years"] == 2]
+        elif cf == "3yr":
+            p_dicts = [d for d in p_dicts if d["status"] == "active" and d["contract_years"] == 3]
+        elif cf == "steal":
+            p_dicts = [d for d in p_dicts if d["contract_value_tag"] in ("steal", "value")]
+        elif cf == "albatross":
+            p_dicts = [d for d in p_dicts if d["contract_value_tag"] in ("overpaid", "albatross")]
+
+    if sort_by == "salary_desc":
+        p_dicts.sort(key=lambda d: (-int(d["salary"] or 0), -int(d["bonus_rating"] or 0)))
+    elif sort_by == "salary_asc":
+        p_dicts.sort(key=lambda d: (int(d["salary"] or 0), -int(d["bonus_rating"] or 0)))
+    elif sort_by == "buyout_desc":
+        p_dicts.sort(key=lambda d: (-int(d["buyout_fee"] or 0), -int(d["salary"] or 0)))
+    elif sort_by == "contract_end":
+        p_dicts.sort(key=lambda d: (int(d["contract_end_year"] or 9999), -int(d["salary"] or 0)))
 
     all_counts = (
         db.session.query(CampaignPlayer.status, db.func.count(CampaignPlayer.id))
@@ -363,7 +621,8 @@ def get_campaign_players(
     counts_map = {st: cnt for st, cnt in all_counts}
 
     return {
-        "players": [p.to_dict() for p in players],
+        "players": p_dicts,
+        "current_year": cur_year,
         "counts": {
             "active": counts_map.get("active", 0),
             "free_agent": counts_map.get("free_agent", 0),
@@ -425,6 +684,8 @@ def get_club_roster_details(campaign_id: int, club_id: int) -> Dict[str, Any]:
     if not cs:
         raise ValueError("Không tìm thấy dữ liệu CLB trong chiến dịch này")
 
+    camp = db.session.get(Campaign, campaign_id)
+    cur_year = camp.current_year if camp else 2027
     reg_slug = club.region.slug if club.region else "pacific"
     c_info = get_club_country_info(club.short_code, reg_slug)
     salary_cap = cs.salary_cap or get_club_salary_cap(club.short_code, bool(cs.is_partner), reg_slug)
@@ -432,11 +693,12 @@ def get_club_roster_details(campaign_id: int, club_id: int) -> Dict[str, Any]:
     club_players = (
         CampaignPlayer.query
         .filter_by(campaign_id=campaign_id, club_id=club_id, status="active")
-        .order_by(CampaignPlayer.roster_slot.desc(), CampaignPlayer.bonus_rating.desc())
+        .order_by(CampaignPlayer.roster_slot.desc(), CampaignPlayer.salary.desc(), CampaignPlayer.bonus_rating.desc())
         .all()
     )
-    starters = [p.to_dict() for p in club_players if p.roster_slot == "starter"]
-    bench = [p.to_dict() for p in club_players if p.roster_slot == "bench"]
+    club_acc_map = build_campaign_accolades_map(campaign_id, club_players)
+    starters = [p.to_dict(current_year=cur_year, accolades=club_acc_map.get(p.id)) for p in club_players if p.roster_slot == "starter"]
+    bench = [p.to_dict(current_year=cur_year, accolades=club_acc_map.get(p.id)) for p in club_players if p.roster_slot == "bench"]
 
     is_valid, errors, metrics = validate_roster_lineup(
         starters=starters,
@@ -447,17 +709,25 @@ def get_club_roster_details(campaign_id: int, club_id: int) -> Dict[str, Any]:
         strict_starter_count=True,
     )
 
+    all_active_d = starters + bench
+    metrics["current_year"] = cur_year
+    metrics["expiring_count"] = sum(1 for d in all_active_d if d.get("is_expiring"))
+    metrics["committed_next_year"] = sum(int(d.get("salary") or 0) for d in all_active_d if int(d.get("years_remaining") or 0) >= 2)
+    metrics["avg_contract_years"] = round(sum(int(d.get("contract_years") or 1) for d in all_active_d) / max(1, len(all_active_d)), 2) if all_active_d else 0.0
+    metrics["total_buyout_value_k"] = sum(int(d.get("buyout_fee") or 0) for d in all_active_d)
+
     fa_players = (
         CampaignPlayer.query
         .filter_by(campaign_id=campaign_id, status="free_agent")
-        .order_by(CampaignPlayer.bonus_rating.desc(), CampaignPlayer.age.asc())
+        .order_by(CampaignPlayer.bonus_rating.desc(), CampaignPlayer.salary.desc(), CampaignPlayer.age.asc())
         .all()
     )
 
+    fa_acc_map = build_campaign_accolades_map(campaign_id, fa_players)
     # Gợi ý ưu tiên Free Agents cùng quốc gia / khu vực lên đầu danh sách
     fa_list = []
     for fa in fa_players:
-        d = fa.to_dict()
+        d = fa.to_dict(current_year=cur_year, accolades=fa_acc_map.get(fa.id))
         d["is_foreign_for_club"] = is_foreign_player(fa.nationality, c_info["country_code"], reg_slug)
         fa_list.append(d)
     fa_list.sort(key=lambda x: (
@@ -470,6 +740,7 @@ def get_club_roster_details(campaign_id: int, club_id: int) -> Dict[str, Any]:
     return {
         "club": club.to_dict(),
         "club_state": cs.to_dict(),
+        "current_year": cur_year,
         "import_openness": get_club_import_openness(club.short_code, c_info["country_code"]),
         "starters": starters,
         "bench": bench,
@@ -487,8 +758,10 @@ def update_club_roster_bulk(
     club_id: int,
     starter_ids: List[int],
     bench_ids: Optional[List[int]] = None,
+    contract_terms: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Cập nhật toàn bộ đội hình CLB (cho phép ký từ Free Agent, đẩy xuống Bench hoặc thanh lý về FA).
+    Giữ nguyên lương hợp đồng đã ký cho tuyển thủ tiếp tục ở lại đúng vị trí; hỗ trợ tùy chọn contract_terms (1-3 năm, lương).
     Kiểm tra nghiêm ngặt: Đúng 5 Starters, phủ đủ 4 Role cốt lõi, tối đa 2 Ngoại binh, trong Quỹ lương!
     """
     club = db.session.get(Club, club_id)
@@ -499,9 +772,14 @@ def update_club_roster_bulk(
     if not cs:
         raise ValueError("Không tìm thấy trạng thái CLB")
 
+    camp = db.session.get(Campaign, campaign_id)
+    cur_year = camp.current_year if camp else 2027
+    cur_stage = camp.current_stage if camp else None
+
     reg_slug = club.region.slug if club.region else "pacific"
     c_info = get_club_country_info(club.short_code, reg_slug)
     salary_cap = cs.salary_cap or get_club_salary_cap(club.short_code, bool(cs.is_partner), reg_slug)
+    terms_map = contract_terms if isinstance(contract_terms, dict) else {}
 
     s_ids = [int(pid) for pid in (starter_ids or [])]
     b_ids = [int(pid) for pid in (bench_ids or []) if int(pid) not in s_ids]
@@ -527,18 +805,102 @@ def update_club_roster_bulk(
         if p.club_id is not None and p.club_id != club_id:
             raise ValueError(f"Tuyển thủ {p.ign} đang thuộc biên chế CLB khác")
 
+    def _resolve_target_contract(p: CampaignPlayer, target_slot: str) -> Dict[str, Any]:
+        t_ovr = terms_map.get(str(p.id)) or terms_map.get(p.id) or {}
+        same_club = (p.club_id == club_id and p.status == "active")
+        same_slot = (same_club and p.roster_slot == target_slot)
+        if same_slot and not t_ovr:
+            return {
+                "salary": int(p.salary or 60),
+                "contract_years": int(p.contract_years or 1),
+                "contract_start_year": p.contract_start_year or cur_year,
+                "contract_end_year": p.contract_end_year or (cur_year + max(1, int(p.contract_years or 1)) - 1),
+                "contract_type": p.contract_type or "standard",
+                "buyout_fee": int(p.buyout_fee or 0),
+                "signing_bonus": int(p.signing_bonus or 0),
+            }
+        if same_club and p.roster_slot != target_slot and not t_ovr:
+            # Bench <-> Starter keeps contract years, adjusts wage 50% / 200% or dynamic offer
+            if target_slot == "bench":
+                new_s = max(25, int(round((p.salary or 60) * 0.5 / 5.0) * 5))
+            else:
+                new_s = int(round((p.salary or 30) * 2.0 / 5.0) * 5) if p.roster_slot == "bench" else int(p.salary or 60)
+            yrs_left = max(1, int(p.contract_end_year or cur_year) - cur_year + 1)
+            return {
+                "salary": new_s,
+                "contract_years": int(p.contract_years or yrs_left),
+                "contract_start_year": p.contract_start_year or cur_year,
+                "contract_end_year": p.contract_end_year or (cur_year + yrs_left - 1),
+                "contract_type": p.contract_type or "standard",
+                "buyout_fee": calculate_buyout_fee(new_s, yrs_left, p.bonus_rating, target_slot, bool(cs.is_partner)),
+                "signing_bonus": int(p.signing_bonus or 0),
+            }
+        req_yrs = max(1, min(3, int(t_ovr.get("contract_years") or 0))) if t_ovr.get("contract_years") else choose_contract_years(
+            p.bonus_rating, int(p.age or 21), is_partner=bool(cs.is_partner), is_igl=bool(p.is_igl)
+        )
+        p_acc = build_campaign_accolades_map(campaign_id, [p]).get(p.id, {})
+        offer = calculate_dynamic_contract_offer(
+            bonus_rating=p.bonus_rating,
+            age=int(p.age or 21),
+            is_flex=bool(p.is_flex or p.primary_role == "Flex"),
+            is_igl=bool(p.is_igl),
+            nationality=p.nationality,
+            club_region_slug=reg_slug,
+            club_country_code=c_info["country_code"],
+            is_partner=bool(cs.is_partner),
+            owner_tier=int(cs.owner_tier or 2),
+            roster_slot=target_slot,
+            contract_years=req_yrs,
+            salary_factor=float(p.salary_factor or 1.0),
+            champions_titles=int(p_acc.get("champions_titles", 0)),
+            masters_titles=int(p_acc.get("masters_titles", 0)),
+            ewc_gauntlet_titles=int(p_acc.get("ewc_gauntlet_titles", 0)),
+            intl_runners_up=int(p_acc.get("intl_runners_up", 0)),
+            regional_titles=int(p_acc.get("regional_titles", 0)),
+            tournament_mvps=int(p_acc.get("tournament_mvps", 0)),
+            mvp_count=int(p_acc.get("mvp_count", 0)),
+            svp_count=int(p_acc.get("svp_count", 0)),
+            world_poty_count=int(p_acc.get("world_poty_count", 0)),
+            world_top3_count=int(p_acc.get("world_top3_count", 0)),
+            world_top10_count=int(p_acc.get("world_top10_count", 0)),
+            regional_role_1st=int(p_acc.get("regional_role_1st", 0)),
+            regional_role_top3=int(p_acc.get("regional_role_top3", 0)),
+            deterministic=True,
+        )
+        sal = int(t_ovr["salary"]) if t_ovr.get("salary") is not None else int(offer["salary"])
+        sal = max(25 if target_slot == "bench" else 40, min(950, sal))
+        buyout = int(t_ovr["buyout_fee"]) if t_ovr.get("buyout_fee") is not None else calculate_buyout_fee(
+            sal, req_yrs, p.bonus_rating, target_slot, bool(cs.is_partner),
+            accolade_bonus_pct=int(offer.get("accolade_bonus_pct") or 0),
+        )
+        return {
+            "salary": sal,
+            "contract_years": req_yrs,
+            "contract_start_year": cur_year,
+            "contract_end_year": cur_year + req_yrs - 1,
+            "contract_type": t_ovr.get("contract_type") or offer["contract_type"],
+            "buyout_fee": max(0, buyout),
+            "signing_bonus": int(offer["signing_bonus"]),
+        }
+
+    resolved_contracts: Dict[int, Dict[str, Any]] = {}
     starter_dicts = []
     for pid in s_ids:
         p = by_id[pid]
-        d = p.to_dict()
-        d["salary"] = calculate_player_salary(p.bonus_rating, d["is_flex"], "starter")
+        rc = _resolve_target_contract(p, "starter")
+        resolved_contracts[pid] = rc
+        d = p.to_dict(current_year=cur_year)
+        d["salary"] = rc["salary"]
+        d["roster_slot"] = "starter"
         starter_dicts.append(d)
 
     bench_dicts = []
     for pid in b_ids:
         p = by_id[pid]
-        d = p.to_dict()
-        d["salary"] = calculate_player_salary(p.bonus_rating, d["is_flex"], "bench")
+        rc = _resolve_target_contract(p, "bench")
+        resolved_contracts[pid] = rc
+        d = p.to_dict(current_year=cur_year)
+        d["salary"] = rc["salary"]
         d["roster_slot"] = "bench"
         bench_dicts.append(d)
 
@@ -553,11 +915,6 @@ def update_club_roster_bulk(
     if not is_valid:
         raise ValueError(" | ".join(errors))
 
-    # Thanh lý các cầu thủ cũ không còn nằm trong starters/bench ra Free Agent
-    camp = db.session.get(Campaign, campaign_id)
-    cur_year = camp.current_year if camp else 2027
-    cur_stage = camp.current_stage if camp else None
-
     current_club_players = CampaignPlayer.query.filter_by(
         campaign_id=campaign_id, club_id=club_id, status="active"
     ).all()
@@ -568,6 +925,12 @@ def update_club_roster_bulk(
             old_p.club_id = None
             old_p.status = "free_agent"
             old_p.roster_slot = "free_agent"
+            old_p.contract_years = 0
+            old_p.contract_start_year = None
+            old_p.contract_end_year = None
+            old_p.contract_type = "free_agent"
+            old_p.buyout_fee = 0
+            old_p.signing_bonus = 0
             old_p.salary = calculate_player_salary(old_p.bonus_rating, old_p.is_flex or old_p.primary_role == "Flex", "free_agent")
             _close_current_player_stint(old_p.id, cur_year, cur_stage, f"Rời {club.short_code} thành Free Agent")
             _log_player_event(
@@ -582,21 +945,30 @@ def update_club_roster_bulk(
         slot_label = "Đội hình chính" if slot_name == "starter" else "Dự bị"
         for pid in id_list:
             p = by_id[pid]
+            rc = resolved_contracts[pid]
             was_other = p.club_id != club_id
             prev_slot = prev_slot_by_id.get(pid)
             p.club_id = club_id
             p.status = "active"
             p.roster_slot = slot_name
-            p.salary = calculate_player_salary(p.bonus_rating, p.is_flex or p.primary_role == "Flex", slot_name)
+            p.salary = rc["salary"]
+            p.contract_years = rc["contract_years"]
+            p.contract_start_year = rc["contract_start_year"]
+            p.contract_end_year = rc["contract_end_year"]
+            p.contract_type = rc["contract_type"]
+            p.buyout_fee = rc["buyout_fee"]
+            p.signing_bonus = rc["signing_bonus"]
             if was_other:
                 _open_player_stint(
                     campaign_id, p.id, club, slot_name, p.salary, cur_year,
                     joined_stage=cur_stage, leave_reason_prev=f"Chuyển nhượng sang {club.short_code}",
+                    contract_years=p.contract_years, contract_end_year=p.contract_end_year,
+                    contract_type=p.contract_type, buyout_fee=p.buyout_fee,
                 )
                 _log_player_event(
                     campaign_id, p.id, cur_year, "signed",
                     f"Gia nhập {club.short_code} ({slot_label})",
-                    f"Ký hợp đồng mức lương ${p.salary}K/mùa.",
+                    f"Ký HĐ {p.contract_years} năm ({p.contract_start_year}–{p.contract_end_year}) · ${p.salary}K/năm (Tổng {format_usd_k_short(p.salary * p.contract_years)}).",
                     stage_key=cur_stage, club=club,
                 )
             elif prev_slot and prev_slot != slot_name:
@@ -604,11 +976,13 @@ def update_club_roster_bulk(
                 _open_player_stint(
                     campaign_id, p.id, club, slot_name, p.salary, cur_year,
                     joined_stage=cur_stage, leave_reason_prev=reason,
+                    contract_years=p.contract_years, contract_end_year=p.contract_end_year,
+                    contract_type=p.contract_type, buyout_fee=p.buyout_fee,
                 )
                 _log_player_event(
                     campaign_id, p.id, cur_year, "slot_change",
                     f"{reason} tại {club.short_code}",
-                    f"Điều chỉnh vị trí thi đấu ({slot_label}, ${p.salary}K/mùa).",
+                    f"Điều chỉnh vị trí thi đấu ({slot_label}, ${p.salary}K/năm).",
                     stage_key=cur_stage, club=club,
                 )
 
@@ -673,7 +1047,49 @@ def create_custom_player(campaign_id: int, data: Dict[str, Any]) -> Dict[str, An
     elif target_slot not in ("starter", "bench"):
         target_slot = "bench"
 
-    salary = calculate_player_salary(bonus_val, is_flex=is_flex, roster_slot=target_slot)
+    s_factor = roll_player_salary_factor(bonus_val, age, is_real_life=False, is_igl=is_igl)
+    custom_yrs_raw = data.get("contract_years")
+    if club_id:
+        signed_club = db.session.get(Club, club_id)
+        if not signed_club:
+            raise ValueError("CLB chỉ định không tồn tại")
+        cs_tmp = CampaignClubState.query.filter_by(campaign_id=campaign_id, club_id=club_id).first()
+        c_reg_tmp = signed_club.region.slug if signed_club.region else reg_slug
+        c_info_tmp = get_club_country_info(signed_club.short_code, c_reg_tmp)
+        c_yrs = max(1, min(3, int(custom_yrs_raw))) if custom_yrs_raw not in (None, "", "null") else choose_contract_years(
+            bonus_val, age, is_partner=bool(cs_tmp.is_partner if cs_tmp else False), is_igl=is_igl
+        )
+        offer = calculate_dynamic_contract_offer(
+            bonus_rating=bonus_val, age=age, is_flex=is_flex, is_igl=is_igl,
+            nationality=nat, club_region_slug=c_reg_tmp, club_country_code=c_info_tmp["country_code"],
+            is_partner=bool(cs_tmp.is_partner if cs_tmp else False),
+            owner_tier=int(cs_tmp.owner_tier or 2) if cs_tmp else 2,
+            roster_slot=target_slot, contract_years=c_yrs, salary_factor=s_factor, deterministic=True,
+        )
+    else:
+        c_yrs = 0
+        offer = calculate_dynamic_contract_offer(
+            bonus_rating=bonus_val, age=age, is_flex=is_flex, is_igl=is_igl,
+            nationality=nat, club_region_slug=reg_slug, club_country_code=nat,
+            roster_slot="free_agent", contract_years=0, salary_factor=s_factor, deterministic=True,
+        )
+
+    custom_sal_raw = data.get("salary")
+    if custom_sal_raw not in (None, "", "null"):
+        try:
+            salary = max(25, min(900, int(custom_sal_raw)))
+        except (ValueError, TypeError):
+            raise ValueError("Mức lương tùy chỉnh phải là số nguyên ($K)")
+    else:
+        salary = int(offer["salary"])
+
+    custom_buyout_raw = data.get("buyout_fee")
+    if club_id and custom_buyout_raw not in (None, "", "null"):
+        buyout_val = max(0, min(3000, int(custom_buyout_raw)))
+    elif club_id:
+        buyout_val = calculate_buyout_fee(salary, c_yrs, bonus_val, roster_slot=target_slot, is_partner=bool(cs_tmp.is_partner if cs_tmp else False))
+    else:
+        buyout_val = 0
 
     new_p = CampaignPlayer(
         campaign_id=campaign_id,
@@ -689,6 +1105,13 @@ def create_custom_player(campaign_id: int, data: Dict[str, Any]) -> Dict[str, An
         is_igl=is_igl,
         bonus_rating=bonus_val,
         salary=salary,
+        contract_years=c_yrs,
+        contract_start_year=campaign.current_year if club_id else None,
+        contract_end_year=(campaign.current_year + c_yrs - 1) if club_id else None,
+        contract_type=offer["contract_type"] if club_id else "free_agent",
+        buyout_fee=buyout_val,
+        signing_bonus=int(offer["signing_bonus"]) if club_id else 0,
+        salary_factor=s_factor,
         roster_slot=target_slot,
         status="active" if club_id else "free_agent",
         debut_year=campaign.current_year,
@@ -717,7 +1140,18 @@ def create_custom_player(campaign_id: int, data: Dict[str, Any]) -> Dict[str, An
                 # Tự động chuyển vào Bench nếu 5 Starter đã đầy
                 target_slot = "bench"
                 new_p.roster_slot = "bench"
-                new_p.salary = calculate_player_salary(bonus_val, is_flex=is_flex, roster_slot="bench")
+                if custom_sal_raw in (None, "", "null"):
+                    bench_offer = calculate_dynamic_contract_offer(
+                        bonus_rating=bonus_val, age=age, is_flex=is_flex, is_igl=is_igl,
+                        nationality=nat, club_region_slug=c_reg, club_country_code=c_info["country_code"],
+                        is_partner=bool(cs.is_partner if cs else False),
+                        owner_tier=int(cs.owner_tier or 2) if cs else 2,
+                        roster_slot="bench", contract_years=c_yrs, salary_factor=s_factor, deterministic=True,
+                    )
+                    new_p.salary = int(bench_offer["salary"])
+                    new_p.signing_bonus = int(bench_offer["signing_bonus"])
+                    if custom_buyout_raw in (None, "", "null"):
+                        new_p.buyout_fee = calculate_buyout_fee(new_p.salary, c_yrs, bonus_val, roster_slot="bench", is_partner=bool(cs.is_partner if cs else False))
         if target_slot == "bench" and len(cur_bench) >= MAX_BENCH:
             raise ValueError(f"{club.short_code} đã đủ tối đa {MAX_STARTERS} Starters và {MAX_BENCH} Bench! Hãy nhả bớt người hoặc đưa vào Chợ Tự Do.")
 
@@ -747,10 +1181,14 @@ def create_custom_player(campaign_id: int, data: Dict[str, Any]) -> Dict[str, An
         _open_player_stint(
             campaign_id, new_p.id, signed_club, target_slot, new_p.salary,
             campaign.current_year, joined_stage=campaign.current_stage,
+            contract_years=new_p.contract_years,
+            contract_end_year=new_p.contract_end_year,
+            contract_type=new_p.contract_type,
+            buyout_fee=new_p.buyout_fee,
         )
         sync_club_player_bonus(campaign_id, club_id)
     db.session.commit()
-    return new_p.to_dict()
+    return new_p.to_dict(current_year=campaign.current_year)
 
 
 def create_bulk_players(campaign_id: int, data: Dict[str, Any]) -> Dict[str, Any]:
@@ -834,6 +1272,7 @@ def create_bulk_players(campaign_id: int, data: Dict[str, Any]) -> Dict[str, Any
     overflow_to_fa = bool(data.get("overflow_to_fa", True))
 
     target_club: Optional[Club] = None
+    cs_target: Optional[CampaignClubState] = None
     club_reg = "pacific"
     salary_cap = 1200
     cur_starters = 0
@@ -845,6 +1284,7 @@ def create_bulk_players(campaign_id: int, data: Dict[str, Any]) -> Dict[str, Any
         if not target_club:
             raise ValueError("CLB chỉ định không tồn tại")
         cs = CampaignClubState.query.filter_by(campaign_id=campaign_id, club_id=club_id).first()
+        cs_target = cs
         club_reg = target_club.region.slug if target_club.region else "pacific"
         salary_cap = (cs.salary_cap if cs else None) or get_club_salary_cap(
             target_club.short_code, bool(cs.is_partner if cs else False), club_reg
@@ -915,8 +1355,12 @@ def create_bulk_players(campaign_id: int, data: Dict[str, Any]) -> Dict[str, Any
         else:
             bonus_val = clamp_bonus(rng.randint(b_min, b_max))
 
+        s_factor = roll_player_salary_factor(bonus_val, age, is_real_life=False, is_igl=is_igl_val, rng=rng)
+        target_c_info = get_club_country_info(target_club.short_code, club_reg) if target_club is not None else {"country_code": nat}
         assigned_club: Optional[Club] = None
         target_slot = "free_agent"
+        chosen_offer: Optional[Dict[str, Any]] = None
+        chosen_years = 0
         if target_club is not None and req_slot != "free_agent":
             candidate_slots: List[str] = []
             if req_slot == "auto":
@@ -934,7 +1378,19 @@ def create_bulk_players(campaign_id: int, data: Dict[str, Any]) -> Dict[str, Any
                     candidate_slots.append("bench")
 
             for cand_slot in candidate_slots:
-                sal = calculate_player_salary(bonus_val, is_flex=is_flex, roster_slot=cand_slot)
+                c_yrs_try = choose_contract_years(
+                    bonus_val, age,
+                    is_partner=bool(cs_target.is_partner if cs_target else False),
+                    is_igl=is_igl_val, rng=rng,
+                )
+                off_try = calculate_dynamic_contract_offer(
+                    bonus_rating=bonus_val, age=age, is_flex=is_flex, is_igl=is_igl_val,
+                    nationality=nat, club_region_slug=club_reg, club_country_code=target_c_info["country_code"],
+                    is_partner=bool(cs_target.is_partner if cs_target else False),
+                    owner_tier=int(cs_target.owner_tier or 2) if cs_target else 2,
+                    roster_slot=cand_slot, contract_years=c_yrs_try, salary_factor=s_factor, deterministic=True,
+                )
+                sal = int(off_try["salary"])
                 if cur_payroll + sal > salary_cap:
                     continue
                 if cand_slot == "starter":
@@ -948,6 +1404,8 @@ def create_bulk_players(campaign_id: int, data: Dict[str, Any]) -> Dict[str, Any
                 cur_payroll += sal
                 assigned_club = target_club
                 target_slot = cand_slot
+                chosen_offer = off_try
+                chosen_years = c_yrs_try
                 break
 
             if assigned_club is None and not overflow_to_fa:
@@ -955,7 +1413,27 @@ def create_bulk_players(campaign_id: int, data: Dict[str, Any]) -> Dict[str, Any
                     f"{target_club.short_code} không đủ slot trống hoặc vượt quỹ lương/ngoại binh để thêm tất cả {count} tuyển thủ!"
                 )
 
-        salary = calculate_player_salary(bonus_val, is_flex=is_flex, roster_slot=target_slot)
+        if assigned_club and chosen_offer:
+            salary = int(chosen_offer["salary"])
+            c_years = chosen_years
+            c_start = campaign.current_year
+            c_end = campaign.current_year + c_years - 1
+            c_type = str(chosen_offer["contract_type"])
+            c_buyout = int(chosen_offer["buyout_fee"])
+            c_bonus = int(chosen_offer["signing_bonus"])
+        else:
+            fa_offer = calculate_dynamic_contract_offer(
+                bonus_rating=bonus_val, age=age, is_flex=is_flex, is_igl=is_igl_val,
+                nationality=nat, club_region_slug=reg_slug, club_country_code=nat,
+                roster_slot="free_agent", contract_years=0, salary_factor=s_factor, deterministic=True,
+            )
+            salary = int(fa_offer["salary"])
+            c_years = 0
+            c_start = None
+            c_end = None
+            c_type = "free_agent"
+            c_buyout = 0
+            c_bonus = 0
         note_str = custom_note or f"Lứa {meta.get('short_name', nat)} tạo hàng loạt ({campaign.current_year})"
 
         new_p = CampaignPlayer(
@@ -972,6 +1450,13 @@ def create_bulk_players(campaign_id: int, data: Dict[str, Any]) -> Dict[str, Any
             is_igl=is_igl_val,
             bonus_rating=bonus_val,
             salary=salary,
+            contract_years=c_years,
+            contract_start_year=c_start,
+            contract_end_year=c_end,
+            contract_type=c_type,
+            buyout_fee=c_buyout,
+            signing_bonus=c_bonus,
+            salary_factor=s_factor,
             roster_slot=target_slot,
             status="active" if assigned_club else "free_agent",
             debut_year=campaign.current_year,
@@ -999,6 +1484,10 @@ def create_bulk_players(campaign_id: int, data: Dict[str, Any]) -> Dict[str, Any
             _open_player_stint(
                 campaign_id, new_p.id, signed_c, slot, new_p.salary,
                 campaign.current_year, joined_stage=campaign.current_stage,
+                contract_years=new_p.contract_years,
+                contract_end_year=new_p.contract_end_year,
+                contract_type=new_p.contract_type,
+                buyout_fee=new_p.buyout_fee,
             )
 
     if signed_count > 0 and target_club is not None:
@@ -1006,7 +1495,7 @@ def create_bulk_players(campaign_id: int, data: Dict[str, Any]) -> Dict[str, Any
 
     db.session.commit()
     fa_count = len(new_players) - signed_count
-    created_dicts = [p.to_dict() for p in new_players]
+    created_dicts = [p.to_dict(current_year=campaign.current_year) for p in new_players]
 
     if signed_count > 0 and target_club is not None:
         summary_text = f"Đã tạo {len(new_players)} tuyển thủ ({signed_count} ký vào {target_club.short_code}, {fa_count} vào Chợ Tự Do)!"
@@ -1024,12 +1513,129 @@ def create_bulk_players(campaign_id: int, data: Dict[str, Any]) -> Dict[str, Any
 
 def update_player_igl_status(campaign_id: int, player_id: int, is_igl: bool) -> Dict[str, Any]:
     """Bật/tắt vai trò Chỉ huy đội hình (IGL) cho một tuyển thủ trong chiến dịch."""
+    camp = db.session.get(Campaign, campaign_id)
     player = CampaignPlayer.query.filter_by(campaign_id=campaign_id, id=player_id).first()
     if not player:
         raise ValueError("Không tìm thấy tuyển thủ trong chiến dịch")
     player.is_igl = bool(is_igl)
     db.session.commit()
-    return player.to_dict()
+    return player.to_dict(current_year=camp.current_year if camp else 2027)
+
+
+def update_player_contract(campaign_id: int, player_id: int, data: Dict[str, Any]) -> Dict[str, Any]:
+    """Đàm phán / Gia hạn / Chỉnh sửa hợp đồng cá nhân (lương năm, thời hạn 1-3 năm, loại HĐ, buyout)."""
+    camp = db.session.get(Campaign, campaign_id)
+    if not camp:
+        raise ValueError("Không tìm thấy chiến dịch")
+    cur_year = camp.current_year
+
+    player = CampaignPlayer.query.filter_by(campaign_id=campaign_id, id=player_id).first()
+    if not player:
+        raise ValueError("Không tìm thấy tuyển thủ trong chiến dịch")
+    if player.status == "retired":
+        raise ValueError("Tuyển thủ đã giải nghệ, không thể ký hợp đồng mới")
+
+    auto_recalc = bool(data.get("auto_recalc", False))
+    club = db.session.get(Club, player.club_id) if player.club_id else None
+    cs = CampaignClubState.query.filter_by(campaign_id=campaign_id, club_id=player.club_id).first() if player.club_id else None
+    reg_slug = club.region.slug if (club and club.region) else player.region_slug
+    c_info = get_club_country_info(club.short_code, reg_slug) if club else {"country_code": player.nationality}
+
+    if data.get("contract_years") is not None:
+        c_yrs = max(1, min(3, int(data["contract_years"]))) if player.status == "active" else 0
+    else:
+        c_yrs = max(1, min(3, int(player.contract_years or 1))) if player.status == "active" else 0
+
+    p_acc = build_campaign_accolades_map(campaign_id, [player]).get(player.id, {})
+    offer = calculate_dynamic_contract_offer(
+        bonus_rating=player.bonus_rating,
+        age=int(player.age or 21),
+        is_flex=bool(player.is_flex or player.primary_role == "Flex"),
+        is_igl=bool(player.is_igl),
+        nationality=player.nationality,
+        club_region_slug=reg_slug,
+        club_country_code=c_info["country_code"],
+        is_partner=bool(cs.is_partner) if cs else True,
+        owner_tier=int(cs.owner_tier or 2) if cs else 2,
+        roster_slot="bench" if player.roster_slot == "bench" else ("starter" if player.status == "active" else "free_agent"),
+        contract_years=c_yrs,
+        salary_factor=float(player.salary_factor or 1.0),
+        champions_titles=int(p_acc.get("champions_titles", 0)),
+        masters_titles=int(p_acc.get("masters_titles", 0)),
+        ewc_gauntlet_titles=int(p_acc.get("ewc_gauntlet_titles", 0)),
+        intl_runners_up=int(p_acc.get("intl_runners_up", 0)),
+        regional_titles=int(p_acc.get("regional_titles", 0)),
+        tournament_mvps=int(p_acc.get("tournament_mvps", 0)),
+        mvp_count=int(p_acc.get("mvp_count", 0)),
+        svp_count=int(p_acc.get("svp_count", 0)),
+        world_poty_count=int(p_acc.get("world_poty_count", 0)),
+        world_top3_count=int(p_acc.get("world_top3_count", 0)),
+        world_top10_count=int(p_acc.get("world_top10_count", 0)),
+        regional_role_1st=int(p_acc.get("regional_role_1st", 0)),
+        regional_role_top3=int(p_acc.get("regional_role_top3", 0)),
+        deterministic=True,
+    )
+
+    if auto_recalc:
+        new_sal = int(offer["salary"])
+        new_buyout = int(offer["buyout_fee"]) if player.status == "active" else 0
+        new_type = offer["contract_type"]
+        new_sign_bonus = int(offer["signing_bonus"])
+    else:
+        try:
+            raw_sal = data.get("salary")
+            new_sal = int(raw_sal) if raw_sal not in (None, "") else int(offer["salary"])
+        except (ValueError, TypeError):
+            raise ValueError("Mức lương phải là số nguyên ($K)")
+        min_sal = 25 if player.roster_slot == "bench" else 40
+        if new_sal < min_sal or new_sal > 950:
+            raise ValueError(f"Mức lương phải nằm trong khoảng ${min_sal}K – $950K/mùa")
+        if data.get("buyout_fee") not in (None, "") and player.status == "active":
+            new_buyout = max(0, min(3000, int(data["buyout_fee"])))
+        else:
+            new_buyout = calculate_buyout_fee(new_sal, c_yrs, player.bonus_rating, player.roster_slot, bool(cs.is_partner) if cs else False) if player.status == "active" else 0
+        new_type = str(data.get("contract_type") or offer["contract_type"])
+        new_sign_bonus = max(0, min(500, int(data["signing_bonus"]))) if data.get("signing_bonus") not in (None, "") else int(player.signing_bonus or 0)
+
+    # Validate salary cap when active player's wage increases
+    old_sal = int(player.salary or 60)
+    if club and cs and player.status == "active" and not bool(data.get("allow_cap_override", False)):
+        cur_roster = CampaignPlayer.query.filter_by(campaign_id=campaign_id, club_id=club.id, status="active").all()
+        projected = sum((new_sal if x.id == player.id else int(x.salary or 60)) for x in cur_roster)
+        cap = int(cs.salary_cap or 1200)
+        if projected > cap and new_sal > old_sal:
+            raise ValueError(f"Vượt trần quỹ lương {club.short_code}: tổng lương dự kiến ${projected}K / trần ${cap}K!")
+
+    player.salary = new_sal
+    player.contract_years = c_yrs
+    if player.status == "active":
+        player.contract_start_year = cur_year
+        player.contract_end_year = cur_year + c_yrs - 1
+    else:
+        player.contract_start_year = None
+        player.contract_end_year = None
+    player.contract_type = new_type if player.status == "active" else "free_agent"
+    player.buyout_fee = new_buyout if player.status == "active" else 0
+    player.signing_bonus = new_sign_bonus
+
+    # Update active stint snapshot
+    if player.status == "active":
+        cur_stint = CampaignPlayerTeamStint.query.filter_by(player_id=player.id, is_current=True).first()
+        if cur_stint:
+            cur_stint.salary_at_signing = new_sal
+            cur_stint.contract_years = c_yrs
+            cur_stint.contract_end_year = player.contract_end_year
+            cur_stint.contract_type = player.contract_type
+            cur_stint.buyout_fee = player.buyout_fee
+
+    _log_player_event(
+        campaign_id, player.id, cur_year, "contract",
+        f"Gia hạn / Ký HĐ mới {c_yrs} năm" if player.status == "active" else "Cập nhật mức lương kỳ vọng FA",
+        f"${old_sal}K → ${new_sal}K/năm · Tổng {format_usd_k_short(new_sal * max(1, c_yrs))} · Buyout {format_usd_k_short(player.buyout_fee)} ({get_contract_type_meta(player.contract_type)['label']}).",
+        stage_key=camp.current_stage, club=club,
+    )
+    db.session.commit()
+    return player.to_dict(current_year=cur_year, accolades=p_acc)
 
 
 def _fill_club_roster_to_valid(
@@ -1072,7 +1678,20 @@ def _fill_club_roster_to_valid(
         priciest_b.club_id = None
         priciest_b.status = "free_agent"
         priciest_b.roster_slot = "free_agent"
-        priciest_b.salary = calculate_player_salary(priciest_b.bonus_rating, priciest_b.is_flex or priciest_b.primary_role == "Flex", "free_agent")
+        priciest_b.contract_years = 0
+        priciest_b.contract_start_year = None
+        priciest_b.contract_end_year = None
+        priciest_b.contract_type = "free_agent"
+        priciest_b.buyout_fee = 0
+        priciest_b.signing_bonus = 0
+        priciest_b.salary = int(calculate_dynamic_contract_offer(
+            bonus_rating=priciest_b.bonus_rating, age=priciest_b.age,
+            is_flex=bool(priciest_b.is_flex or priciest_b.primary_role == "Flex"),
+            is_igl=bool(priciest_b.is_igl), nationality=priciest_b.nationality,
+            club_region_slug=priciest_b.region_slug, club_country_code=priciest_b.nationality,
+            roster_slot="free_agent", contract_years=0,
+            salary_factor=float(priciest_b.salary_factor or 1.0), deterministic=True,
+        )["salary"])
         fa_pool.append(priciest_b)
         _close_current_player_stint(priciest_b.id, debut_year, "preseason", f"Rời {club.short_code} do cân đối quỹ lương")
         _log_player_event(
@@ -1089,7 +1708,20 @@ def _fill_club_roster_to_valid(
         priciest_s.club_id = None
         priciest_s.status = "free_agent"
         priciest_s.roster_slot = "free_agent"
-        priciest_s.salary = calculate_player_salary(priciest_s.bonus_rating, priciest_s.is_flex or priciest_s.primary_role == "Flex", "free_agent")
+        priciest_s.contract_years = 0
+        priciest_s.contract_start_year = None
+        priciest_s.contract_end_year = None
+        priciest_s.contract_type = "free_agent"
+        priciest_s.buyout_fee = 0
+        priciest_s.signing_bonus = 0
+        priciest_s.salary = int(calculate_dynamic_contract_offer(
+            bonus_rating=priciest_s.bonus_rating, age=priciest_s.age,
+            is_flex=bool(priciest_s.is_flex or priciest_s.primary_role == "Flex"),
+            is_igl=bool(priciest_s.is_igl), nationality=priciest_s.nationality,
+            club_region_slug=priciest_s.region_slug, club_country_code=priciest_s.nationality,
+            roster_slot="free_agent", contract_years=0,
+            salary_factor=float(priciest_s.salary_factor or 1.0), deterministic=True,
+        )["salary"])
         fa_pool.append(priciest_s)
         _close_current_player_stint(priciest_s.id, debut_year, "preseason", f"Rời {club.short_code} do cân đối quỹ lương")
         _log_player_event(
@@ -1238,21 +1870,64 @@ def _fill_club_roster_to_valid(
             )
 
         was_academy = chosen_obj.career_note == f"Đôn lên từ đội trẻ {club.short_code}"
+        f_yrs = choose_contract_years(
+            chosen_obj.bonus_rating, int(chosen_obj.age or 20),
+            is_partner=bool(cs.is_partner), is_igl=bool(chosen_obj.is_igl),
+            is_rookie=was_academy, rng=rng,
+        )
+        c_acc = build_campaign_accolades_map(campaign_id, [chosen_obj]).get(chosen_obj.id, {})
+        f_offer = calculate_dynamic_contract_offer(
+            bonus_rating=chosen_obj.bonus_rating,
+            age=int(chosen_obj.age or 20),
+            is_flex=bool(chosen_obj.is_flex or chosen_obj.primary_role == "Flex"),
+            is_igl=bool(chosen_obj.is_igl),
+            nationality=chosen_obj.nationality,
+            club_region_slug=reg_slug,
+            club_country_code=c_code,
+            is_partner=bool(cs.is_partner),
+            owner_tier=int(cs.owner_tier or 2),
+            roster_slot="starter",
+            contract_years=f_yrs,
+            salary_factor=float(chosen_obj.salary_factor or 1.0),
+            champions_titles=int(c_acc.get("champions_titles", 0)),
+            masters_titles=int(c_acc.get("masters_titles", 0)),
+            ewc_gauntlet_titles=int(c_acc.get("ewc_gauntlet_titles", 0)),
+            intl_runners_up=int(c_acc.get("intl_runners_up", 0)),
+            regional_titles=int(c_acc.get("regional_titles", 0)),
+            tournament_mvps=int(c_acc.get("tournament_mvps", 0)),
+            mvp_count=int(c_acc.get("mvp_count", 0)),
+            svp_count=int(c_acc.get("svp_count", 0)),
+            world_poty_count=int(c_acc.get("world_poty_count", 0)),
+            world_top3_count=int(c_acc.get("world_top3_count", 0)),
+            world_top10_count=int(c_acc.get("world_top10_count", 0)),
+            regional_role_1st=int(c_acc.get("regional_role_1st", 0)),
+            regional_role_top3=int(c_acc.get("regional_role_top3", 0)),
+            is_rookie=was_academy,
+            rng=rng,
+        )
+        rem_budget = max(40, salary_cap - _current_payroll())
+        f_sal = min(rem_budget, int(f_offer["salary"]))
         chosen_obj.club_id = club.id
         chosen_obj.status = "active"
         chosen_obj.roster_slot = "starter"
-        chosen_obj.salary = calculate_player_salary(
-            chosen_obj.bonus_rating, bool(chosen_obj.is_flex or chosen_obj.primary_role == "Flex"), "starter"
-        )
+        chosen_obj.salary = max(40, f_sal)
+        chosen_obj.contract_years = f_yrs
+        chosen_obj.contract_start_year = debut_year
+        chosen_obj.contract_end_year = debut_year + f_yrs - 1
+        chosen_obj.contract_type = "rookie" if was_academy else f_offer["contract_type"]
+        chosen_obj.buyout_fee = calculate_buyout_fee(chosen_obj.salary, f_yrs, chosen_obj.bonus_rating, "starter", bool(cs.is_partner))
+        chosen_obj.signing_bonus = int(f_offer["signing_bonus"])
         _open_player_stint(
             campaign_id, chosen_obj.id, club, "starter", chosen_obj.salary, debut_year,
             joined_stage="preseason", leave_reason_prev=f"Chuyển nhượng sang {club.short_code}",
+            contract_years=f_yrs, contract_end_year=chosen_obj.contract_end_year,
+            contract_type=chosen_obj.contract_type, buyout_fee=chosen_obj.buyout_fee,
         )
         if not was_academy:
             _log_player_event(
                 campaign_id, chosen_obj.id, debut_year, "signed",
                 f"Gia nhập {club.short_code} (Đội hình chính)",
-                f"Ký hợp đồng tự do mức lương ${chosen_obj.salary}K/mùa.",
+                f"Ký HĐ {f_yrs} năm · ${chosen_obj.salary}K/năm (Tổng {format_usd_k_short(chosen_obj.salary * f_yrs)}).",
                 stage_key="preseason", club=club,
             )
         starters.append(chosen_obj)
@@ -1294,6 +1969,7 @@ def _build_rostermania_inputs(
     rookie_dicts: Optional[List[Dict[str, Any]]] = None,
     evo_map: Optional[Dict[int, Dict[str, Any]]] = None,
     rating_map: Optional[Dict[int, int]] = None,
+    contract_decisions: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Chuẩn bị snapshot CLB + thị trường Free Agent (đã áp dụng dự thảo tuổi/giải nghệ/comeback)
     để chạy generate_rostermania_plan một cách đồng nhất giữa Draft và Commit.
@@ -1334,6 +2010,11 @@ def _build_rostermania_inputs(
     bench_by_club: Dict[int, List[Dict[str, Any]]] = {}
     fa_pool: List[Dict[str, Any]] = []
 
+    c_dec_map: Dict[int, Dict[str, Any]] = {}
+    for cd in (contract_decisions or []):
+        if cd.get("player_id") is not None:
+            c_dec_map[int(cd["player_id"])] = cd
+
     for pd in players_dicts:
         pid = pd.get("id")
         if pid in ret_set:
@@ -1347,11 +2028,38 @@ def _build_rostermania_inputs(
         if pid in rat_d:
             p_copy["bonus_rating"] = clamp_bonus(rat_d[pid])
 
-        p_copy["salary"] = calculate_player_salary(
-            p_copy.get("bonus_rating", 0),
-            bool(p_copy.get("is_flex") or p_copy.get("primary_role") == "Flex"),
-            p_copy.get("roster_slot", "free_agent"),
-        )
+        # Apply contract renewal / expiry decisions while strictly preserving locked mid-contract wages!
+        if pid is not None and int(pid) in c_dec_map:
+            cd = c_dec_map[int(pid)]
+            want_renew = (cd.get("action") == "renew" and cd.get("approved", True))
+            if want_renew:
+                p_copy["salary"] = int(cd.get("proposed_salary") or p_copy.get("salary") or 60)
+                p_copy["contract_years"] = int(cd.get("proposed_years") or 1)
+                p_copy["contract_start_year"] = next_year
+                p_copy["contract_end_year"] = int(cd.get("proposed_end_year") or (next_year + p_copy["contract_years"] - 1))
+                p_copy["contract_type"] = cd.get("proposed_contract_type") or "standard"
+                p_copy["buyout_fee"] = int(cd.get("proposed_buyout_fee") or 0)
+            else:
+                # Expired contract entering FA market
+                p_copy["status"] = "free_agent"
+                p_copy["roster_slot"] = "free_agent"
+                p_copy["club_id"] = None
+                p_copy["contract_years"] = 0
+                p_copy["contract_end_year"] = None
+                p_copy["contract_type"] = "free_agent"
+                p_copy["buyout_fee"] = 0
+        elif p_copy.get("status") != "active":
+            p_copy["salary"] = calculate_player_salary(
+                p_copy.get("bonus_rating", 0),
+                bool(p_copy.get("is_flex") or p_copy.get("primary_role") == "Flex"),
+                "free_agent",
+            )
+        elif not p_copy.get("salary"):
+            p_copy["salary"] = calculate_player_salary(
+                p_copy.get("bonus_rating", 0),
+                bool(p_copy.get("is_flex") or p_copy.get("primary_role") == "Flex"),
+                p_copy.get("roster_slot", "starter"),
+            )
         st = p_copy.get("status", "active")
         cid = p_copy.get("club_id")
         if st == "retired":
@@ -1471,13 +2179,45 @@ def generate_preseason_personnel_draft(campaign_id: int, target_year: Optional[i
         .filter_by(campaign_id=campaign_id)
         .all()
     )
-    player_dicts = [p.to_dict() for p in players]
+    player_accolades = build_campaign_accolades_map(campaign_id, players)
+    player_dicts = [p.to_dict(current_year=prev_year, accolades=player_accolades.get(p.id)) for p in players]
+
+    # Build club context for dynamic contract renewals
+    club_states_ctx = (
+        CampaignClubState.query
+        .options(joinedload(CampaignClubState.club).joinedload(Club.region))
+        .filter_by(campaign_id=campaign_id)
+        .all()
+    )
+    sc_by_club: Dict[int, List[str]] = {}
+    for stl in CampaignStoryline.query.filter_by(campaign_id=campaign_id, year=next_year).all():
+        if stl.club_id and stl.scenario_key:
+            sc_by_club.setdefault(stl.club_id, []).append(stl.scenario_key)
+
+    club_ctx_map: Dict[int, Dict[str, Any]] = {}
+    for cs in club_states_ctx:
+        if not cs.club:
+            continue
+        rs = cs.club.region.slug if cs.club.region else "pacific"
+        ci = get_club_country_info(cs.club.short_code, rs)
+        club_ctx_map[cs.club_id] = {
+            "short_code": cs.club.short_code,
+            "region_slug": rs,
+            "country_code": ci["country_code"],
+            "is_partner": bool(cs.is_partner),
+            "owner_tier": int(cs.owner_tier or 2),
+            "salary_cap": int(cs.salary_cap or 1200),
+            "cash_reserve": int(cs.cash_reserve if cs.cash_reserve is not None else 900),
+            "active_scenarios": sc_by_club.get(cs.club_id, []),
+        }
 
     draft = evaluate_offseason_player_events(
         players=player_dicts,
         next_year=next_year,
         club_success_scores=club_success,
         target_pool_size=560,
+        club_context_map=club_ctx_map,
+        player_accolades=player_accolades,
     )
 
     ret_ids = {int(item["player_id"]) for item in draft.get("retirements", []) if item.get("approved", True)}
@@ -1494,6 +2234,7 @@ def generate_preseason_personnel_draft(campaign_id: int, target_year: Optional[i
         rookie_dicts=draft.get("rookies", []),
         evo_map=evo_map,
         rating_map=rat_map,
+        contract_decisions=draft.get("contracts", []),
     )
 
     draft["transfers"] = rostermania["moves"]
@@ -1571,8 +2312,36 @@ def commit_preseason_personnel_decisions(
             p.roster_slot = "free_agent"
             p.club_id = None
             p.years_retired = 0
+            p.contract_years = 0
+            p.contract_start_year = None
+            p.contract_end_year = None
+            p.contract_type = "free_agent"
+            p.buyout_fee = 0
+            p.signing_bonus = 0
             p.bonus_rating = clamp_bonus(item.get("bonus_rating", p.bonus_rating))
-            p.salary = calculate_player_salary(p.bonus_rating, bool(p.is_flex or p.primary_role == "Flex"), "free_agent")
+            cb_acc = build_campaign_accolades_map(campaign_id, [p]).get(p.id, {})
+            p.salary = int(calculate_dynamic_contract_offer(
+                bonus_rating=p.bonus_rating, age=p.age,
+                is_flex=bool(p.is_flex or p.primary_role == "Flex"),
+                is_igl=bool(p.is_igl), nationality=p.nationality,
+                club_region_slug=p.region_slug, club_country_code=p.nationality,
+                roster_slot="free_agent", contract_years=0,
+                salary_factor=float(p.salary_factor or 1.0),
+                champions_titles=int(cb_acc.get("champions_titles", 0)),
+                masters_titles=int(cb_acc.get("masters_titles", 0)),
+                ewc_gauntlet_titles=int(cb_acc.get("ewc_gauntlet_titles", 0)),
+                intl_runners_up=int(cb_acc.get("intl_runners_up", 0)),
+                regional_titles=int(cb_acc.get("regional_titles", 0)),
+                tournament_mvps=int(cb_acc.get("tournament_mvps", 0)),
+                mvp_count=int(cb_acc.get("mvp_count", 0)),
+                svp_count=int(cb_acc.get("svp_count", 0)),
+                world_poty_count=int(cb_acc.get("world_poty_count", 0)),
+                world_top3_count=int(cb_acc.get("world_top3_count", 0)),
+                world_top10_count=int(cb_acc.get("world_top10_count", 0)),
+                regional_role_1st=int(cb_acc.get("regional_role_1st", 0)),
+                regional_role_top3=int(cb_acc.get("regional_role_top3", 0)),
+                deterministic=True,
+            )["salary"])
             p.career_note = f"Comeback gây chấn động ở tuổi {p.age} (Mùa {eff_year})"
             _log_player_event(
                 campaign_id, p.id, eff_year, "comeback",
@@ -1582,7 +2351,7 @@ def commit_preseason_personnel_decisions(
             )
             approved_comebacks += 1
 
-    # 4. Thực thi Tiến hóa Role / Flex
+    # 4. Thực thi Tiến hóa Role / Flex (giữ nguyên lương hợp đồng đang còn hạn)
     approved_evolutions = 0
     for item in decisions.get("role_evolutions", []):
         if not item.get("approved", True):
@@ -1593,7 +2362,8 @@ def commit_preseason_personnel_decisions(
             p.primary_role = item.get("new_role", p.primary_role)
             p.secondary_role = item.get("new_secondary_role", p.secondary_role)
             p.is_flex = bool(item.get("new_is_flex", p.is_flex or p.primary_role == "Flex"))
-            p.salary = calculate_player_salary(p.bonus_rating, p.is_flex, p.roster_slot)
+            if p.status == "free_agent":
+                p.salary = calculate_player_salary(p.bonus_rating, p.is_flex, "free_agent")
             new_role_disp = "✨ Flex" if p.is_flex else p.primary_role
             _log_player_event(
                 campaign_id, p.id, eff_year, "role_evolution",
@@ -1603,7 +2373,7 @@ def commit_preseason_personnel_decisions(
             )
             approved_evolutions += 1
 
-    # 5. Thực thi Điều chỉnh chỉ số (+0..+5)
+    # 5. Thực thi Điều chỉnh chỉ số (+0..+5) (giữ nguyên lương hợp đồng đang khóa — tạo hợp đồng Siêu Hời / Gánh Lương!)
     for item in decisions.get("rating_changes", []):
         if not item.get("approved", True):
             continue
@@ -1621,15 +2391,96 @@ def commit_preseason_personnel_decisions(
                 p.bonus_rating = res_m["new_bonus"]
                 p.growth_points = res_m["new_growth_points"]
                 p.warning_points = res_m["new_warning_points"]
-                p.salary = calculate_player_salary(p.bonus_rating, bool(p.is_flex or p.primary_role == "Flex"), p.roster_slot)
+                if p.status == "free_agent":
+                    p.salary = calculate_player_salary(p.bonus_rating, bool(p.is_flex or p.primary_role == "Flex"), "free_agent")
                 _log_player_event(
                     campaign_id, p.id, eff_year, "rating_change",
                     f"Biến động chỉ số: +{old_b} → +{p.bonus_rating}",
                     item.get("reason") or ("Phong độ thăng tiến" if p.bonus_rating > old_b else "Thay đổi theo tuổi tác"),
                     stage_key="preseason",
                 )
-            else:
-                p.salary = calculate_player_salary(p.bonus_rating, bool(p.is_flex or p.primary_role == "Flex"), p.roster_slot)
+
+    # 5.5. Thực thi Gia hạn / Hết hạn Hợp đồng (Multi-year Contracts)
+    approved_renewals = 0
+    expired_releases = 0
+    for c_item in decisions.get("contracts", []):
+        pid_raw = c_item.get("player_id")
+        if pid_raw is None:
+            continue
+        p = players_by_id.get(int(pid_raw))
+        if not p or p.status != "active" or not p.club_id:
+            continue
+        club_obj = db.session.get(Club, p.club_id)
+        if not club_obj:
+            continue
+        want_renew = (c_item.get("action") == "renew" and c_item.get("approved", True))
+        if want_renew:
+            old_sal = int(p.salary or 60)
+            new_sal = int(c_item.get("proposed_salary") or old_sal)
+            new_yrs = max(1, min(3, int(c_item.get("proposed_years") or 1)))
+            p.salary = new_sal
+            p.contract_years = new_yrs
+            p.contract_start_year = eff_year
+            p.contract_end_year = eff_year + new_yrs - 1
+            p.contract_type = c_item.get("proposed_contract_type") or "standard"
+            p.buyout_fee = int(c_item.get("proposed_buyout_fee") or calculate_buyout_fee(new_sal, new_yrs, p.bonus_rating, p.roster_slot))
+            p.signing_bonus = int(c_item.get("proposed_signing_bonus") or 0)
+            cur_stint = CampaignPlayerTeamStint.query.filter_by(player_id=p.id, is_current=True).first()
+            if cur_stint:
+                cur_stint.salary_at_signing = new_sal
+                cur_stint.contract_years = new_yrs
+                cur_stint.contract_end_year = p.contract_end_year
+                cur_stint.contract_type = p.contract_type
+                cur_stint.buyout_fee = p.buyout_fee
+            _log_player_event(
+                campaign_id, p.id, eff_year, "contract",
+                f"Gia hạn hợp đồng {new_yrs} năm với {club_obj.short_code}",
+                f"${old_sal}K → ${new_sal}K/năm ({eff_year}–{p.contract_end_year}) · Tổng {format_usd_k_short(new_sal * new_yrs)} · Buyout {format_usd_k_short(p.buyout_fee)}.",
+                stage_key="preseason", club=club_obj,
+            )
+            approved_renewals += 1
+        else:
+            old_end = p.contract_end_year
+            p.club_id = None
+            p.status = "free_agent"
+            p.roster_slot = "free_agent"
+            p.contract_years = 0
+            p.contract_start_year = None
+            p.contract_end_year = None
+            p.contract_type = "free_agent"
+            p.buyout_fee = 0
+            p.signing_bonus = 0
+            ex_acc = build_campaign_accolades_map(campaign_id, [p]).get(p.id, {})
+            p.salary = int(calculate_dynamic_contract_offer(
+                bonus_rating=p.bonus_rating, age=p.age,
+                is_flex=bool(p.is_flex or p.primary_role == "Flex"),
+                is_igl=bool(p.is_igl), nationality=p.nationality,
+                club_region_slug=p.region_slug, club_country_code=p.nationality,
+                roster_slot="free_agent", contract_years=0,
+                salary_factor=float(p.salary_factor or 1.0),
+                champions_titles=int(ex_acc.get("champions_titles", 0)),
+                masters_titles=int(ex_acc.get("masters_titles", 0)),
+                ewc_gauntlet_titles=int(ex_acc.get("ewc_gauntlet_titles", 0)),
+                intl_runners_up=int(ex_acc.get("intl_runners_up", 0)),
+                regional_titles=int(ex_acc.get("regional_titles", 0)),
+                tournament_mvps=int(ex_acc.get("tournament_mvps", 0)),
+                mvp_count=int(ex_acc.get("mvp_count", 0)),
+                svp_count=int(ex_acc.get("svp_count", 0)),
+                world_poty_count=int(ex_acc.get("world_poty_count", 0)),
+                world_top3_count=int(ex_acc.get("world_top3_count", 0)),
+                world_top10_count=int(ex_acc.get("world_top10_count", 0)),
+                regional_role_1st=int(ex_acc.get("regional_role_1st", 0)),
+                regional_role_top3=int(ex_acc.get("regional_role_top3", 0)),
+                deterministic=True,
+            )["salary"])
+            _close_current_player_stint(p.id, eff_year, "preseason", f"Hết hạn HĐ cuối {old_end or (eff_year - 1)} tại {club_obj.short_code}")
+            _log_player_event(
+                campaign_id, p.id, eff_year, "released",
+                f"Hết hạn hợp đồng rời {club_obj.short_code}",
+                f"Không gia hạn sau mùa {old_end or (eff_year - 1)}, bước ra thị trường Tự do.",
+                stage_key="preseason", club=club_obj,
+            )
+            expired_releases += 1
 
     # 6. Thêm Tân binh Debut được duyệt
     existing_igns = {p.ign.lower() for p in players_by_id.values()}
@@ -1647,20 +2498,35 @@ def commit_preseason_personnel_decisions(
         rg = rk.get("region_slug") or SUBREGION_METADATA.get(cc, {}).get("region", "pacific")
         b = clamp_bonus(rk.get("bonus_rating", 0))
         is_flx = bool(rk.get("is_flex") or rk.get("primary_role") == "Flex")
+        rk_igl = bool(rk.get("is_igl", False))
+        rk_age = int(rk.get("age", 18))
+        rk_sf = float(rk.get("salary_factor") or roll_player_salary_factor(b, rk_age, is_real_life=False, is_igl=rk_igl))
+        rk_sal = int(rk.get("salary") or calculate_dynamic_contract_offer(
+            bonus_rating=b, age=rk_age, is_flex=is_flx, is_igl=rk_igl,
+            nationality=cc, club_region_slug=rg, club_country_code=cc,
+            roster_slot="free_agent", contract_years=0, salary_factor=rk_sf, deterministic=True,
+        )["salary"])
         new_rk = CampaignPlayer(
             campaign_id=campaign_id,
             club_id=None,
             ign=ign,
             real_name=ign,
-            age=int(rk.get("age", 18)),
+            age=rk_age,
             nationality=cc,
             region_slug=rg,
             primary_role=rk.get("primary_role", "Duelist"),
             secondary_role=rk.get("secondary_role"),
             is_flex=is_flx,
-            is_igl=bool(rk.get("is_igl", False)),
+            is_igl=rk_igl,
             bonus_rating=b,
-            salary=calculate_player_salary(b, is_flex=is_flx, roster_slot="free_agent"),
+            salary=rk_sal,
+            contract_years=0,
+            contract_start_year=None,
+            contract_end_year=None,
+            contract_type="free_agent",
+            buyout_fee=0,
+            signing_bonus=0,
+            salary_factor=rk_sf,
             roster_slot="free_agent",
             status="free_agent",
             debut_year=eff_year,
@@ -1744,6 +2610,8 @@ def commit_preseason_personnel_decisions(
         "approved_retirements": approved_retirements,
         "approved_comebacks": approved_comebacks,
         "approved_evolutions": approved_evolutions,
+        "approved_renewals": approved_renewals,
+        "expired_releases": expired_releases,
         "approved_rookies": approved_rookies,
         "rostermania_moves_count": transfer_logs_count,
         "ai_signings_count": len(ai_transfers) + transfer_logs_count,
@@ -1822,6 +2690,10 @@ def _open_player_stint(
     joined_year: int,
     joined_stage: Optional[str] = None,
     leave_reason_prev: str = "Chuyển đội",
+    contract_years: int = 1,
+    contract_end_year: Optional[int] = None,
+    contract_type: str = "standard",
+    buyout_fee: int = 0,
 ) -> CampaignPlayerTeamStint:
     _close_current_player_stint(
         player_id,
@@ -1837,6 +2709,10 @@ def _open_player_stint(
         club_name_snapshot=club.name,
         roster_slot=roster_slot if roster_slot in ("starter", "bench") else "starter",
         salary_at_signing=int(salary or 60),
+        contract_years=max(1, int(contract_years or 1)),
+        contract_end_year=contract_end_year if contract_end_year is not None else (int(joined_year) + max(1, int(contract_years or 1)) - 1),
+        contract_type=contract_type or "standard",
+        buyout_fee=int(buyout_fee or 0),
         joined_year=int(joined_year),
         joined_stage=(joined_stage or "")[:30] or None,
         is_current=True,
@@ -1880,6 +2756,10 @@ def _seed_initial_player_history(
             club_name_snapshot=club.name,
             roster_slot=cp.roster_slot if cp.roster_slot in ("starter", "bench") else "starter",
             salary_at_signing=int(cp.salary or 60),
+            contract_years=max(1, int(cp.contract_years or 1)),
+            contract_end_year=cp.contract_end_year,
+            contract_type=cp.contract_type or "standard",
+            buyout_fee=int(cp.buyout_fee or 0),
             joined_year=int(campaign_start_year),
             joined_stage="kickoff",
             is_current=True,
@@ -2396,6 +3276,7 @@ def get_player_profile_data(campaign_id: int, player_id: int) -> Optional[Dict[s
     ewc_titles = 0
     regional_titles = 0
     runners_up = 0
+    intl_runners_up = 0
     top4_finishes = 0
     intl_appearances = 0
     matches_won = 0
@@ -2442,6 +3323,8 @@ def get_player_profile_data(campaign_id: int, player_id: int) -> Optional[Dict[s
                     regional_titles += 1
             elif pl.rank == 2:
                 runners_up += 1
+                if is_intl:
+                    intl_runners_up += 1
             if pl.rank and pl.rank <= 4:
                 top4_finishes += 1
 
@@ -2527,6 +3410,11 @@ def get_player_profile_data(campaign_id: int, player_id: int) -> Optional[Dict[s
             "region_name": st.club.region.name if st.club and st.club.region else "",
             "roster_slot": st.roster_slot,
             "salary_at_signing": st.salary_at_signing,
+            "contract_years": int(st.contract_years or 1),
+            "contract_end_year": st.contract_end_year,
+            "contract_type": st.contract_type or "standard",
+            "contract_type_label": get_contract_type_meta(st.contract_type or "standard")["label"],
+            "buyout_fee": int(st.buyout_fee or 0),
             "joined_year": st.joined_year,
             "left_year": st.left_year,
             "is_current": bool(st.is_current),
@@ -2550,7 +3438,10 @@ def get_player_profile_data(campaign_id: int, player_id: int) -> Optional[Dict[s
         for ev in events
     ]
 
-    p_dict = p.to_dict()
+    camp_obj = db.session.get(Campaign, campaign_id)
+    cur_yr = camp_obj.current_year if camp_obj else 2027
+    merged_acc = build_campaign_accolades_map(campaign_id, [p]).get(p.id)
+    p_dict = p.to_dict(current_year=cur_yr, accolades=merged_acc)
     p_dict["peak_bonus"] = peak_bonus
 
     # Build vibrant Auto Career Bio
@@ -2702,6 +3593,9 @@ def _apply_rostermania_moves(
             to_club_code=to_c.short_code if to_c else mv.get("to_club_code"),
             headline=headline[:180],
             reason=(reason or "")[:255] or None,
+            salary_k=int(mv.get("salary") or 0),
+            contract_years=int(mv.get("contract_years") or 0),
+            buyout_fee_k=int(mv.get("buyout_fee") or 0),
             is_featured=bool(mv.get("is_featured", False) or action_type in ("club_transfer", "stay_brotherhood", "stay_superteam")),
         ))
 
@@ -2758,6 +3652,12 @@ def _apply_rostermania_moves(
         p_obj.club_id = None
         p_obj.status = "free_agent"
         p_obj.roster_slot = "free_agent"
+        p_obj.contract_years = 0
+        p_obj.contract_start_year = None
+        p_obj.contract_end_year = None
+        p_obj.contract_type = "free_agent"
+        p_obj.buyout_fee = 0
+        p_obj.signing_bonus = 0
         p_obj.salary = calculate_player_salary(p_obj.bonus_rating, bool(p_obj.is_flex or p_obj.primary_role == "Flex"), "free_agent")
         _close_current_player_stint(p_obj.id, eff_year, stage_label, mv.get("reason") or f"Rời {club_obj.short_code}")
         _log_player_event(
@@ -2811,6 +3711,9 @@ def _apply_rostermania_moves(
                 is_igl_val = bool(mv.get("player_is_igl", False))
                 age_val = int(mv.get("player_age") or 18)
 
+            acad_yrs = max(1, min(3, int(mv.get("contract_years") or 0))) if mv.get("contract_years") else choose_contract_years(0, age_val, is_partner=bool(cs_by_club.get(to_cid).is_partner if cs_by_club.get(to_cid) else False), is_rookie=True, rng=rng)
+            acad_sal = max(40, min(70, int(mv.get("salary") or 60)))
+            acad_buyout = calculate_buyout_fee(acad_sal, acad_yrs, 0, "starter", bool(cs_by_club.get(to_cid).is_partner if cs_by_club.get(to_cid) else False))
             acad = CampaignPlayer(
                 campaign_id=campaign_id,
                 club_id=to_cid,
@@ -2824,7 +3727,14 @@ def _apply_rostermania_moves(
                 is_flex=is_flx,
                 is_igl=is_igl_val,
                 bonus_rating=0,
-                salary=60,
+                salary=acad_sal,
+                contract_years=acad_yrs,
+                contract_start_year=eff_year,
+                contract_end_year=eff_year + acad_yrs - 1,
+                contract_type="rookie",
+                buyout_fee=acad_buyout,
+                signing_bonus=0,
+                salary_factor=roll_player_salary_factor(0, age_val, is_real_life=False, is_igl=is_igl_val, rng=rng),
                 roster_slot="starter",
                 status="active",
                 debut_year=eff_year,
@@ -2839,10 +3749,14 @@ def _apply_rostermania_moves(
             _log_player_event(
                 campaign_id, acad.id, eff_year, "debut",
                 f"Đôn từ học viện trẻ {to_club.short_code}",
-                f"Bước lên đấu trường chuyên nghiệp ({acad.primary_role}).",
+                f"HĐ Tân binh {acad_yrs} năm · ${acad_sal}K/năm ({acad.primary_role}).",
                 stage_key=stage_label, club=to_club,
             )
-            _open_player_stint(campaign_id, acad.id, to_club, "starter", 60, eff_year, joined_stage=stage_label)
+            _open_player_stint(
+                campaign_id, acad.id, to_club, "starter", acad_sal, eff_year,
+                joined_stage=stage_label, contract_years=acad_yrs,
+                contract_end_year=acad.contract_end_year, contract_type="rookie", buyout_fee=acad_buyout,
+            )
             _write_log(to_club, mv, "academy_callup", acad, None, to_club, mv.get("headline", ""), mv.get("reason", ""))
             logged += 1
             continue
@@ -2883,9 +3797,26 @@ def _apply_rostermania_moves(
         if act == "club_transfer" and p_obj.club_id == to_cid:
             continue
 
-        ok, sal = _can_fit(to_cid, p_obj, target_slot)
-        if not ok:
+        ok, sal_fallback = _can_fit(to_cid, p_obj, target_slot)
+        mv_sal = int(mv.get("salary") or sal_fallback)
+        cap_to = _cap_for(to_cid)
+        c_to = clubs_by_id.get(to_cid)
+        reg_to = c_to.region.slug if (c_to and c_to.region) else "pacific"
+        if _payroll(to_cid) + mv_sal <= cap_to:
+            sal = mv_sal
+        elif ok:
+            sal = sal_fallback
+        else:
             continue
+        if target_slot == "starter":
+            if len(starters_map.get(to_cid, [])) >= MAX_STARTERS:
+                continue
+            cur_imp = sum(1 for sp in starters_map.get(to_cid, []) if is_cross_region_import(sp.nationality, reg_to))
+            if is_cross_region_import(p_obj.nationality, reg_to) and cur_imp >= MAX_FOREIGN_STARTERS:
+                continue
+        else:
+            if len(bench_map.get(to_cid, [])) >= MAX_BENCH:
+                continue
 
         from_club = clubs_by_id.get(p_obj.club_id) if p_obj.club_id else None
         if from_club:
@@ -2894,19 +3825,47 @@ def _apply_rostermania_moves(
             elif p_obj in bench_map.get(from_club.id, []):
                 bench_map[from_club.id].remove(p_obj)
 
+        # Contract terms & buyout transfer between Club treasuries!
+        mv_yrs = max(1, min(3, int(mv.get("contract_years") or 0))) if mv.get("contract_years") else choose_contract_years(
+            p_obj.bonus_rating, int(p_obj.age or 21), is_partner=bool(cs_by_club.get(to_cid).is_partner if cs_by_club.get(to_cid) else False), is_igl=bool(p_obj.is_igl), rng=rng
+        )
+        buyout_paid = int(mv.get("buyout_fee") or 0) if (act == "club_transfer" and from_club) else 0
+        if buyout_paid > 0 and from_club:
+            buyer_cs = cs_by_club.get(to_cid)
+            seller_cs = cs_by_club.get(from_club.id)
+            if buyer_cs:
+                buyer_cs.cash_reserve = int(buyer_cs.cash_reserve if buyer_cs.cash_reserve is not None else 900) - buyout_paid
+            if seller_cs:
+                seller_cs.cash_reserve = int(seller_cs.cash_reserve if seller_cs.cash_reserve is not None else 900) + buyout_paid
+
+        new_buyout_clause = calculate_buyout_fee(
+            sal, mv_yrs, p_obj.bonus_rating, target_slot,
+            is_partner=bool(cs_by_club.get(to_cid).is_partner if cs_by_club.get(to_cid) else False),
+        )
+
         p_obj.club_id = to_cid
         p_obj.status = "active"
         p_obj.roster_slot = target_slot
         p_obj.salary = sal
+        p_obj.contract_years = mv_yrs
+        p_obj.contract_start_year = eff_year
+        p_obj.contract_end_year = eff_year + mv_yrs - 1
+        p_obj.contract_type = mv.get("contract_type") or ("import_deal" if is_cross_region_import(p_obj.nationality, reg_to) else "standard")
+        p_obj.buyout_fee = new_buyout_clause
+        p_obj.signing_bonus = int(mv.get("signing_bonus") or 0)
         if target_slot == "bench":
             bench_map[to_cid].append(p_obj)
         else:
             starters_map[to_cid].append(p_obj)
 
         prev_reason = f"Chuyển nhượng sang {to_club.short_code}" if from_club else f"Ký hợp đồng với {to_club.short_code}"
+        if buyout_paid > 0:
+            prev_reason += f" (Buyout {format_usd_k_short(buyout_paid)})"
         _open_player_stint(
             campaign_id, p_obj.id, to_club, target_slot, sal, eff_year,
             joined_stage=stage_label, leave_reason_prev=prev_reason,
+            contract_years=mv_yrs, contract_end_year=p_obj.contract_end_year,
+            contract_type=p_obj.contract_type, buyout_fee=new_buyout_clause,
         )
         slot_lbl = "Đội hình chính" if target_slot == "starter" else "Dự bị"
         ev_title = (
@@ -2915,7 +3874,7 @@ def _apply_rostermania_moves(
         )
         _log_player_event(
             campaign_id, p_obj.id, eff_year, "signed", ev_title,
-            mv.get("reason") or f"Mức lương ${sal}K/mùa.",
+            mv.get("reason") or f"HĐ {mv_yrs} năm · ${sal}K/năm (Tổng {format_usd_k_short(sal * mv_yrs)}).",
             stage_key=stage_label, club=to_club,
         )
         _write_log(to_club, mv, act, p_obj, from_club, to_club, mv.get("headline", ""), mv.get("reason", ""))
@@ -3161,6 +4120,10 @@ def get_campaign_transfer_logs(
             "to_club_code": r.to_club_code,
             "headline": r.headline,
             "reason": r.reason or "",
+            "salary_k": int(r.salary_k or 0),
+            "contract_years": int(r.contract_years or 0),
+            "buyout_fee_k": int(r.buyout_fee_k or 0),
+            "total_value_k": int(r.salary_k or 0) * max(1, int(r.contract_years or 1)) if int(r.contract_years or 0) > 0 else 0,
             "is_featured": bool(r.is_featured),
         }
         for r in rows
@@ -3173,3 +4136,423 @@ def get_campaign_transfer_logs(
         "total": len(logs),
         "logs": logs,
     }
+
+
+_REGIONAL_AWARD_ROLE_META: List[Dict[str, str]] = [
+    {"key": "duelist", "label": "Duelist", "icon": "⚔️", "color": "#f87171"},
+    {"key": "initiator", "label": "Initiator", "icon": "⚡", "color": "#60a5fa"},
+    {"key": "controller", "label": "Controller", "icon": "🌫️", "color": "#a78bfa"},
+    {"key": "sentinel", "label": "Sentinel", "icon": "🛡️", "color": "#34d399"},
+    {"key": "flex", "label": "Flex", "icon": "✨", "color": "#fbbf24"},
+    {"key": "igl", "label": "IGL (Chỉ Huy)", "icon": "🎖️", "color": "#f472b6"},
+]
+
+_MVP_WEIGHT_BY_STAGE: Dict[str, float] = {
+    "champion": 14.0,
+    "major": 10.0,
+    "master": 10.0,
+    "gauntlet": 8.0,
+    "ewc": 8.0,
+    "stage2": 5.0,
+    "stage1": 5.0,
+    "kickoff": 4.0,
+}
+
+
+def compute_year_end_player_awards(
+    campaign_id: int,
+    year: int,
+    skip_backfill: bool = False,
+) -> Dict[str, Any]:
+    """Tính toán giải thưởng cá nhân cuối mùa chuẩn VCT + HLTV:
+    - Top 10 Tuyển Thủ Xuất Sắc Nhất Thế Giới (HLTV-style rating 0.95–1.48)
+    - Top 3 theo 6 hạng mục (Duelist, Initiator, Controller, Sentinel, Flex, IGL) cho mỗi khu vực.
+    """
+    if not skip_backfill:
+        try:
+            backfill_player_history_if_needed(campaign_id)
+            from services.campaign_service import backfill_stage_match_records_if_needed
+            backfill_stage_match_records_if_needed(campaign_id)
+        except Exception:
+            pass
+
+    regions = ("pacific", "americas", "emea", "china")
+    empty_regional = {
+        reg: {meta["key"]: [] for meta in _REGIONAL_AWARD_ROLE_META}
+        for reg in regions
+    }
+
+    placements = (
+        CampaignPlayerPlacement.query
+        .options(joinedload(CampaignPlayerPlacement.club).joinedload(Club.region))
+        .filter_by(campaign_id=campaign_id, year=year, roster_slot="starter")
+        .all()
+    )
+    if not placements:
+        return {
+            "year": year,
+            "has_data": False,
+            "roles_meta": _REGIONAL_AWARD_ROLE_META,
+            "world_top_10": [],
+            "regional_role_awards": empty_regional,
+        }
+
+    player_ids = sorted({pp.player_id for pp in placements if pp.player_id is not None})
+    players_by_id = {
+        p.id: p
+        for p in CampaignPlayer.query.filter(
+            CampaignPlayer.campaign_id == campaign_id,
+            CampaignPlayer.id.in_(player_ids),
+        ).all()
+    }
+
+    # Aggregate placements per player for target year
+    stats: Dict[int, Dict[str, Any]] = {}
+    for pp in placements:
+        p = players_by_id.get(pp.player_id)
+        if not p:
+            continue
+        st = stats.setdefault(pp.player_id, {
+            "player": p,
+            "club_counts": {},
+            "reg_counts": {},
+            "club_objs": {},
+            "bonus_vals": [],
+            "wins": 0,
+            "losses": 0,
+            "tournaments": 0,
+            "champions_won": 0,
+            "masters_won": 0,
+            "ewc_gnt_won": 0,
+            "regional_won": 0,
+            "intl_ru": 0,
+            "reg_ru": 0,
+            "intl_top4": 0,
+            "reg_top4": 0,
+            "ach_pts": 0.0,
+            "igl_lead_pts": 0.0,
+            "mvps": 0,
+            "svps": 0,
+            "mvp_pts": 0.0,
+            "mvp_stages": {},
+        })
+        st["tournaments"] += 1
+        st["wins"] += int(pp.matches_won or 0)
+        st["losses"] += int(pp.matches_lost or 0)
+        if pp.bonus_snapshot is not None:
+            st["bonus_vals"].append(clamp_bonus(pp.bonus_snapshot))
+        if pp.club_id:
+            st["club_counts"][pp.club_id] = st["club_counts"].get(pp.club_id, 0) + 1
+            if pp.club:
+                st["club_objs"][pp.club_id] = pp.club
+                c_reg = pp.club.region.slug if pp.club.region else pp.region_slug
+                if c_reg in regions:
+                    st["reg_counts"][c_reg] = st["reg_counts"].get(c_reg, 0) + 1
+        elif pp.region_slug in regions:
+            st["reg_counts"][pp.region_slug] = st["reg_counts"].get(pp.region_slug, 0) + 1
+
+        sk = str(pp.stage_key or "")
+        rk = int(pp.rank or 999)
+        if sk == "champion":
+            st["ach_pts"] += 5.0
+            if rk == 1:
+                st["champions_won"] += 1
+                st["ach_pts"] += 48.0
+                st["igl_lead_pts"] += 18.0
+            elif rk == 2:
+                st["intl_ru"] += 1
+                st["ach_pts"] += 26.0
+                st["igl_lead_pts"] += 11.0
+            elif rk <= 4:
+                st["intl_top4"] += 1
+                st["ach_pts"] += 14.0
+                st["igl_lead_pts"] += 6.0
+        elif sk in ("major", "master"):
+            st["ach_pts"] += 3.0
+            if rk == 1:
+                st["masters_won"] += 1
+                st["ach_pts"] += 30.0
+                st["igl_lead_pts"] += 12.0
+            elif rk == 2:
+                st["intl_ru"] += 1
+                st["ach_pts"] += 16.0
+                st["igl_lead_pts"] += 7.0
+            elif rk <= 4:
+                st["intl_top4"] += 1
+                st["ach_pts"] += 9.0
+                st["igl_lead_pts"] += 4.0
+        elif sk in ("gauntlet", "ewc"):
+            st["ach_pts"] += 2.0
+            if rk == 1:
+                st["ewc_gnt_won"] += 1
+                st["ach_pts"] += 20.0
+                st["igl_lead_pts"] += 8.0
+            elif rk == 2:
+                st["intl_ru"] += 1
+                st["ach_pts"] += 11.0
+                st["igl_lead_pts"] += 5.0
+            elif rk <= 4:
+                st["intl_top4"] += 1
+                st["ach_pts"] += 6.0
+                st["igl_lead_pts"] += 3.0
+        elif sk in ("kickoff", "stage1", "stage2"):
+            if rk == 1:
+                st["regional_won"] += 1
+                st["ach_pts"] += 14.0
+                st["igl_lead_pts"] += 7.0
+            elif rk == 2:
+                st["reg_ru"] += 1
+                st["ach_pts"] += 7.0
+                st["igl_lead_pts"] += 3.5
+            elif rk <= 4:
+                st["reg_top4"] += 1
+                st["ach_pts"] += 3.0
+                st["igl_lead_pts"] += 1.5
+
+    # Match MVPs & SVPs strictly inside this year
+    match_rows = (
+        db.session.query(
+            CampaignMatchRecord.stage_key,
+            CampaignMatchRecord.mvp_player_id,
+            CampaignMatchRecord.svp_player_id,
+        )
+        .filter(CampaignMatchRecord.campaign_id == campaign_id, CampaignMatchRecord.year == year)
+        .all()
+    )
+    for sk, mvp_pid, svp_pid in match_rows:
+        w = _MVP_WEIGHT_BY_STAGE.get(str(sk or ""), 5.0)
+        if mvp_pid and int(mvp_pid) in stats:
+            s = stats[int(mvp_pid)]
+            s["mvps"] += 1
+            s["mvp_pts"] += w
+            s["mvp_stages"][sk] = s["mvp_stages"].get(sk, 0) + 1
+        if svp_pid and int(svp_pid) in stats:
+            s = stats[int(svp_pid)]
+            s["svps"] += 1
+            s["mvp_pts"] += w * 0.45
+
+    scored_rows: List[Dict[str, Any]] = []
+    for pid, st in stats.items():
+        p = st["player"]
+        meta = SUBREGION_METADATA.get(p.nationality, {})
+        b_vals = st["bonus_vals"] or [clamp_bonus(p.bonus_rating)]
+        peak_b = max(b_vals)
+        avg_b = sum(b_vals) / len(b_vals)
+        tot_m = st["wins"] + st["losses"]
+        win_rate = round((st["wins"] / tot_m) * 100.0, 1) if tot_m > 0 else 50.0
+        wr_pts = max(-15.0, min(22.0, (win_rate - 50.0) * 0.45))
+        vol_pts = min(12.0, tot_m * 0.35)
+        skill_pts = peak_b * 16.0 + avg_b * 10.0
+        total_score = round(skill_pts + st["mvp_pts"] + st["ach_pts"] + wr_pts + vol_pts, 2)
+        igl_score = round(total_score + st["igl_lead_pts"] * 1.4, 2)
+
+        # Primary club & region representing the player in this specific year
+        primary_cid = max(st["club_counts"].keys(), key=lambda c: st["club_counts"][c]) if st["club_counts"] else p.club_id
+        club_obj = st["club_objs"].get(primary_cid) or (db.session.get(Club, primary_cid) if primary_cid else None)
+        primary_reg = (
+            max(st["reg_counts"].keys(), key=lambda r: st["reg_counts"][r])
+            if st["reg_counts"]
+            else (club_obj.region.slug if club_obj and club_obj.region else p.region_slug)
+        )
+        if primary_reg not in regions:
+            primary_reg = p.region_slug if p.region_slug in regions else "pacific"
+
+        trophies = st["champions_won"] + st["masters_won"] + st["ewc_gnt_won"] + st["regional_won"]
+        hl_parts: List[str] = []
+        if st["champions_won"]:
+            hl_parts.append(f"👑 {st['champions_won']}× Champions")
+        if st["masters_won"]:
+            hl_parts.append(f"🏆 {st['masters_won']}× Masters")
+        if st["ewc_gnt_won"]:
+            hl_parts.append(f"✨ {st['ewc_gnt_won']}× EWC/Gnt")
+        if st["regional_won"] and len(hl_parts) < 2:
+            hl_parts.append(f"🥇 {st['regional_won']}× VĐ KV")
+        if st["mvps"]:
+            hl_parts.append(f"⭐ {st['mvps']} MVP")
+        elif st["svps"]:
+            hl_parts.append(f"🛡️ {st['svps']} SVP")
+        if not hl_parts:
+            hl_parts.append(f"{st['wins']}W-{st['losses']}L ({win_rate:.0f}%)")
+
+        scored_rows.append({
+            "player_id": p.id,
+            "ign": p.ign,
+            "age": p.age,
+            "nationality": p.nationality,
+            "nationality_flag": meta.get("flag", "🏳️"),
+            "nationality_name": meta.get("short_name", meta.get("name", p.nationality)),
+            "region_slug": primary_reg,
+            "club_id": club_obj.id if club_obj else None,
+            "club_code": club_obj.short_code if club_obj else "FA",
+            "club_name": club_obj.name if club_obj else "Free Agent",
+            "club_logo_url": club_obj.logo_url if club_obj else None,
+            "primary_role": p.primary_role,
+            "secondary_role": p.secondary_role,
+            "is_flex": bool(p.is_flex or p.primary_role == "Flex"),
+            "is_igl": bool(p.is_igl),
+            "bonus_rating": int(peak_b),
+            "wins": st["wins"],
+            "losses": st["losses"],
+            "total_matches": tot_m,
+            "win_rate": win_rate,
+            "tournaments": st["tournaments"],
+            "trophies": trophies,
+            "champions_won": st["champions_won"],
+            "masters_won": st["masters_won"],
+            "ewc_gnt_won": st["ewc_gnt_won"],
+            "regional_won": st["regional_won"],
+            "mvps": st["mvps"],
+            "svps": st["svps"],
+            "score": total_score,
+            "igl_score": igl_score,
+            "highlight": " · ".join(hl_parts[:3]),
+        })
+
+    if not scored_rows:
+        return {
+            "year": year,
+            "has_data": False,
+            "roles_meta": _REGIONAL_AWARD_ROLE_META,
+            "world_top_10": [],
+            "regional_role_awards": empty_regional,
+        }
+
+    # Normalize HLTV-style Rating using robust p97 anchor so a single outlier (e.g. 36 MVPs)
+    # does not crush #2-#10 into the low 1.1x range; mirrors real HLTV Top 20 spread.
+    all_scores_sorted = sorted(r["score"] for r in scored_rows)
+    n_sc = len(all_scores_sorted)
+    p10_s = all_scores_sorted[max(0, int(n_sc * 0.10))]
+    p97_s = all_scores_sorted[min(n_sc - 1, int(n_sc * 0.97))]
+    max_s = all_scores_sorted[-1]
+    base_span = max(1.0, p97_s - p10_s)
+    tail_span = max(1.0, max_s - p97_s)
+    for r in scored_rows:
+        sc = r["score"]
+        if sc <= p97_s:
+            norm = max(0.0, (sc - p10_s) / base_span)
+            rat = 0.92 + (norm ** 1.05) * 0.34
+        else:
+            tail_norm = min(1.0, (sc - p97_s) / tail_span)
+            rat = 1.26 + (tail_norm ** 0.72) * 0.17
+        r["rating"] = round(max(0.88, min(1.45, rat)), 2)
+        r["rating_display"] = f"{r['rating']:.2f}"
+
+    # 1. Global Top 10 (HLTV-style)
+    world_sorted = sorted(
+        scored_rows,
+        key=lambda x: (-x["score"], -x["champions_won"], -x["masters_won"], -x["mvps"], -x["win_rate"], x["ign"]),
+    )
+    world_top_10 = []
+    for idx, row in enumerate(world_sorted[:10], start=1):
+        item = dict(row)
+        item["rank"] = idx
+        item["award_tag"] = "👑 Player of the Year" if idx == 1 else f"#{idx} Thế Giới"
+        world_top_10.append(item)
+
+    # 2. Regional Role Awards (Top 3 per role per region)
+    regional_awards: Dict[str, Dict[str, List[Dict[str, Any]]]] = {reg: {} for reg in regions}
+    core_keys = ("duelist", "initiator", "controller", "sentinel")
+    for reg in regions:
+        reg_pool = [r for r in world_sorted if r["region_slug"] == reg]
+        claimed_core_ids: set[int] = set()
+
+        for rk in core_keys:
+            role_title = rk.capitalize()
+            # Primary matches first (unclaimed), then Flex/secondary if < 3
+            prim = [r for r in reg_pool if r["primary_role"] == role_title and r["player_id"] not in claimed_core_ids]
+            chosen = prim[:3]
+            if len(chosen) < 3:
+                chosen_ids = {x["player_id"] for x in chosen}
+                sec = [
+                    r for r in reg_pool
+                    if r["player_id"] not in claimed_core_ids
+                    and r["player_id"] not in chosen_ids
+                    and (r["secondary_role"] == role_title or r["is_flex"])
+                ]
+                chosen.extend(sec[: (3 - len(chosen))])
+            out_list = []
+            for idx, row in enumerate(chosen, start=1):
+                claimed_core_ids.add(row["player_id"])
+                it = dict(row)
+                it["rank"] = idx
+                out_list.append(it)
+            regional_awards[reg][rk] = out_list
+
+        # Flex Top 3 (allowed to overlap with core role if player genuinely plays Flex)
+        flex_pool = [r for r in reg_pool if r["is_flex"] or r["primary_role"] == "Flex"]
+        regional_awards[reg]["flex"] = [
+            {**dict(r), "rank": idx} for idx, r in enumerate(flex_pool[:3], start=1)
+        ]
+
+        # IGL Top 3 (uses igl_score rewarding team leadership + titles!)
+        igl_pool = sorted(
+            [r for r in reg_pool if r["is_igl"]],
+            key=lambda x: (-x["igl_score"], -x["trophies"], -x["mvps"], -x["win_rate"], x["ign"]),
+        )
+        regional_awards[reg]["igl"] = [
+            {**dict(r), "rank": idx} for idx, r in enumerate(igl_pool[:3], start=1)
+        ]
+
+    return {
+        "year": year,
+        "has_data": True,
+        "roles_meta": _REGIONAL_AWARD_ROLE_META,
+        "world_top_10": world_top_10,
+        "regional_role_awards": regional_awards,
+    }
+
+
+def record_year_end_player_award_events(
+    campaign_id: int,
+    year: int,
+    awards: Dict[str, Any],
+) -> int:
+    """Ghi nhận Idempotent các giải thưởng cá nhân cuối năm vào dòng thời gian sự nghiệp (CampaignPlayerEvent)."""
+    if not awards or not awards.get("has_data"):
+        return 0
+
+    existing_keys = {
+        (ev.player_id, ev.title)
+        for ev in CampaignPlayerEvent.query.filter_by(campaign_id=campaign_id, year=year, event_type="award").all()
+    }
+    created = 0
+
+    for item in awards.get("world_top_10", []):
+        pid = item.get("player_id")
+        rk = int(item.get("rank") or 0)
+        if not pid or rk <= 0:
+            continue
+        title = (
+            f"👑 VCT Player of the Year {year} (#1 Thế Giới)"
+            if rk == 1
+            else f"Top #{rk} Tuyển Thủ Thế Giới {year}"
+        )
+        if (pid, title) in existing_keys:
+            continue
+        club_obj = db.session.get(Club, item["club_id"]) if item.get("club_id") else None
+        desc = f"HLTV Rating {item.get('rating_display', '1.00')} · {item.get('highlight', '')}."
+        _log_player_event(campaign_id, pid, year, "award", title, desc, stage_key="season_summary", club=club_obj)
+        existing_keys.add((pid, title))
+        created += 1
+
+    role_lbl_map = {m["key"]: m["label"] for m in _REGIONAL_AWARD_ROLE_META}
+    for reg, role_dict in (awards.get("regional_role_awards") or {}).items():
+        reg_up = reg.upper()
+        for rkey, top_list in (role_dict or {}).items():
+            if not top_list:
+                continue
+            winner = top_list[0]
+            pid = winner.get("player_id")
+            if not pid:
+                continue
+            r_label = role_lbl_map.get(rkey, rkey.capitalize())
+            title = f"🥇 {r_label} Xuất Sắc Nhất {reg_up} {year}"
+            if (pid, title) in existing_keys:
+                continue
+            club_obj = db.session.get(Club, winner["club_id"]) if winner.get("club_id") else None
+            desc = f"Hạng #1 {r_label} tại VCT {reg_up} · Rating {winner.get('rating_display', '1.00')} · {winner.get('highlight', '')}."
+            _log_player_event(campaign_id, pid, year, "award", title, desc, stage_key="season_summary", club=club_obj)
+            existing_keys.add((pid, title))
+            created += 1
+
+    return created

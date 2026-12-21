@@ -408,6 +408,7 @@ function renderTeamProfileModal(profile, campId) {
       <span style="padding:2px 7px; border-radius:4px; background:${rOk ? 'rgba(16,185,129,0.14)' : 'rgba(239,68,68,0.14)'}; color:${rOk ? '#4ade80' : '#f87171'}; font-weight:700;">${rOk ? '✓ 4 Role' : '! Thiếu Role'}</span>
       <span style="padding:2px 7px; border-radius:4px; background:rgba(255,255,255,0.06); color:#cbd5e1;">Ngoại binh: <strong>${imp}/${maxF}</strong></span>
       <span style="padding:2px 7px; border-radius:4px; background:rgba(255,255,255,0.06); color:#34d399;">Lương: <strong>$${pay}K/$${cap}K</strong></span>
+      ${Number(rMetrics.expiring_count || 0) > 0 ? `<span style="padding:2px 7px; border-radius:4px; background:rgba(251,146,60,0.16); color:#fb923c; font-weight:700;">⏰ ${rMetrics.expiring_count} hết hạn</span>` : ''}
       ${finMetaBadge}
       ${editBtn}
     `;
@@ -443,7 +444,7 @@ function renderTeamProfileModal(profile, campId) {
                 <span style="font-size: 0.82em; padding: 1px 6px; border-radius: 4px; background: ${flex ? 'rgba(251,191,36,0.14)' : 'rgba(56,189,248,0.14)'}; color: ${flex ? '#fbbf24' : '#38bdf8'}; font-weight: 700;">
                   ${flex ? '✨ Flex' : p.primary_role}
                 </span>
-                <span style="color: var(--dim); font-size: 0.82em;">$${p.salary}K</span>
+                <span style="color: ${p.is_expiring ? '#fb923c' : 'var(--dim)'}; font-size: 0.82em;" title="${p.contract_type_label || 'Chuẩn'} · Thị trường: $${p.market_salary || p.salary}K/n${p.buyout_fee ? ' · Buyout: $' + p.buyout_fee + 'K' : ''}${Number(p.accolade_bonus_pct || 0) > 0 ? ' · Danh hiệu/MVP +' + Number(p.accolade_bonus_pct) + '% (' + (p.accolade_reasons || []).join(', ') + ')' : ''}">${p.is_expiring ? '⏰' : ''}$${p.salary}K · ${p.contract_years || 1}n${Number(p.accolade_bonus_pct || 0) > 0 ? ` <span style="color:#fbbf24;font-weight:700;">🏆+${Number(p.accolade_bonus_pct)}%</span>` : ''}${(p.contract_value_tag === 'steal' || p.contract_value_tag === 'value') ? ' 💎' : (p.contract_value_tag === 'albatross' ? ' 💸' : (p.contract_value_tag === 'overpaid' ? ' ⚠️' : ''))}</span>
               </div>
             </div>
             <div style="display:flex; flex-direction:column; align-items:flex-end; gap:2px; flex-shrink:0;">

@@ -21,6 +21,11 @@ from engine.players_data import (
     SALARY_BY_BONUS,
     FLEX_SALARY_MULTIPLIER,
     BENCH_SALARY_MULTIPLIER,
+    IGL_SALARY_MULTIPLIER,
+    IMPORT_SALARY_MULTIPLIER,
+    CONTRACT_TERM_MULTIPLIER,
+    COUNTRY_SALARY_MULTIPLIER,
+    CONTRACT_TYPES_META,
     SALARY_CAP_CONFIG,
     MAX_FOREIGN_STARTERS,
     MAX_STARTERS,
@@ -42,7 +47,9 @@ def clamp_bonus(val: Any) -> int:
 
 
 def calculate_player_salary(bonus_rating: int, is_flex: bool = False, roster_slot: str = "starter") -> int:
-    """Tính lương hàng năm ($K) dựa theo chỉ số cộng (+0..+5), trạng thái Flex và vai trò dự bị."""
+    """Tính lương nền tham chiếu ($K/mùa) theo chỉ số cộng (+0..+5), trạng thái Flex và vai trò dự bị.
+    (Giữ nguyên công thức nền cho tương thích ngược & bảng tham chiếu; hợp đồng động dùng calculate_dynamic_contract_offer.)
+    """
     b = clamp_bonus(bonus_rating)
     base_sal = SALARY_BY_BONUS.get(b, 60)
     if is_flex:
@@ -50,6 +57,434 @@ def calculate_player_salary(bonus_rating: int, is_flex: bool = False, roster_slo
     if roster_slot == "bench":
         base_sal = round(base_sal * BENCH_SALARY_MULTIPLIER)
     return int(base_sal)
+
+
+def get_contract_type_meta(contract_type: str) -> Dict[str, str]:
+    key = str(contract_type or "standard")
+    return dict(CONTRACT_TYPES_META.get(key, CONTRACT_TYPES_META["standard"]))
+
+
+def _round_k5(val: float, minimum: int = 25, maximum: int = 850) -> int:
+    return int(max(minimum, min(maximum, round(val / 5.0) * 5)))
+
+
+def roll_player_salary_factor(
+    bonus_rating: int = 0,
+    age: int = 20,
+    is_real_life: bool = True,
+    is_igl: bool = False,
+    rng: random.Random | None = None,
+) -> float:
+    """Sinh hệ số sức hút cá nhân / thương hiệu (salary_factor) riêng biệt cho từng tuyển thủ
+    để hai tuyển thủ cùng +2 vẫn có mức lương khác nhau rõ rệt ngoài đời.
+    """
+    r = rng or random
+    b = clamp_bonus(bonus_rating)
+    if b >= 4:
+        base = r.uniform(0.98, 1.30)
+    elif b == 3:
+        base = r.uniform(0.92, 1.24)
+    elif b == 2:
+        base = r.uniform(0.86, 1.18)
+    elif b == 1:
+        base = r.uniform(0.84, 1.14)
+    else:
+        base = r.uniform(0.80, 1.06)
+
+    if is_real_life and b >= 2:
+        base += r.uniform(0.0, 0.05)
+    if is_igl:
+        base += r.uniform(0.01, 0.04)
+    if age <= 19 and b <= 1:
+        base -= r.uniform(0.0, 0.04)
+    return round(max(0.78, min(1.36, base)), 3)
+
+
+def choose_contract_years(
+    bonus_rating: int,
+    age: int,
+    is_partner: bool = True,
+    is_igl: bool = False,
+    is_rookie: bool = False,
+    staggered_initial: bool = False,
+    rng: random.Random | None = None,
+) -> int:
+    """Chọn thời hạn hợp đồng thực tế: 1 năm, 2 năm hoặc 3 năm."""
+    r = rng or random
+    b = clamp_bonus(bonus_rating)
+    roll = r.random()
+
+    if staggered_initial:
+        # Phân bổ so le ngay mùa đầu để tránh cả 96 CLB hết hạn đồng loạt cùng 1 năm
+        if age >= 28 and not is_igl:
+            return 1 if roll < 0.72 else 2
+        if b >= 4 and is_partner:
+            return 3 if roll < 0.45 else (2 if roll < 0.85 else 1)
+        if age <= 20 and b >= 1:
+            return 3 if roll < 0.34 else (2 if roll < 0.76 else 1)
+        if not is_partner:
+            return 1 if roll < 0.46 else (2 if roll < 0.88 else 3)
+        return 1 if roll < 0.28 else (2 if roll < 0.72 else 3)
+
+    if is_rookie:
+        # Tân binh học viện thường ký 2-3 năm giá rẻ hoặc 1 năm thử việc
+        return 3 if roll < 0.35 else (2 if roll < 0.80 else 1)
+    if age >= 29 and not is_igl:
+        return 1 if roll < 0.82 else 2
+    if age >= 32 and is_igl:
+        return 1 if roll < 0.78 else 2
+    if b >= 4 and is_partner:
+        return 3 if roll < 0.58 else (2 if roll < 0.90 else 1)
+    if b == 3:
+        return 3 if (is_partner and roll < 0.36) else (2 if roll < 0.82 else 1)
+    if age <= 21 and b >= 1:
+        return 3 if (is_partner and roll < 0.34) else (2 if roll < 0.80 else 1)
+    if not is_partner:
+        return 1 if roll < 0.52 else (2 if roll < 0.90 else 3)
+    return 1 if roll < 0.30 else (2 if roll < 0.78 else 3)
+
+
+def calculate_buyout_fee(
+    salary: int,
+    years_remaining: int,
+    bonus_rating: int = 0,
+    roster_slot: str = "starter",
+    is_partner: bool = False,
+    accolade_bonus_pct: int = 0,
+) -> int:
+    """Tính phí phá vỡ hợp đồng (Buyout Fee, $K) dựa trên tổng lương còn lại, giá trị ngôi sao & danh hiệu."""
+    yrs = max(0, int(years_remaining or 0))
+    if yrs <= 0 or roster_slot in ("free_agent", "retired"):
+        return 0
+    b = clamp_bonus(bonus_rating)
+    sal = max(25, int(salary or 60))
+    if roster_slot == "bench":
+        mult = 0.42
+    elif b >= 4:
+        mult = 1.15 if is_partner else 0.95
+    elif b == 3:
+        mult = 0.95 if is_partner else 0.80
+    elif b == 2:
+        mult = 0.78 if is_partner else 0.65
+    else:
+        mult = 0.52
+    prestige_mult = 1.0 + min(0.25, max(0, int(accolade_bonus_pct or 0)) * 0.005)
+    return _round_k5(sal * yrs * mult * prestige_mult, minimum=20, maximum=3000)
+
+
+def calculate_accolade_salary_breakdown(
+    champions_titles: int = 0,
+    masters_titles: int = 0,
+    ewc_gauntlet_titles: int = 0,
+    intl_runners_up: int = 0,
+    regional_titles: int = 0,
+    tournament_mvps: int = 0,
+    mvp_count: int = 0,
+    svp_count: int = 0,
+    world_poty_count: int = 0,
+    world_top3_count: int = 0,
+    world_top10_count: int = 0,
+    regional_role_1st: int = 0,
+    regional_role_top3: int = 0,
+    intl_titles: int = 0,
+) -> Dict[str, Any]:
+    """Tính hệ số thưởng giá trị hợp đồng dựa trên danh hiệu vô địch, MVP & giải thưởng cuối mùa
+    (Top 10 Thế Giới HLTV-style + Top 3 Role/IGL khu vực).
+    Tương thích ngược với tham số `intl_titles`.
+    """
+    ch = max(0, int(champions_titles or 0))
+    mas = max(0, int(masters_titles or 0))
+    eg = max(0, int(ewc_gauntlet_titles or 0))
+    # Backward compat: if caller only supplied pooled intl_titles, treat as Masters-tier cups
+    if intl_titles and (ch + mas + eg) == 0:
+        mas = max(0, int(intl_titles))
+    ru = max(0, int(intl_runners_up or 0))
+    reg = max(0, int(regional_titles or 0))
+    tmvp = max(0, int(tournament_mvps or 0))
+    mvps = max(0, int(mvp_count or 0))
+    svps = max(0, int(svp_count or 0))
+    poty = max(0, int(world_poty_count or 0))
+    top3 = max(0, int(world_top3_count or 0))
+    top10 = max(0, int(world_top10_count or 0))
+    r1 = max(0, int(regional_role_1st or 0))
+    r3 = max(0, int(regional_role_top3 or 0))
+
+    bonus = 0.0
+    reasons: List[str] = []
+
+    if ch > 0:
+        ch_add = min(0.27, 0.11 + (ch - 1) * 0.08)
+        bonus += ch_add
+        reasons.append(f"{ch}× Champions (+{round(ch_add * 100)}%)")
+    if mas > 0:
+        mas_add = min(0.20, mas * 0.065)
+        bonus += mas_add
+        reasons.append(f"{mas}× Masters (+{round(mas_add * 100, 1):g}%)")
+    if eg > 0:
+        eg_add = min(0.12, eg * 0.04)
+        bonus += eg_add
+        reasons.append(f"{eg}× EWC/Gnt (+{round(eg_add * 100)}%)")
+    if ru > 0:
+        ru_add = min(0.06, ru * 0.02)
+        bonus += ru_add
+        reasons.append(f"{ru}× Á quân QT (+{round(ru_add * 100)}%)")
+    if reg > 0:
+        reg_add = min(0.08, reg * 0.02)
+        bonus += reg_add
+        reasons.append(f"{reg}× VĐ Khu vực (+{round(reg_add * 100)}%)")
+    if tmvp > 0:
+        tm_add = min(0.18, tmvp * 0.07)
+        bonus += tm_add
+        reasons.append(f"{tmvp}× Finals MVP (+{round(tm_add * 100)}%)")
+    if poty > 0 or top3 > 0 or top10 > 0:
+        w_add = min(0.24, poty * 0.14 + top3 * 0.10 + top10 * 0.05)
+        bonus += w_add
+        if poty > 0:
+            reasons.append(f"{poty}× #1 Thế Giới (+{round(poty * 14)}%)")
+        if top3 > 0:
+            reasons.append(f"{top3}× Top 3 TG (+{round(top3 * 10)}%)")
+        if top10 > 0:
+            reasons.append(f"{top10}× Top 10 TG (+{round(top10 * 5)}%)")
+    if r1 > 0:
+        r1_add = min(0.12, r1 * 0.05)
+        bonus += r1_add
+        reasons.append(f"{r1}× #1 Role KV (+{round(r1_add * 100)}%)")
+    if r3 > 0:
+        r3_add = min(0.06, r3 * 0.02)
+        bonus += r3_add
+        reasons.append(f"{r3}× Top 3 Role KV (+{round(r3_add * 100)}%)")
+    if mvps > 0:
+        mvp_add = min(0.14, mvps * 0.012)
+        bonus += mvp_add
+        reasons.append(f"{mvps}× Match MVP (+{round(mvp_add * 100, 1):g}%)")
+    if svps > 0:
+        svp_add = min(0.05, svps * 0.006)
+        bonus += svp_add
+        reasons.append(f"{svps}× SVP (+{round(svp_add * 100, 1):g}%)")
+
+    bonus = min(0.68, bonus)
+    pct = int(round(bonus * 100))
+
+    if poty >= 1 or ch >= 2 or pct >= 30 or (ch >= 1 and (tmvp >= 1 or mas >= 1)):
+        tier_label = "👑 Huyền Thoại Vô Địch"
+    elif top3 >= 1 or top10 >= 1:
+        tier_label = "🌟 Siêu Sao Top 10 TG"
+    elif ch >= 1 or mas >= 1 or tmvp >= 1:
+        tier_label = "🏆 Nhà Vô Địch QT"
+    elif r1 >= 1 or mvps >= 3 or eg >= 1:
+        tier_label = "⭐ Ngôi Sao MVP"
+    elif reg >= 1 or r3 >= 1 or pct >= 4:
+        tier_label = "🥇 Có Danh Hiệu"
+    else:
+        tier_label = ""
+
+    return {
+        "mult": round(1.0 + bonus, 4),
+        "bonus_pct": pct,
+        "tier_label": tier_label,
+        "reasons": reasons,
+    }
+
+
+def calculate_dynamic_contract_offer(
+    bonus_rating: int,
+    age: int = 21,
+    is_flex: bool = False,
+    is_igl: bool = False,
+    nationality: str = "SG_MY",
+    club_region_slug: str = "pacific",
+    club_country_code: str | None = None,
+    is_partner: bool = True,
+    owner_tier: int = 2,
+    roster_slot: str = "starter",
+    contract_years: int = 2,
+    salary_factor: float = 1.0,
+    intl_titles: int = 0,
+    regional_titles: int = 0,
+    mvp_count: int = 0,
+    champions_titles: int = 0,
+    masters_titles: int = 0,
+    ewc_gauntlet_titles: int = 0,
+    intl_runners_up: int = 0,
+    tournament_mvps: int = 0,
+    svp_count: int = 0,
+    world_poty_count: int = 0,
+    world_top3_count: int = 0,
+    world_top10_count: int = 0,
+    regional_role_1st: int = 0,
+    regional_role_top3: int = 0,
+    is_loyalty_renewal: bool = False,
+    is_rookie: bool = False,
+    is_bidding_war: bool = False,
+    deterministic: bool = False,
+    rng: random.Random | None = None,
+) -> Dict[str, Any]:
+    """Tính trọn gói hợp đồng bất đối xứng thực tế: lương/năm (AAV), thời hạn (1-3 năm),
+    loại hợp đồng, phí lót tay (signing_bonus), tổng giá trị và điều khoản buyout.
+    """
+    r = rng or random
+    b = clamp_bonus(bonus_rating)
+    yrs = max(1, min(3, int(contract_years or 2)))
+    if roster_slot in ("free_agent", "retired"):
+        yrs = 0
+
+    base = float(SALARY_BY_BONUS.get(b, 60))
+    # 1. Cá tính / sức hút thương hiệu riêng từng tuyển thủ
+    s_fac = max(0.78, min(1.36, float(salary_factor or 1.0)))
+    sal = base * s_fac
+
+    # 2. Vai trò đặc thù (Flex, IGL, Ngoại binh liên khu vực)
+    if is_flex:
+        sal *= FLEX_SALARY_MULTIPLIER
+    if is_igl:
+        sal *= IGL_SALARY_MULTIPLIER
+    is_cross_imp = bool(nationality and club_region_slug and is_cross_region_import(nationality, club_region_slug))
+    if is_cross_imp and roster_slot != "free_agent":
+        sal *= IMPORT_SALARY_MULTIPLIER
+
+    # 3. Mặt bằng khu vực (NA > KR/CN_SH > EU > TR/BR/SG > SEA/LATAM)
+    market_key = club_country_code or nationality
+    sal *= float(COUNTRY_SALARY_MULTIPLIER.get(market_key, 1.0))
+
+    # 4. Đẳng cấp tài chính CLB (Partner đại gia trả premium, Challenger nhỏ trả tiết kiệm)
+    if roster_slot != "free_agent":
+        o_tier = max(1, min(4, int(owner_tier or 2)))
+        if is_partner:
+            sal *= {4: 1.08, 3: 1.04, 2: 1.00, 1: 0.96}.get(o_tier, 1.00)
+        else:
+            sal *= {4: 1.02, 3: 0.95, 2: 0.89, 1: 0.84}.get(o_tier, 0.90)
+
+    # 5. Độ tuổi (Wonderkid chưa lĩnh đủ đỉnh giá; Prime đắt; Veteran giảm nhẹ nếu không phải IGL)
+    if age <= 18:
+        sal *= 0.87
+    elif age == 19:
+        sal *= 0.93
+    elif 20 <= age <= 25:
+        sal *= 1.02
+    elif 26 <= age <= 28:
+        sal *= 1.03 if is_igl else 0.97
+    else:
+        sal *= 0.96 if is_igl else 0.86
+
+    # 6. Danh hiệu Vô địch, MVP & Giải thưởng cuối mùa (Top 10 TG / Top 3 Role KV)
+    acc_info = calculate_accolade_salary_breakdown(
+        champions_titles=champions_titles,
+        masters_titles=masters_titles,
+        ewc_gauntlet_titles=ewc_gauntlet_titles,
+        intl_runners_up=intl_runners_up,
+        regional_titles=regional_titles,
+        tournament_mvps=tournament_mvps,
+        mvp_count=mvp_count,
+        svp_count=svp_count,
+        world_poty_count=world_poty_count,
+        world_top3_count=world_top3_count,
+        world_top10_count=world_top10_count,
+        regional_role_1st=regional_role_1st,
+        regional_role_top3=regional_role_top3,
+        intl_titles=intl_titles,
+    )
+    sal *= float(acc_info["mult"])
+
+    # 7. Chiết khấu / Premium theo thời hạn 1-3 năm
+    if yrs in CONTRACT_TERM_MULTIPLIER:
+        sal *= CONTRACT_TERM_MULTIPLIER[yrs]
+
+    # 8. Tri ân ở lại CLB cũ (giảm 7%) hoặc Bidding War khi nhiều đội tranh giành sao FA (+8%..+16%)
+    if is_loyalty_renewal:
+        sal *= 0.93
+    if is_bidding_war and not deterministic:
+        sal *= r.uniform(1.07, 1.16)
+    elif not deterministic:
+        sal *= r.uniform(0.95, 1.06)
+
+    # Bench deal = 50% lương starter ước tính
+    if roster_slot == "bench":
+        sal *= BENCH_SALARY_MULTIPLIER
+        final_sal = _round_k5(sal, minimum=25, maximum=475)
+    else:
+        final_sal = _round_k5(sal, minimum=40, maximum=950)
+
+    # Determine Contract Type Flavor
+    acc_pct = int(acc_info["bonus_pct"])
+    has_ch = int(champions_titles or 0) > 0
+    if roster_slot == "retired":
+        c_type = "retired"
+    elif roster_slot == "free_agent":
+        c_type = "free_agent"
+    elif is_loyalty_renewal:
+        c_type = "loyalty"
+    elif b >= 5 or (b == 4 and (final_sal >= 460 or has_ch)) or final_sal >= 540:
+        c_type = "supermax"
+    elif b >= 4 or (b == 3 and (yrs == 3 or acc_pct >= 18) and is_partner) or (has_ch and is_partner):
+        c_type = "franchise"
+    elif is_cross_imp and roster_slot == "starter":
+        c_type = "import_deal"
+    elif is_rookie or (age <= 19 and b <= 1 and final_sal <= 125 and acc_pct == 0):
+        c_type = "rookie"
+    elif yrs == 1:
+        c_type = "bridge"
+    else:
+        c_type = "standard"
+
+    buyout = calculate_buyout_fee(
+        final_sal, yrs, bonus_rating=b, roster_slot=roster_slot, is_partner=is_partner,
+        accolade_bonus_pct=acc_pct,
+    ) if roster_slot in ("starter", "bench") else 0
+    if roster_slot in ("starter", "bench") and yrs >= 2 and b >= 2:
+        signing_bonus = _round_k5(final_sal * (0.12 if b >= 4 else 0.07) * yrs, minimum=10, maximum=300)
+    elif roster_slot in ("starter", "bench") and b >= 3:
+        signing_bonus = _round_k5(final_sal * 0.08, minimum=10, maximum=120)
+    else:
+        signing_bonus = 0
+
+    return {
+        "salary": int(final_sal),
+        "contract_years": int(yrs),
+        "contract_type": c_type,
+        "contract_type_meta": get_contract_type_meta(c_type),
+        "buyout_fee": int(buyout),
+        "signing_bonus": int(signing_bonus),
+        "total_value_k": int(final_sal * yrs) if yrs > 0 else 0,
+        "salary_factor": round(s_fac, 3),
+        "is_import_deal": is_cross_imp,
+        "accolade_mult": acc_info["mult"],
+        "accolade_bonus_pct": acc_pct,
+        "accolade_reasons": acc_info["reasons"],
+        "accolade_tier_label": acc_info["tier_label"],
+    }
+
+
+def evaluate_contract_value(
+    salary: int,
+    market_salary: int,
+    status: str = "active",
+    years_remaining: int = 1,
+) -> Dict[str, Any]:
+    """Đánh giá mức độ 'đáng tiền' của bản hợp đồng hiện tại so với giá thị trường thực tế."""
+    if status == "retired":
+        return {"tag": "retired", "label": "🕊️ Giải nghệ", "color": "#94a3b8", "ratio": 0.0}
+    if status == "free_agent":
+        return {"tag": "free_agent", "label": "🛒 Chờ ký mới", "color": "#4ade80", "ratio": 1.0}
+    sal = max(1, int(salary or 60))
+    mkt = max(1, int(market_salary or sal))
+    ratio = round(sal / mkt, 2)
+    if ratio <= 0.78:
+        return {"tag": "steal", "label": "💎 Siêu Hời", "color": "#38bdf8", "ratio": ratio}
+    if ratio <= 0.92:
+        return {"tag": "value", "label": "✅ Đáng Tiền", "color": "#4ade80", "ratio": ratio}
+    if ratio <= 1.12:
+        return {"tag": "fair", "label": "⚖️ Hợp Lý", "color": "#cbd5e1", "ratio": ratio}
+    if ratio <= 1.30:
+        return {"tag": "overpaid", "label": "⚠️ Hơi Đắt", "color": "#fbbf24", "ratio": ratio}
+    return {"tag": "albatross", "label": "💸 Gánh Lương", "color": "#f87171", "ratio": ratio}
+
+
+def format_usd_k_short(amount_k: int) -> str:
+    """Hiển thị $K gọn đẹp: 1250 -> '$1.25M', 380 -> '$380K'."""
+    val = int(amount_k or 0)
+    if abs(val) >= 1000:
+        return f"${val / 1000.0:.2f}M"
+    return f"${val}K"
 
 
 def get_club_salary_cap(
@@ -422,7 +857,24 @@ def generate_rookie_player_dict(
         is_igl_val = bool(is_igl)
     sec_choices = [cr for cr in CORE_ROLES if cr != role]
     secondary_role = r.choice(sec_choices) if (is_flex or r.random() < 0.25) and sec_choices else None
-    salary = calculate_player_salary(p_bonus, is_flex=is_flex, roster_slot="free_agent")
+    s_factor = roll_player_salary_factor(p_bonus, p_age, is_real_life=False, is_igl=is_igl_val, rng=r)
+    offer = calculate_dynamic_contract_offer(
+        bonus_rating=p_bonus,
+        age=p_age,
+        is_flex=is_flex,
+        is_igl=is_igl_val,
+        nationality=country_code,
+        club_region_slug=region_slug,
+        club_country_code=country_code,
+        is_partner=True,
+        owner_tier=2,
+        roster_slot="free_agent",
+        contract_years=0,
+        salary_factor=s_factor,
+        is_rookie=True,
+        rng=r,
+    )
+    salary = offer["salary"]
 
     meta = SUBREGION_METADATA.get(country_code, {})
     return {
@@ -439,6 +891,11 @@ def generate_rookie_player_dict(
         "is_igl": is_igl_val,
         "bonus_rating": p_bonus,
         "salary": salary,
+        "salary_factor": s_factor,
+        "contract_years": 0,
+        "contract_type": "free_agent",
+        "buyout_fee": 0,
+        "signing_bonus": 0,
         "roster_slot": "free_agent",
         "status": "free_agent",
         "debut_year": debut_year,
@@ -453,6 +910,8 @@ def evaluate_offseason_player_events(
     next_year: int,
     club_success_scores: Dict[int, float] | None = None,
     target_pool_size: int = 560,
+    club_context_map: Dict[int, Dict[str, Any]] | None = None,
+    player_accolades: Dict[int, Dict[str, int]] | None = None,
     rng: random.Random | None = None,
 ) -> Dict[str, Any]:
     """Tính toán Dự thảo Biến động Nhân sự Tiền Mùa Giải (Chưa lưu DB, trả về để hỏi ý kiến người chơi):
@@ -465,12 +924,15 @@ def evaluate_offseason_player_events(
     """
     r = rng or random
     success_map = club_success_scores or {}
+    c_ctx_map = club_context_map or {}
+    acc_map = player_accolades or {}
     existing_igns = {str(p.get("ign", "")).lower() for p in players}
 
     retirements: List[Dict[str, Any]] = []
     comebacks: List[Dict[str, Any]] = []
     role_evolutions: List[Dict[str, Any]] = []
     rating_changes: List[Dict[str, Any]] = []
+    contracts: List[Dict[str, Any]] = []
 
     retired_by_region: Dict[str, List[str]] = {
         "pacific": [], "americas": [], "emea": [], "china": []
@@ -627,6 +1089,148 @@ def evaluate_offseason_player_events(
                     "approved": True,
                 })
 
+    # 3.5. Đánh giá các hợp đồng HẾT HẠN trước mùa giải mới (contract_end_year < next_year)
+    ret_ids_set = {int(x["player_id"]) for x in retirements if x.get("player_id") is not None}
+    evo_by_pid = {int(x["player_id"]): x for x in role_evolutions if x.get("player_id") is not None}
+    rat_by_pid = {int(x["player_id"]): int(x["new_bonus"]) for x in rating_changes if x.get("player_id") is not None}
+
+    for p in players:
+        pid = p.get("id")
+        if pid is None or int(pid) in ret_ids_set:
+            continue
+        if p.get("status") != "active" or not p.get("club_id"):
+            continue
+        c_end = p.get("contract_end_year")
+        if c_end is None or int(c_end) >= next_year:
+            continue
+
+        cid = int(p["club_id"])
+        c_ctx = c_ctx_map.get(cid, {})
+        club_info = p.get("club") or {}
+        ccode = club_info.get("short_code") or c_ctx.get("short_code") or "CLB"
+        reg_slug = club_info.get("region_slug") or c_ctx.get("region_slug") or p.get("region_slug", "pacific")
+        c_cc = c_ctx.get("country_code") or p.get("nationality", "SG_MY")
+        is_part = bool(c_ctx.get("is_partner", True))
+        o_tier = int(c_ctx.get("owner_tier", 2))
+        sc_set = set(c_ctx.get("active_scenarios") or [])
+        t_success = float(success_map.get(cid, 0.5))
+
+        age_next = int(p.get("age", 20)) + 1
+        eff_bonus = clamp_bonus(rat_by_pid.get(int(pid), p.get("bonus_rating", 0)))
+        evo = evo_by_pid.get(int(pid))
+        eff_flex = bool(evo["new_is_flex"]) if evo else bool(p.get("is_flex") or p.get("primary_role") == "Flex")
+        is_igl = bool(p.get("is_igl"))
+        slot = "bench" if p.get("roster_slot") == "bench" else "starter"
+        old_sal = int(p.get("salary") or 60)
+        old_yrs = int(p.get("contract_years") or 1)
+        seasons_p = int(p.get("seasons_played") or 0) + 1
+        s_factor = float(p.get("salary_factor") or 1.0)
+        acc = acc_map.get(int(pid), {})
+
+        # Decide whether club offers renewal or lets player test FA
+        force_let_walk = ("SC_FIRE_SALE" in sc_set and eff_bonus >= 3)
+        want_renew_prob = 0.85 if eff_bonus >= 3 else (0.72 if eff_bonus == 2 else (0.58 if eff_bonus == 1 else 0.44))
+        if t_success >= 0.75:
+            want_renew_prob += 0.10
+        if age_next >= 28 and not is_igl:
+            want_renew_prob -= 0.25
+        if slot == "bench" and eff_bonus <= 1:
+            want_renew_prob -= 0.22
+        if force_let_walk:
+            want_renew_prob = 0.18
+
+        is_loyalty = (seasons_p >= 2 and t_success >= 0.45 and r.random() < 0.45)
+        prop_yrs = choose_contract_years(
+            eff_bonus, age_next, is_partner=is_part, is_igl=is_igl, is_rookie=False, staggered_initial=False, rng=r
+        )
+        offer = calculate_dynamic_contract_offer(
+            bonus_rating=eff_bonus,
+            age=age_next,
+            is_flex=eff_flex,
+            is_igl=is_igl,
+            nationality=p.get("nationality", c_cc),
+            club_region_slug=reg_slug,
+            club_country_code=c_cc,
+            is_partner=is_part,
+            owner_tier=o_tier,
+            roster_slot=slot,
+            contract_years=prop_yrs,
+            salary_factor=s_factor,
+            champions_titles=int(acc.get("champions_titles", 0)),
+            masters_titles=int(acc.get("masters_titles", 0)),
+            ewc_gauntlet_titles=int(acc.get("ewc_gauntlet_titles", 0)),
+            intl_runners_up=int(acc.get("intl_runners_up", 0)),
+            regional_titles=int(acc.get("regional_titles", 0)),
+            tournament_mvps=int(acc.get("tournament_mvps", 0)),
+            mvp_count=int(acc.get("mvp_count", 0)),
+            svp_count=int(acc.get("svp_count", 0)),
+            world_poty_count=int(acc.get("world_poty_count", 0)),
+            world_top3_count=int(acc.get("world_top3_count", 0)),
+            world_top10_count=int(acc.get("world_top10_count", 0)),
+            regional_role_1st=int(acc.get("regional_role_1st", 0)),
+            regional_role_top3=int(acc.get("regional_role_top3", 0)),
+            intl_titles=int(acc.get("intl_titles", 0)),
+            is_loyalty_renewal=is_loyalty,
+            is_bidding_war=(eff_bonus >= 3 and not is_loyalty and r.random() < 0.35),
+            rng=r,
+        )
+        new_sal = int(offer["salary"])
+        delta = new_sal - old_sal
+        delta_pct = round((delta / max(1, old_sal)) * 100, 1)
+        action = "renew" if r.random() < max(0.10, min(0.96, want_renew_prob)) else "expire_to_fa"
+
+        if action == "renew":
+            end_yr = next_year + prop_yrs - 1
+            if int(offer.get("accolade_bonus_pct") or 0) >= 15 and delta >= 20:
+                acc_txt = " · ".join(offer.get("accolade_reasons", [])[:2])
+                reason = f"Đòi tăng lương nhờ danh hiệu/MVP ({acc_txt})"
+            elif delta >= 40:
+                reason = f"Thăng hạng / Đòi tăng lương mạnh sau mùa giải tốt ({offer['contract_type_meta']['label']})"
+            elif is_loyalty:
+                reason = f"Gắn bó {seasons_p} mùa — Chấp nhận hợp đồng tri ân ở lại {ccode}"
+            elif delta <= -25:
+                reason = f"Điều chỉnh giảm lương theo phong độ & độ tuổi mới"
+            else:
+                reason = f"CLB {ccode} gia hạn giữ chân {prop_yrs} năm ({next_year}–{end_yr})"
+        else:
+            end_yr = None
+            reason = f"Hết hạn hợp đồng cuối {c_end} — Không đạt thỏa thuận gia hạn, bước ra thị trường Tự do"
+
+        contracts.append({
+            "player_id": int(pid),
+            "ign": p.get("ign"),
+            "age": age_next,
+            "nationality_flag": p.get("nationality_flag", "🏳️"),
+            "nationality_name": p.get("nationality_name", ""),
+            "region_slug": reg_slug,
+            "club_id": cid,
+            "club_code": ccode,
+            "roster_slot": slot,
+            "primary_role": p.get("primary_role"),
+            "is_flex": eff_flex,
+            "is_igl": is_igl,
+            "bonus_rating": eff_bonus,
+            "old_salary": old_sal,
+            "old_contract_years": old_yrs,
+            "old_contract_end_year": int(c_end),
+            "action": action,
+            "proposed_salary": new_sal,
+            "proposed_years": prop_yrs,
+            "proposed_end_year": next_year + prop_yrs - 1,
+            "proposed_contract_type": offer["contract_type"],
+            "proposed_contract_type_label": offer["contract_type_meta"]["label"],
+            "proposed_buyout_fee": offer["buyout_fee"],
+            "proposed_signing_bonus": offer["signing_bonus"],
+            "proposed_total_value_k": offer["total_value_k"],
+            "accolade_bonus_pct": int(offer.get("accolade_bonus_pct") or 0),
+            "accolade_reasons": offer.get("accolade_reasons", []),
+            "accolade_tier_label": offer.get("accolade_tier_label", ""),
+            "salary_delta": delta,
+            "salary_delta_pct": delta_pct,
+            "reason": reason,
+            "approved": (action == "renew"),
+        })
+
     # 4. Sinh Tân binh Debut bù cho số người giải nghệ (+ bổ sung nhẹ nếu pool dưới mức tối thiểu)
     projected_active = active_count - len(retirements) + len(comebacks)
     min_rookies_needed = max(len(retirements) + 4, target_pool_size - projected_active)
@@ -676,12 +1280,14 @@ def evaluate_offseason_player_events(
             "comebacks_count": len(comebacks),
             "role_evolutions_count": len(role_evolutions),
             "rating_changes_count": len(rating_changes),
+            "contracts_count": len(contracts),
             "rookies_count": len(rookies),
         },
         "retirements": retirements,
         "comebacks": comebacks,
         "role_evolutions": role_evolutions,
         "rating_changes": rating_changes,
+        "contracts": contracts,
         "rookies": rookies,
     }
 
@@ -1002,6 +1608,10 @@ def generate_rostermania_plan(
         from_club: Optional[Dict[str, Any]] = None,
         to_club: Optional[Dict[str, Any]] = None,
         salary: int = 0,
+        contract_years: int = 0,
+        buyout_fee: int = 0,
+        contract_type: str = "",
+        signing_bonus: int = 0,
         featured: bool = False,
     ):
         moves.append({
@@ -1028,9 +1638,14 @@ def generate_rostermania_plan(
             "to_club_id": to_club["id"] if to_club else None,
             "to_club_code": to_club["short_code"] if to_club else None,
             "salary": int(salary),
+            "contract_years": int(contract_years or 0),
+            "contract_type": contract_type,
+            "buyout_fee": int(buyout_fee or 0),
+            "signing_bonus": int(signing_bonus or 0),
+            "total_value_k": int(salary) * max(1, int(contract_years or 1)) if int(contract_years or 0) > 0 else 0,
             "headline": headline,
             "reason": reason,
-            "is_featured": featured or (action_type in ("club_transfer", "stay_brotherhood", "stay_superteam")) or (player_d and clamp_bonus(player_d.get("bonus_rating", 0)) >= 3),
+            "is_featured": featured or (action_type in ("club_transfer", "stay_brotherhood", "stay_superteam")) or (player_d and clamp_bonus(player_d.get("bonus_rating", 0)) >= 3) or buyout_fee >= 300,
             "approved": True,
         })
 
@@ -1094,7 +1709,10 @@ def generate_rostermania_plan(
             age_pen = max(0, int(sp.get("age", 20)) - 25) * 1.4
             # Protect franchise +3..+5 stars unless full rebuild
             star_shield = -25.0 if (b >= 3 and cs["posture"] != "rebuild") else 0.0
-            return (5 - b) * 10.0 + dup + age_pen + star_shield + r.uniform(0.0, 2.5)
+            # Easier to part with expiring contracts than eating buyout on 3-year deals
+            c_end = sp.get("contract_end_year")
+            exp_bonus = 7.0 if (c_end is not None and int(c_end) < next_year) else (-4.0 if (c_end is not None and int(c_end) >= next_year + 1) else 0.0)
+            return (5 - b) * 10.0 + dup + age_pen + star_shield + exp_bonus + r.uniform(0.0, 2.5)
 
         ranked_drop = sorted(cs["starters"], key=_vuln, reverse=True)
         for target in ranked_drop[:cuts]:
@@ -1128,7 +1746,35 @@ def generate_rostermania_plan(
                 target_copy = dict(target)
                 target_copy["roster_slot"] = "free_agent"
                 target_copy["club_id"] = None
-                target_copy["salary"] = calculate_player_salary(b_val, bool(target.get("is_flex") or target.get("primary_role") == "Flex"), "free_agent")
+                target_copy["contract_years"] = 0
+                target_copy["contract_end_year"] = None
+                target_copy["contract_type"] = "free_agent"
+                target_copy["buyout_fee"] = 0
+                rel_acc = target.get("accolades_summary") or {}
+                target_copy["salary"] = calculate_dynamic_contract_offer(
+                    b_val, age=int(target.get("age", 20)),
+                    is_flex=bool(target.get("is_flex") or target.get("primary_role") == "Flex"),
+                    is_igl=bool(target.get("is_igl")),
+                    nationality=target.get("nationality", cs["country_code"]),
+                    club_region_slug=cs["region_slug"],
+                    roster_slot="free_agent",
+                    contract_years=0,
+                    salary_factor=float(target.get("salary_factor") or 1.0),
+                    champions_titles=int(rel_acc.get("champions_titles", 0)),
+                    masters_titles=int(rel_acc.get("masters_titles", 0)),
+                    ewc_gauntlet_titles=int(rel_acc.get("ewc_gauntlet_titles", 0)),
+                    intl_runners_up=int(rel_acc.get("intl_runners_up", 0)),
+                    regional_titles=int(rel_acc.get("regional_titles", 0)),
+                    tournament_mvps=int(rel_acc.get("tournament_mvps", 0)),
+                    mvp_count=int(rel_acc.get("mvp_count", 0)),
+                    svp_count=int(rel_acc.get("svp_count", 0)),
+                    world_poty_count=int(rel_acc.get("world_poty_count", 0)),
+                    world_top3_count=int(rel_acc.get("world_top3_count", 0)),
+                    world_top10_count=int(rel_acc.get("world_top10_count", 0)),
+                    regional_role_1st=int(rel_acc.get("regional_role_1st", 0)),
+                    regional_role_top3=int(rel_acc.get("regional_role_top3", 0)),
+                    deterministic=True,
+                )["salary"]
                 fa_pool.append(target_copy)
                 _record_move(
                     cs, "released", target_copy,
@@ -1206,7 +1852,57 @@ def generate_rostermania_plan(
                 if cb < min_b:
                     continue
                 c_is_flex = bool(cand_p.get("is_flex") or cand_p.get("primary_role") == "Flex")
-                new_sal = calculate_player_salary(cb, c_is_flex, "starter")
+                c_end = cand_p.get("contract_end_year")
+                yrs_left = max(0, int(c_end) - (next_year - 1)) if c_end is not None else 0
+                buyout_cost = int(cand_p.get("buyout_fee") or 0) if yrs_left > 0 else 0
+                if yrs_left > 0 and buyout_cost <= 0:
+                    buyout_cost = calculate_buyout_fee(
+                        int(cand_p.get("salary") or 60), yrs_left, cb,
+                        roster_slot=src_slot, is_partner=bool(src.get("is_partner")),
+                    )
+                # Rich clubs pay buyouts; budget-constrained clubs prefer bench/expiring targets
+                from engine.finance import get_owner_profile as _gop
+                buyer_loss_tol = int(_gop(int(buyer.get("owner_tier", 2)))["loss_tolerance_k"])
+                if buyout_cost > 0 and (int(buyer.get("cash_reserve", 900)) - buyout_cost) < -buyer_loss_tol:
+                    continue
+
+                new_yrs = choose_contract_years(
+                    cb, int(cand_p.get("age", 21)),
+                    is_partner=bool(buyer.get("is_partner")),
+                    is_igl=bool(cand_p.get("is_igl")),
+                    rng=r,
+                )
+                c_acc = cand_p.get("accolades_summary") or {}
+                offer = calculate_dynamic_contract_offer(
+                    bonus_rating=cb,
+                    age=int(cand_p.get("age", 21)),
+                    is_flex=c_is_flex,
+                    is_igl=bool(cand_p.get("is_igl")),
+                    nationality=cand_p.get("nationality", buyer["country_code"]),
+                    club_region_slug=buyer["region_slug"],
+                    club_country_code=buyer["country_code"],
+                    is_partner=bool(buyer.get("is_partner")),
+                    owner_tier=int(buyer.get("owner_tier", 2)),
+                    roster_slot="starter",
+                    contract_years=new_yrs,
+                    salary_factor=float(cand_p.get("salary_factor") or 1.0),
+                    champions_titles=int(c_acc.get("champions_titles", 0)),
+                    masters_titles=int(c_acc.get("masters_titles", 0)),
+                    ewc_gauntlet_titles=int(c_acc.get("ewc_gauntlet_titles", 0)),
+                    intl_runners_up=int(c_acc.get("intl_runners_up", 0)),
+                    regional_titles=int(c_acc.get("regional_titles", 0)),
+                    tournament_mvps=int(c_acc.get("tournament_mvps", 0)),
+                    mvp_count=int(c_acc.get("mvp_count", 0)),
+                    svp_count=int(c_acc.get("svp_count", 0)),
+                    world_poty_count=int(c_acc.get("world_poty_count", 0)),
+                    world_top3_count=int(c_acc.get("world_top3_count", 0)),
+                    world_top10_count=int(c_acc.get("world_top10_count", 0)),
+                    regional_role_1st=int(c_acc.get("regional_role_1st", 0)),
+                    regional_role_top3=int(c_acc.get("regional_role_top3", 0)),
+                    is_bidding_war=((cb >= 3 or int(c_acc.get("champions_titles", 0)) > 0 or int(c_acc.get("world_top3_count", 0)) > 0 or int(c_acc.get("world_poty_count", 0)) > 0) and r.random() < 0.45),
+                    rng=r,
+                )
+                new_sal = int(offer["salary"])
                 if new_sal > budget_avail:
                     continue
                 nat = cand_p.get("nationality", "")
@@ -1227,13 +1923,16 @@ def generate_rostermania_plan(
 
                 same_reg_bonus = 16.0 if cand_p.get("region_slug") == buyer["region_slug"] else 0.0
                 partner_pull = 8.0 if (buyer.get("is_partner") and not src.get("is_partner")) else 0.0
-                score = cb * 12.0 + same_reg_bonus + partner_pull + (6.0 if is_bench_target else 0.0) + (8.0 if not c_foreign else 0.0) + r.uniform(0.0, 4.0)
+                buyout_drag = min(14.0, buyout_cost / 65.0)
+                score = cb * 12.0 + same_reg_bonus + partner_pull + (6.0 if is_bench_target else 0.0) + (8.0 if not c_foreign else 0.0) - buyout_drag + r.uniform(0.0, 4.0)
                 if score > best_score:
                     best_score = score
-                    best_candidate = (src, cand_p, src_slot, new_sal)
+                    best_candidate = (src, cand_p, src_slot, offer, buyout_cost)
 
         if best_candidate:
-            src, cand_p, src_slot, new_sal = best_candidate
+            src, cand_p, src_slot, offer, buyout_cost = best_candidate
+            new_sal = int(offer["salary"])
+            new_yrs = int(offer["contract_years"])
             if swap_idx is not None:
                 # Outgoing player at buyer gets benched or released
                 outgoing = buyer["starters"].pop(swap_idx)
@@ -1255,6 +1954,10 @@ def generate_rostermania_plan(
                     out_copy = dict(outgoing)
                     out_copy["roster_slot"] = "free_agent"
                     out_copy["club_id"] = None
+                    out_copy["contract_years"] = 0
+                    out_copy["contract_end_year"] = None
+                    out_copy["contract_type"] = "free_agent"
+                    out_copy["buyout_fee"] = 0
                     out_copy["salary"] = calculate_player_salary(ob, bool(outgoing.get("is_flex") or outgoing.get("primary_role") == "Flex"), "free_agent")
                     fa_pool.append(out_copy)
                     _record_move(
@@ -1271,19 +1974,37 @@ def generate_rostermania_plan(
                 src["starters"].remove(cand_p)
                 src["poach_losses"] += 1
 
+            # Update in-memory treasury with buyout transfer
+            if buyout_cost > 0:
+                buyer["cash_reserve"] = int(buyer.get("cash_reserve", 900)) - buyout_cost
+                src["cash_reserve"] = int(src.get("cash_reserve", 900)) + buyout_cost
+
             moved_p = dict(cand_p)
             moved_p["club_id"] = buyer["id"]
             moved_p["roster_slot"] = "starter"
             moved_p["salary"] = new_sal
+            moved_p["contract_years"] = new_yrs
+            moved_p["contract_start_year"] = next_year
+            moved_p["contract_end_year"] = next_year + new_yrs - 1
+            moved_p["contract_type"] = offer["contract_type"]
+            moved_p["buyout_fee"] = offer["buyout_fee"]
+            moved_p["signing_bonus"] = offer["signing_bonus"]
             buyer["starters"].append(moved_p)
             locked_player_keys.add(_p_key(moved_p))
             club_transfers_done += 1
 
+            total_disp = format_usd_k_short(offer["total_value_k"])
+            buyout_note = f" · Buyout {format_usd_k_short(buyout_cost)}" if buyout_cost > 0 else " · Miễn phí"
+            hl_prefix = "💣 BOM TẤN BUYOUT" if buyout_cost >= 250 else "🔁 BOM TẤN"
             _record_move(
                 buyer, "club_transfer", moved_p,
-                f"🔁 BOM TẤN: {buyer['short_code']} chiêu mộ {cand_p['ign']} từ {src['short_code']}",
-                f"{'Rời ghế dự bị' if src_slot == 'bench' else 'Chuyển nhượng trực tiếp'} từ {src['name']} sang {buyer['name']} (${new_sal}K/mùa).",
-                from_club=src, to_club=buyer, salary=new_sal, featured=True,
+                f"{hl_prefix}: {buyer['short_code']} chiêu mộ {cand_p['ign']} từ {src['short_code']}",
+                f"{offer['contract_type_meta']['label']} · HĐ {new_yrs} năm ({next_year}–{next_year + new_yrs - 1}) · ${new_sal}K/năm (Tổng {total_disp}){buyout_note}.",
+                from_club=src, to_club=buyer,
+                salary=new_sal, contract_years=new_yrs,
+                buyout_fee=buyout_cost, contract_type=offer["contract_type"],
+                signing_bonus=offer["signing_bonus"],
+                featured=True,
             )
 
     # Phase 4: Fill Every Club Back to 5 Valid Starters (Bench Promotions -> FA Signings -> Academy Callups) + 6th-Man Bench Signings
@@ -1376,17 +2097,76 @@ def generate_rostermania_plan(
             if chosen_fa:
                 fa_pool.remove(chosen_fa)
                 signed_p = dict(chosen_fa)
+                fa_yrs = choose_contract_years(
+                    clamp_bonus(signed_p.get("bonus_rating", 0)),
+                    int(signed_p.get("age", 21)),
+                    is_partner=bool(cs.get("is_partner")),
+                    is_igl=bool(signed_p.get("is_igl")),
+                    rng=r,
+                )
+                fa_acc = signed_p.get("accolades_summary") or {}
+                fa_offer = calculate_dynamic_contract_offer(
+                    bonus_rating=clamp_bonus(signed_p.get("bonus_rating", 0)),
+                    age=int(signed_p.get("age", 21)),
+                    is_flex=bool(signed_p.get("is_flex") or signed_p.get("primary_role") == "Flex"),
+                    is_igl=bool(signed_p.get("is_igl")),
+                    nationality=signed_p.get("nationality", cs["country_code"]),
+                    club_region_slug=cs["region_slug"],
+                    club_country_code=cs["country_code"],
+                    is_partner=bool(cs.get("is_partner")),
+                    owner_tier=int(cs.get("owner_tier", 2)),
+                    roster_slot="starter",
+                    contract_years=fa_yrs,
+                    salary_factor=float(signed_p.get("salary_factor") or 1.0),
+                    champions_titles=int(fa_acc.get("champions_titles", 0)),
+                    masters_titles=int(fa_acc.get("masters_titles", 0)),
+                    ewc_gauntlet_titles=int(fa_acc.get("ewc_gauntlet_titles", 0)),
+                    intl_runners_up=int(fa_acc.get("intl_runners_up", 0)),
+                    regional_titles=int(fa_acc.get("regional_titles", 0)),
+                    tournament_mvps=int(fa_acc.get("tournament_mvps", 0)),
+                    mvp_count=int(fa_acc.get("mvp_count", 0)),
+                    svp_count=int(fa_acc.get("svp_count", 0)),
+                    world_poty_count=int(fa_acc.get("world_poty_count", 0)),
+                    world_top3_count=int(fa_acc.get("world_top3_count", 0)),
+                    world_top10_count=int(fa_acc.get("world_top10_count", 0)),
+                    regional_role_1st=int(fa_acc.get("regional_role_1st", 0)),
+                    regional_role_top3=int(fa_acc.get("regional_role_top3", 0)),
+                    is_bidding_war=((clamp_bonus(signed_p.get("bonus_rating", 0)) >= 3 or int(fa_acc.get("champions_titles", 0)) > 0 or int(fa_acc.get("world_top3_count", 0)) > 0 or int(fa_acc.get("world_poty_count", 0)) > 0) and r.random() < 0.35),
+                    rng=r,
+                )
+                # Ensure signing fits strict budget_now (fallback to base salary / 3yr discount if needed)
+                fa_sal = int(fa_offer["salary"])
+                if fa_sal > budget_now:
+                    base_fit = calculate_player_salary(
+                        signed_p.get("bonus_rating", 0),
+                        bool(signed_p.get("is_flex") or signed_p.get("primary_role") == "Flex"),
+                        "starter",
+                    )
+                    fa_sal = min(budget_now, base_fit)
+                    fa_offer["salary"] = max(40, fa_sal)
+                    fa_offer["total_value_k"] = fa_offer["salary"] * fa_yrs
+                    fa_offer["buyout_fee"] = calculate_buyout_fee(
+                        fa_offer["salary"], fa_yrs, clamp_bonus(signed_p.get("bonus_rating", 0)),
+                        roster_slot="starter", is_partner=bool(cs.get("is_partner")),
+                    )
                 signed_p["club_id"] = cs["id"]
                 signed_p["roster_slot"] = "starter"
-                signed_p["salary"] = calculate_player_salary(
-                    signed_p.get("bonus_rating", 0), bool(signed_p.get("is_flex") or signed_p.get("primary_role") == "Flex"), "starter"
-                )
+                signed_p["salary"] = fa_offer["salary"]
+                signed_p["contract_years"] = fa_yrs
+                signed_p["contract_start_year"] = next_year
+                signed_p["contract_end_year"] = next_year + fa_yrs - 1
+                signed_p["contract_type"] = fa_offer["contract_type"]
+                signed_p["buyout_fee"] = fa_offer["buyout_fee"]
+                signed_p["signing_bonus"] = fa_offer["signing_bonus"]
                 cs["starters"].append(signed_p)
                 _record_move(
                     cs, "signed_fa", signed_p,
                     f"🛒 {cs['short_code']} ký {signed_p['ign']} ({signed_p['primary_role']}, +{clamp_bonus(signed_p.get('bonus_rating', 0))})",
-                    f"Chiêu mộ từ thị trường Tự do (${signed_p['salary']}K/mùa).",
+                    f"{fa_offer['contract_type_meta']['label']} · HĐ {fa_yrs} năm · ${signed_p['salary']}K/năm (Tổng {format_usd_k_short(fa_offer['total_value_k'])}).",
                     to_club=cs, salary=signed_p["salary"],
+                    contract_years=fa_yrs, buyout_fee=0,
+                    contract_type=fa_offer["contract_type"],
+                    signing_bonus=fa_offer["signing_bonus"],
                 )
             else:
                 role_pick = needed[0] if needed else "Flex"
@@ -1400,16 +2180,23 @@ def generate_rostermania_plan(
                     age=r.randint(17, 19),
                     rng=r,
                 )
+                rk_yrs = choose_contract_years(0, int(rk["age"]), is_partner=bool(cs.get("is_partner")), is_rookie=True, rng=r)
+                rk_sal = _round_k5(r.randint(45, 65), minimum=40, maximum=60)
                 rk["temp_key"] = f"acad_{next_year}_{cs['id']}_{guard}"
                 rk["club_id"] = cs["id"]
                 rk["roster_slot"] = "starter"
-                rk["salary"] = 60
+                rk["salary"] = rk_sal
+                rk["contract_years"] = rk_yrs
+                rk["contract_start_year"] = next_year
+                rk["contract_end_year"] = next_year + rk_yrs - 1
+                rk["contract_type"] = "rookie"
+                rk["buyout_fee"] = calculate_buyout_fee(rk_sal, rk_yrs, 0, roster_slot="starter", is_partner=bool(cs.get("is_partner")))
                 cs["starters"].append(rk)
                 _record_move(
                     cs, "academy_callup", rk,
                     f"🌱 {cs['short_code']} đôn tân binh {rk['ign']} từ đội trẻ ({rk['primary_role']})",
-                    f"Lấp đội hình thi đấu mùa {next_year} ($60K/mùa).",
-                    to_club=cs, salary=60,
+                    f"HĐ Tân binh {rk_yrs} năm · ${rk_sal}K/năm (Tổng {format_usd_k_short(rk_sal * rk_yrs)}).",
+                    to_club=cs, salary=rk_sal, contract_years=rk_yrs, contract_type="rookie",
                 )
 
         # Optional 6th-man Bench Signing for wealthy Partner clubs
@@ -1424,14 +2211,25 @@ def generate_rostermania_plan(
             if eligible_bench:
                 pick_b = max(eligible_bench, key=lambda x: (clamp_bonus(x.get("bonus_rating", 0)), -int(x.get("age", 20))))
                 fa_pool.remove(pick_b)
+                b_yrs = choose_contract_years(clamp_bonus(pick_b.get("bonus_rating", 0)), int(pick_b.get("age", 20)), is_partner=True, is_rookie=True, rng=r)
                 b_sal = calculate_player_salary(pick_b.get("bonus_rating", 0), bool(pick_b.get("is_flex") or pick_b.get("primary_role") == "Flex"), "bench")
-                signed_b = {**pick_b, "club_id": cs["id"], "roster_slot": "bench", "salary": b_sal}
+                signed_b = {
+                    **pick_b,
+                    "club_id": cs["id"],
+                    "roster_slot": "bench",
+                    "salary": b_sal,
+                    "contract_years": b_yrs,
+                    "contract_start_year": next_year,
+                    "contract_end_year": next_year + b_yrs - 1,
+                    "contract_type": "rookie" if int(pick_b.get("age", 20)) <= 20 else "standard",
+                    "buyout_fee": calculate_buyout_fee(b_sal, b_yrs, clamp_bonus(pick_b.get("bonus_rating", 0)), roster_slot="bench", is_partner=True),
+                }
                 cs["bench"].append(signed_b)
                 _record_move(
                     cs, "signed_fa", signed_b,
                     f"🪑 {cs['short_code']} ký dự bị chiến lược {signed_b['ign']} (6-Man Roster)",
-                    f"Bổ sung chiều sâu đội hình (+{clamp_bonus(signed_b.get('bonus_rating', 0))}, lương dự bị ${b_sal}K).",
-                    to_club=cs, salary=b_sal,
+                    f"Bổ sung chiều sâu (+{clamp_bonus(signed_b.get('bonus_rating', 0))}, HĐ {b_yrs} năm · ${b_sal}K/năm).",
+                    to_club=cs, salary=b_sal, contract_years=b_yrs, contract_type=signed_b["contract_type"],
                 )
 
     action_priority = {

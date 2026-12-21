@@ -462,12 +462,20 @@ class TestPlayerSystemV2(unittest.TestCase):
             campaign_id=camp.id, club_id=gen.id, status='active', roster_slot='starter'
         ).all()
         gen_drop = next((p for p in gen_starters if p.primary_role == star.primary_role), gen_starters[-1])
-        # Create a 0-bonus flex teammate if needed or ensure GEN fits cap cleanly
+        # Ensure GEN has salary cap headroom in this synthetic transfer test
+        # (use explicit contract_terms salary so random salary_factor/accolades don't flake cap checks)
+        gen_cs = CampaignClubState.query.filter_by(campaign_id=camp.id, club_id=gen.id).first()
         star.is_flex = True
         star.salary = calculate_player_salary(star.bonus_rating, True, 'starter')
-        db.session.commit()
         gen_new_ids = [p.id for p in gen_starters if p.id != gen_drop.id] + [star.id]
-        update_club_roster_bulk(camp.id, gen.id, starter_ids=gen_new_ids, bench_ids=[])
+        projected_gen = sum(p.salary for p in gen_starters if p.id != gen_drop.id) + star.salary
+        if gen_cs and (gen_cs.salary_cap or 1200) < projected_gen + 100:
+            gen_cs.salary_cap = projected_gen + 100
+        db.session.commit()
+        update_club_roster_bulk(
+            camp.id, gen.id, starter_ids=gen_new_ids, bench_ids=[],
+            contract_terms={str(star.id): {'salary': star.salary}},
+        )
 
         # 4. Preseason events (role evolution + rating change + retirement + comeback) log timeline
         commit_preseason_personnel_decisions(

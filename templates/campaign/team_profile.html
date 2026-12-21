@@ -423,7 +423,7 @@
               <th style="text-align: center;">Tuổi</th>
               <th>Vai trò</th>
               <th style="text-align: center;">Bonus</th>
-              <th style="text-align: right;">Lương/mùa</th>
+              <th style="text-align: right;">Lương / Hợp đồng</th>
               <th>Ghi chú sự nghiệp</th>
             </tr>
           </thead>
@@ -460,7 +460,24 @@
                 <div style="font-size: 0.72em; color: #fb923c; font-weight: 700;" title="Cảnh báo phong độ">⚠️{{ p.warning_points }}/{{ p.warning_threshold or 3 }}</div>
                 {% endif %}
               </td>
-              <td style="text-align: right; font-weight: 700; color: #34d399;">${{ p.salary }}K</td>
+              <td style="text-align: right;" title="{{ p.contract_type_label or 'Chuẩn' }} · Thị trường: ${{ p.market_salary or p.salary }}K/n · Tổng HĐ: {% if (p.contract_total_value_k or 0) >= 1000 %}${{ '%.2f'|format(p.contract_total_value_k / 1000.0) }}M{% else %}${{ p.contract_total_value_k or p.salary }}K{% endif %}{% if p.buyout_fee %} · Buyout: {% if p.buyout_fee >= 1000 %}${{ '%.2f'|format(p.buyout_fee / 1000.0) }}M{% else %}${{ p.buyout_fee }}K{% endif %}{% endif %}{% if (p.accolade_bonus_pct or 0) > 0 %} · Danh hiệu/MVP +{{ p.accolade_bonus_pct }}% ({{ (p.accolade_reasons or [])|join(', ') }}){% endif %}">
+                <div style="font-weight: 800; color: #34d399;">${{ p.salary }}K<span style="font-size:0.75em;color:var(--dim);font-weight:500;">/n</span></div>
+                <div style="font-size: 0.72em; margin-top: 2px; display: flex; justify-content: flex-end; gap: 4px; align-items: center; flex-wrap: wrap;">
+                  {% if (p.accolade_bonus_pct or 0) > 0 %}
+                  <span style="padding:0 4px;border-radius:3px;background:rgba(251,191,36,0.16);color:#fbbf24;font-weight:800;" title="{{ (p.accolade_reasons or [])|join(' · ') }}">🏆+{{ p.accolade_bonus_pct }}%</span>
+                  {% endif %}
+                  <span style="color: {{ '#fb923c' if p.is_expiring else '#94a3b8' }}; font-weight: {{ '800' if p.is_expiring else '600' }};">
+                    {% if p.is_expiring %}⏰{% endif %}{{ p.contract_years or 1 }}n{% if p.contract_end_year %}→{{ p.contract_end_year % 100 }}{% endif %}
+                  </span>
+                  {% if p.contract_value_tag in ('steal', 'value') %}
+                  <span title="{{ p.contract_value_label }}">💎</span>
+                  {% elif p.contract_value_tag == 'albatross' %}
+                  <span title="{{ p.contract_value_label }}">💸</span>
+                  {% elif p.contract_value_tag == 'overpaid' %}
+                  <span title="{{ p.contract_value_label }}">⚠️</span>
+                  {% endif %}
+                </div>
+              </td>
               <td style="color: var(--dim); font-size: 0.84em;">{{ p.career_note or '-' }}</td>
             </tr>
             {% endfor %}

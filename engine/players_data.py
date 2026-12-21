@@ -29,6 +29,61 @@ SALARY_BY_BONUS: Dict[int, int] = {
 
 FLEX_SALARY_MULTIPLIER: float = 1.15
 BENCH_SALARY_MULTIPLIER: float = 0.50
+IGL_SALARY_MULTIPLIER: float = 1.10
+IMPORT_SALARY_MULTIPLIER: float = 1.08
+
+# Hệ số điều chỉnh theo thời hạn hợp đồng (1 năm linh hoạt đắt hơn; 3 năm khóa dài hạn chiết khấu AAV)
+CONTRACT_TERM_MULTIPLIER: Dict[int, float] = {
+    1: 1.05,
+    2: 1.00,
+    3: 0.93,
+}
+
+# Hệ số mặt bằng lương thực tế theo từng Quốc gia / Tiểu khu vực VCT
+COUNTRY_SALARY_MULTIPLIER: Dict[str, float] = {
+    # AMERICAS (NA trả lương cao nhất thế giới VALORANT)
+    "NA_WEST": 1.16,
+    "NA_EAST": 1.15,
+    "NA_NORTH": 1.10,
+    "BR": 0.92,
+    "LATAM": 0.85,
+    # PACIFIC
+    "KR": 1.07,
+    "JP": 1.04,
+    "SG_MY": 0.92,
+    "TH": 0.86,
+    "ID": 0.84,
+    "PH": 0.84,
+    "VN": 0.84,
+    "SA": 0.82,
+    # EMEA
+    "FR": 1.03,
+    "EU_WEST": 1.04,
+    "UK_NORD": 1.03,
+    "ES": 0.98,
+    "DACH": 0.99,
+    "TR": 0.93,
+    "CIS_MENA": 0.92,
+    # CHINA
+    "CN_SH": 1.08,
+    "CN_BJ": 1.07,
+    "CN_SZ": 1.03,
+    "CN_HZ": 1.02,
+    "CN_CS": 0.94,
+    "CN_CD": 0.93,
+}
+
+CONTRACT_TYPES_META: Dict[str, Dict[str, str]] = {
+    "supermax": {"label": "🔥 Supermax", "color": "#f43f5e", "bg": "rgba(244,63,94,0.16)"},
+    "franchise": {"label": "👑 Franchise", "color": "#fbbf24", "bg": "rgba(251,191,36,0.16)"},
+    "import_deal": {"label": "✈️ Ngoại Binh", "color": "#38bdf8", "bg": "rgba(56,189,248,0.16)"},
+    "loyalty": {"label": "🤝 Tri Ân", "color": "#34d399", "bg": "rgba(52,211,153,0.16)"},
+    "rookie": {"label": "🌱 Tân Binh", "color": "#a3e635", "bg": "rgba(163,230,53,0.15)"},
+    "bridge": {"label": "⚡ 1 Năm Thử Lửa", "color": "#c084fc", "bg": "rgba(192,132,252,0.16)"},
+    "standard": {"label": "📝 Tiêu Chuẩn", "color": "#cbd5e1", "bg": "rgba(148,163,184,0.14)"},
+    "free_agent": {"label": "🛒 Tự Do", "color": "#4ade80", "bg": "rgba(16,185,129,0.14)"},
+    "retired": {"label": "🕊️ Giải Nghệ", "color": "#94a3b8", "bg": "rgba(148,163,184,0.12)"},
+}
 
 # Quỹ lương trần hàng năm ($K) dựa theo Vị thế Partner và Org Tier (từ CLUB_COUNTRY_MAP)
 SALARY_CAP_CONFIG: Dict[str, Dict[int, int]] = {
@@ -482,6 +537,101 @@ def is_real_life_igl(ign: str | None) -> bool:
     if not ign:
         return False
     return str(ign).strip().lower() in REAL_LIFE_IGL_LOWER
+
+
+# Thành tích VCT Quốc tế thực tế (2021–2026) để định giá lương & hợp đồng sát thực tế ngay từ đầu chiến dịch.
+# Sẽ tự động CỘNG DỒN thêm mọi cúp / Match MVP / SVP mới mà tuyển thủ giành được trong chiến dịch.
+REAL_LIFE_ACCOLADES: Dict[str, Dict[str, int]] = {
+    # Champions Winners & Finals MVPs (2021–2026)
+    "cNed": {"champions_titles": 1},
+    "aspas": {"champions_titles": 1},
+    "Less": {"champions_titles": 1},
+    "saadhak": {"champions_titles": 1},
+    "pANcada": {"champions_titles": 1, "tournament_mvps": 1},
+    "Ethan": {"champions_titles": 2},
+    "jawgemo": {"champions_titles": 1},
+    "C0M": {"champions_titles": 1},
+    "Demon1": {"champions_titles": 1, "tournament_mvps": 1},
+    "ZmjjKK": {"champions_titles": 1, "tournament_mvps": 1},
+    "Smoggy": {"champions_titles": 1},
+    "S1Mon": {"champions_titles": 1},
+    "CHICHOO": {"champions_titles": 1},
+    "nobody": {"champions_titles": 1},
+    "mada": {"champions_titles": 1},
+    "s0m": {"champions_titles": 1},
+    "skuba": {"champions_titles": 1},
+    "brawk": {"champions_titles": 1, "tournament_mvps": 1},
+    "artzin": {"champions_titles": 1},
+    "cortezia": {"champions_titles": 1},
+    "basic": {"champions_titles": 1},
+    "DaviH": {"champions_titles": 1},
+    "tkzin": {"champions_titles": 1},
+    "erde": {"tournament_mvps": 1},
+    # Masters / LOCK//IN Winners & MVPs (2021–2026)
+    "Chronicle": {"masters_titles": 3},
+    "nAts": {"masters_titles": 1},
+    "TenZ": {"masters_titles": 2, "tournament_mvps": 1},
+    "yay": {"masters_titles": 1, "tournament_mvps": 1},
+    "crashies": {"masters_titles": 1},
+    "Marved": {"masters_titles": 1},
+    "Shao": {"masters_titles": 1},
+    "SUYGETSU": {"masters_titles": 1, "tournament_mvps": 1},
+    "Boaster": {"masters_titles": 2},
+    "Derke": {"masters_titles": 2, "tournament_mvps": 2},
+    "Alfajer": {"masters_titles": 2},
+    "Leo": {"masters_titles": 2},
+    "zekken": {"masters_titles": 1, "tournament_mvps": 1},
+    "johnqt": {"masters_titles": 1},
+    "t3xture": {"masters_titles": 1, "tournament_mvps": 1},
+    "Karon": {"masters_titles": 1},
+    "Lakia": {"masters_titles": 1},
+    "stax": {"masters_titles": 1},
+    "iZu": {"masters_titles": 1},
+    "f0rsakeN": {"masters_titles": 1, "tournament_mvps": 1},
+    "d4v41": {"masters_titles": 1},
+    "mindfreak": {"masters_titles": 1},
+    "something": {"masters_titles": 1},
+    "Jinggg": {"masters_titles": 1},
+    "Rb": {"masters_titles": 1},
+    "UdoTan": {"masters_titles": 1},
+    "Ivy": {"masters_titles": 1},
+    "Francis": {"masters_titles": 1},
+    "Xross": {"masters_titles": 1},
+    "Dambi": {"tournament_mvps": 1},
+    "kiNgg": {"masters_titles": 1},
+    "Sato": {"masters_titles": 1},
+    "blowz": {"masters_titles": 1},
+    "Neon": {"masters_titles": 1, "tournament_mvps": 1},
+    "spikeziN": {"masters_titles": 1},
+}
+REAL_LIFE_ACCOLADES_LOWER: Dict[str, Dict[str, int]] = {
+    k.lower(): dict(v) for k, v in REAL_LIFE_ACCOLADES.items()
+}
+
+
+def get_real_life_accolades(ign: str | None) -> Dict[str, int]:
+    """Trả về bản sao thành tích VCT thực tế (2021–2026) cho tuyển thủ nếu có."""
+    base = {
+        "champions_titles": 0,
+        "masters_titles": 0,
+        "ewc_gauntlet_titles": 0,
+        "intl_runners_up": 0,
+        "regional_titles": 0,
+        "tournament_mvps": 0,
+        "mvp_count": 0,
+        "svp_count": 0,
+        "world_poty_count": 0,
+        "world_top3_count": 0,
+        "world_top10_count": 0,
+        "regional_role_1st": 0,
+        "regional_role_top3": 0,
+    }
+    if not ign:
+        return base
+    hit = REAL_LIFE_ACCOLADES_LOWER.get(str(ign).strip().lower())
+    if hit:
+        base.update(hit)
+    return base
 
 
 # ─────────────────────────────────────────────────────────────────────────────

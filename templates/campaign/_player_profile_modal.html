@@ -228,11 +228,13 @@
       slot_change: { icon: '🔄', color: '#a78bfa', label: 'VỊ TRÍ' },
       released: { icon: '🚪', color: '#94a3b8', label: 'TỰ DO' },
       role_evolution: { icon: '🧬', color: '#fbbf24', label: 'TIẾN HÓA' },
+      award: { icon: '🏅', color: '#fbbf24', label: 'GIẢI THƯỞNG' },
       rating_change: { icon: '📈', color: '#34d399', label: 'PHONG ĐỘ' },
       merit_star: { icon: '⭐', color: '#fbbf24', label: 'THƯỞNG ẢO' },
       warning_strike: { icon: '⚠️', color: '#f97316', label: 'CẢNH CÁO' },
       retired: { icon: '🕊️', color: '#fb7185', label: 'GIẢI NGHỆ' },
       comeback: { icon: '🔥', color: '#f59e0b', label: 'COMEBACK' },
+      contract: { icon: '📝', color: '#fbbf24', label: 'HỢP ĐỒNG' },
     };
     return map[evType] || { icon: '📌', color: '#38bdf8', label: 'SỰ KIỆN' };
   }
@@ -299,6 +301,89 @@
       }
     } catch (err) {
       alert('Lỗi cập nhật IGL: ' + (err.message || err));
+    }
+  };
+
+  function fmtKShort(k) {
+    const v = Number(k || 0);
+    if (Math.abs(v) >= 1000) return `$${(v / 1000).toFixed(2)}M`;
+    return `$${Math.round(v)}K`;
+  }
+
+  window.ppmToggleContractEditor = function () {
+    const panel = document.getElementById('ppm-contract-editor');
+    if (!panel) return;
+    panel.style.display = (panel.style.display === 'none' || !panel.style.display) ? 'block' : 'none';
+    if (panel.style.display === 'block') window.ppmUpdateContractPreview();
+  };
+
+  window.ppmSelectContractYears = function (yrs) {
+    const hid = document.getElementById('ppm-ce-years');
+    if (hid) hid.value = String(yrs);
+    [1, 2, 3].forEach(y => {
+      const btn = document.getElementById(`ppm-ce-yr-${y}`);
+      if (btn) {
+        const active = (y === yrs);
+        btn.style.background = active ? 'rgba(251,191,36,0.22)' : 'rgba(15,23,42,0.8)';
+        btn.style.borderColor = active ? '#fbbf24' : 'rgba(148,163,184,0.3)';
+        btn.style.color = active ? '#fde68a' : '#cbd5e1';
+      }
+    });
+    window.ppmUpdateContractPreview();
+  };
+
+  window.ppmUpdateContractPreview = function () {
+    const yrs = Number(document.getElementById('ppm-ce-years')?.value || 1);
+    const sal = Number(document.getElementById('ppm-ce-salary')?.value || 60);
+    const prev = document.getElementById('ppm-ce-preview');
+    if (prev) {
+      const total = sal * Math.max(1, yrs);
+      prev.textContent = `Tổng giá trị HĐ: ${fmtKShort(total)} (${yrs} năm × ${fmtKShort(sal)}/năm)`;
+    }
+  };
+
+  window.ppmSaveContract = async function (autoRecalc = false) {
+    const prof = PPM_STATE.profile;
+    const cid = PPM_STATE.campaignId;
+    const pid = PPM_STATE.playerId;
+    if (!prof || !prof.player || !cid || !pid) return;
+    const yrs = Number(document.getElementById('ppm-ce-years')?.value || prof.player.contract_years || 1);
+    const salRaw = document.getElementById('ppm-ce-salary')?.value;
+    const boRaw = document.getElementById('ppm-ce-buyout')?.value;
+    const ctype = document.getElementById('ppm-ce-type')?.value || '';
+    const payload = {
+      contract_years: yrs,
+      auto_recalc: !!autoRecalc,
+    };
+    if (!autoRecalc) {
+      if (salRaw !== '' && salRaw !== null && salRaw !== undefined) payload.salary = Number(salRaw);
+      if (boRaw !== '' && boRaw !== null && boRaw !== undefined) payload.buyout_fee = Number(boRaw);
+      if (ctype) payload.contract_type = ctype;
+    }
+    try {
+      const resp = await fetch(`/api/campaign/${cid}/players/${pid}/contract`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const res = await resp.json();
+      if (!resp.ok || !res.success || !res.player) {
+        throw new Error(res.error || 'Không thể cập nhật hợp đồng');
+      }
+      prof.player = res.player;
+      // Refresh full profile so timeline shows new contract event
+      const r2 = await fetch(`/api/campaign/${cid}/players/${pid}/profile`);
+      const d2 = await r2.json();
+      if (r2.ok && d2.success && d2.profile) PPM_STATE.profile = d2.profile;
+      renderFullPlayerProfile();
+      if (typeof window.phmLoadPlayers === 'function' && document.getElementById('players-hub-modal')?.style.display === 'flex') {
+        window.phmLoadPlayers();
+      }
+      if (typeof window.crmReload === 'function' && document.getElementById('club-roster-modal')?.style.display === 'flex') {
+        window.crmReload();
+      }
+    } catch (err) {
+      alert('Lỗi hợp đồng: ' + (err.message || err));
     }
   };
 
@@ -398,9 +483,69 @@
         <div style="margin-top:8px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
           ${statusPill}
           <span style="font-size:0.82em; color:#94a3b8;">
-            ${esc(p.nationality_name)} · ${Number(p.age)} tuổi · Debut ${Number(p.debut_year || 2027)} · Lương hiện tại <strong style="color:#34d399;">$${Number(p.salary || 60)}K/mùa</strong>
+            ${esc(p.nationality_name)} · ${Number(p.age)} tuổi · Debut ${Number(p.debut_year || 2027)}
           </span>
         </div>
+        ${p.status !== 'retired' ? `
+        <div style="margin-top:9px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 11px; border-radius:8px; background:rgba(15,23,42,0.72); border:1px solid rgba(251,191,36,0.28); font-size:0.8em;">
+          <span style="font-weight:900; color:#34d399; font-size:1.05em;">${fmtKShort(p.salary)}/năm</span>
+          ${p.status === 'active' ? `
+            <span style="color:#cbd5e1;">· HĐ <strong>${Number(p.contract_years || 1)} năm</strong> (${Number(p.contract_start_year || 2027)}–${Number(p.contract_end_year || 2027)})</span>
+            <span style="color:#fbbf24; font-weight:800;">· Tổng ${fmtKShort(p.contract_total_value_k || p.salary)}</span>
+            <span style="padding:1px 7px; border-radius:99px; font-size:0.9em; font-weight:800; background:${p.is_expiring ? 'rgba(245,158,11,0.2)' : 'rgba(56,189,248,0.14)'}; color:${p.is_expiring ? '#fbbf24' : '#7dd3fc'};">
+              ${p.is_expiring ? '⏰ Hết hạn cuối mùa' : `Còn ${Number(p.years_remaining || 1)} mùa`}
+            </span>
+            <span style="color:#94a3b8;">· Buyout <strong style="color:#f472b6;">${fmtKShort(p.buyout_fee || 0)}</strong></span>
+          ` : `<span style="color:#94a3b8;">· Giá thị trường dự kiến: <strong style="color:#cbd5e1;">${fmtKShort(p.market_salary || p.salary)}/năm</strong></span>`}
+          <span style="padding:1px 7px; border-radius:5px; font-weight:800; background:rgba(255,255,255,0.06); color:${esc(p.contract_type_color || '#cbd5e1')};">${esc(p.contract_type_label || '📝 Tiêu Chuẩn')}</span>
+          ${p.status === 'active' ? `<span style="padding:1px 7px; border-radius:5px; font-weight:800; background:rgba(255,255,255,0.06); color:${esc(p.contract_value_color || '#cbd5e1')};" title="So với giá thị trường ${fmtKShort(p.market_salary || p.salary)}/năm">${esc(p.contract_value_label || '')}</span>` : ''}
+          <button type="button" onclick="ppmToggleContractEditor()" style="margin-left:auto; padding:3px 9px; border-radius:6px; background:rgba(251,191,36,0.16); border:1px solid rgba(251,191,36,0.45); color:#fde68a; font-weight:800; cursor:pointer; font-size:0.92em;">
+            📝 Sửa / Gia Hạn HĐ
+          </button>
+          ${Number(p.accolade_bonus_pct || 0) > 0 ? `
+          <div style="width:100%; margin-top:3px; padding-top:6px; border-top:1px dashed rgba(251,191,36,0.22); display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:0.94em;">
+            <span style="padding:1px 7px; border-radius:99px; background:rgba(251,191,36,0.18); color:#fde68a; font-weight:800;">
+              ${esc(p.accolade_tier_label || '🏆 Danh Hiệu')} · +${Number(p.accolade_bonus_pct)}% giá trị lương
+            </span>
+            ${(p.accolade_reasons || []).map(rs => `<span style="padding:1px 6px; border-radius:4px; background:rgba(255,255,255,0.06); color:#cbd5e1;">${esc(rs)}</span>`).join('')}
+          </div>` : ''}
+        </div>
+        <div id="ppm-contract-editor" style="display:none; margin-top:8px; padding:11px 13px; border-radius:8px; background:rgba(30,41,59,0.92); border:1px solid rgba(251,191,36,0.4); font-size:0.8em;">
+          <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
+            ${p.status === 'active' ? `
+            <div>
+              <div style="color:#94a3b8; margin-bottom:4px; font-weight:700;">Thời hạn HĐ</div>
+              <input type="hidden" id="ppm-ce-years" value="${Number(p.contract_years || 1)}">
+              <div style="display:flex; gap:4px;">
+                ${[1, 2, 3].map(y => `<button type="button" id="ppm-ce-yr-${y}" onclick="ppmSelectContractYears(${y})" style="padding:5px 10px; border-radius:5px; border:1px solid ${Number(p.contract_years || 1) === y ? '#fbbf24' : 'rgba(148,163,184,0.3)'}; background:${Number(p.contract_years || 1) === y ? 'rgba(251,191,36,0.22)' : 'rgba(15,23,42,0.8)'}; color:${Number(p.contract_years || 1) === y ? '#fde68a' : '#cbd5e1'}; font-weight:800; cursor:pointer;">${y} năm</button>`).join('')}
+              </div>
+            </div>` : `<input type="hidden" id="ppm-ce-years" value="0">`}
+            <div>
+              <div style="color:#94a3b8; margin-bottom:4px; font-weight:700;">Lương/năm ($K)</div>
+              <input type="number" id="ppm-ce-salary" min="25" max="950" step="5" value="${Number(p.salary || 60)}" oninput="ppmUpdateContractPreview()" style="width:92px; padding:5px 8px; border-radius:5px; background:#0f172a; border:1px solid rgba(148,163,184,0.35); color:#fff; font-weight:800;">
+            </div>
+            ${p.status === 'active' ? `
+            <div>
+              <div style="color:#94a3b8; margin-bottom:4px; font-weight:700;">Buyout ($K)</div>
+              <input type="number" id="ppm-ce-buyout" min="0" max="3000" step="10" value="${Number(p.buyout_fee || 0)}" style="width:92px; padding:5px 8px; border-radius:5px; background:#0f172a; border:1px solid rgba(148,163,184,0.35); color:#f472b6; font-weight:800;">
+            </div>
+            <div>
+              <div style="color:#94a3b8; margin-bottom:4px; font-weight:700;">Loại HĐ</div>
+              <select id="ppm-ce-type" style="padding:5px 8px; border-radius:5px; background:#0f172a; border:1px solid rgba(148,163,184,0.35); color:#fff;">
+                <option value="standard" ${p.contract_type === 'standard' ? 'selected' : ''}>📝 Tiêu Chuẩn</option>
+                <option value="bridge" ${p.contract_type === 'bridge' ? 'selected' : ''}>⚡ 1 Năm Thử Lửa</option>
+                <option value="franchise" ${p.contract_type === 'franchise' ? 'selected' : ''}>👑 Franchise</option>
+                <option value="supermax" ${p.contract_type === 'supermax' ? 'selected' : ''}>🔥 Supermax</option>
+                <option value="loyalty" ${p.contract_type === 'loyalty' ? 'selected' : ''}>🤝 Tri Ân</option>
+                <option value="rookie" ${p.contract_type === 'rookie' ? 'selected' : ''}>🌱 Tân Binh</option>
+                <option value="import_deal" ${p.contract_type === 'import_deal' ? 'selected' : ''}>✈️ Ngoại Binh</option>
+              </select>
+            </div>` : ''}
+            <button type="button" onclick="ppmSaveContract(true)" style="padding:6px 10px; border-radius:6px; background:rgba(56,189,248,0.16); border:1px solid rgba(56,189,248,0.45); color:#7dd3fc; font-weight:800; cursor:pointer;" title="Tự tính lương & buyout theo giá thị trường thực tế">⚡ Giá Thị Trường</button>
+            <button type="button" onclick="ppmSaveContract(false)" style="padding:6px 12px; border-radius:6px; background:#10b981; border:none; color:#fff; font-weight:800; cursor:pointer;">💾 Lưu HĐ</button>
+          </div>
+          <div id="ppm-ce-preview" style="margin-top:6px; color:#fde68a; font-weight:700;"></div>
+        </div>` : ''}
       </div>
       <button type="button" onclick="closePlayerProfileModal()" style="background:transparent; border:1px solid rgba(148,163,184,0.3); color:#94a3b8; width:34px; height:34px; border-radius:8px; font-size:1.2em; cursor:pointer; flex-shrink:0;">&times;</button>
     `;
@@ -483,7 +628,7 @@
                     ${st.is_current ? '<span style="padding:2px 7px;border-radius:99px;font-size:0.72em;font-weight:800;background:rgba(16,185,129,0.2);color:#34d399;">HIỆN TẠI</span>' : ''}
                   </div>
                   <div style="font-size:0.78em;color:#94a3b8;margin-top:3px;">
-                    ⏱️ ${esc(st.duration_label)} · Lương ký: $${Number(st.salary_at_signing || 60)}K/mùa${st.leave_reason ? (' · ' + esc(st.leave_reason)) : ''}
+                    ⏱️ ${esc(st.duration_label)} · HĐ ${Number(st.contract_years || 1)} năm${st.contract_end_year ? ` (→${Number(st.contract_end_year)})` : ''} · Lương ký: <strong style="color:#34d399;">${fmtKShort(st.salary_at_signing || 60)}/năm</strong>${st.buyout_fee ? ` · Buyout ${fmtKShort(st.buyout_fee)}` : ''}${st.leave_reason ? (' · ' + esc(st.leave_reason)) : ''}
                   </div>
                 </div>
               </div>
@@ -644,7 +789,8 @@
                 <div style="height:100%;width:${wpPct}%;background:linear-gradient(90deg,#ea580c,#f97316);"></div>
               </div>
             </div>
-            <div><strong>Lương hiện tại:</strong> <strong style="color:#34d399;">$${Number(p.salary || 60)}K/mùa</strong></div>
+            <div><strong>Lương hiện tại:</strong> <strong style="color:#34d399;">${fmtKShort(p.salary || 60)}/năm</strong> (Thị trường: ${fmtKShort(p.market_salary || p.salary || 60)})</div>
+            ${p.status === 'active' ? `<div><strong>Hợp đồng:</strong> ${esc(p.contract_type_label || 'Tiêu chuẩn')} · ${Number(p.contract_years || 1)} năm (${Number(p.contract_start_year || 2027)}–${Number(p.contract_end_year || 2027)}) · Buyout <strong style="color:#f472b6;">${fmtKShort(p.buyout_fee || 0)}</strong></div>` : ''}
             <div><strong>MVP Trận đấu:</strong> <strong style="color:#fbbf24;">🏆 ${sum.match_mvp_count || 0} Match MVP</strong> · <strong style="color:#c4b5fd;">🛡️ ${sum.match_svp_count || 0} MVP Bại</strong></div>
             <div><strong>Ghi chú:</strong> ${esc(p.career_note || 'Thi đấu ổn định')}</div>
           </div>

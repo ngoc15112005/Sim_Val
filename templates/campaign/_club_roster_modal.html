@@ -56,6 +56,7 @@
           <span style="color: var(--dim);">Khác quốc gia:</span>
           <strong id="crm-foreign-text" style="color: #cbd5e1;">0</strong>
         </div>
+        <div id="crm-contract-summary" style="font-size:0.92em; color:#94a3b8; display:flex; gap:10px; flex-wrap:wrap;"></div>
       </div>
     </div>
 
@@ -162,15 +163,23 @@ const CRM_CORE_ROLES = ['Duelist', 'Initiator', 'Controller', 'Sentinel'];
 const CRM_SALARY_BY_BONUS = {0: 60, 1: 110, 2: 180, 3: 280, 4: 400, 5: 550};
 
 function crmCalcSalary(p, slot) {
-  const b = Math.max(0, Math.min(5, parseInt(p.bonus_rating || 0, 10)));
-  let base = CRM_SALARY_BY_BONUS[b] || 60;
-  if (p.is_flex || p.primary_role === 'Flex') {
-    base = Math.round(base * 1.15);
+  const sameClub = (p.club_id && CRM_STATE.clubId && Number(p.club_id) === Number(CRM_STATE.clubId));
+  if (sameClub && p.salary) {
+    if (p.roster_slot === slot) return Number(p.salary);
+    if (slot === 'bench') return Math.max(25, Math.round((Number(p.salary) * 0.5) / 5) * 5);
+    if (p.roster_slot === 'bench' && slot === 'starter') return Math.round((Number(p.salary) * 2.0) / 5) * 5;
+    return Number(p.salary);
   }
+  const baseEst = Number(p.market_salary || p.salary || CRM_SALARY_BY_BONUS[Math.max(0, Math.min(5, parseInt(p.bonus_rating || 0, 10)))] || 60);
   if (slot === 'bench') {
-    base = Math.max(30, Math.round(base * 0.5));
+    return Math.max(25, Math.round((baseEst * 0.5) / 5) * 5);
   }
-  return base;
+  return baseEst;
+}
+
+function crmFmtK(v) {
+  const n = Number(v || 0);
+  return Math.abs(n) >= 1000 ? `$${(n / 1000).toFixed(2)}M` : `$${Math.round(n)}K`;
 }
 
 function crmCheckRoles(starters) {
@@ -297,6 +306,17 @@ function renderCrmModal() {
   impEl.textContent = `${importsCount}/2`;
   impEl.style.color = importsCount > 2 ? '#f87171' : '#38bdf8';
   document.getElementById('crm-foreign-text').textContent = `${foreignCount}`;
+  const cSumEl = document.getElementById('crm-contract-summary');
+  if (cSumEl) {
+    const rm = (d.validation && d.validation.metrics) || {};
+    const expCnt = [...CRM_STATE.starters, ...CRM_STATE.bench].filter(x => x.is_expiring).length;
+    const totalBo = [...CRM_STATE.starters, ...CRM_STATE.bench].reduce((a, x) => a + Number(x.buyout_fee || 0), 0);
+    cSumEl.innerHTML = `
+      <span>⏰ Sắp hết hạn: <strong style="color:${expCnt > 0 ? '#fbbf24' : '#94a3b8'};">${expCnt}</strong></span>
+      <span>Cam kết mùa sau: <strong style="color:#7dd3fc;">${crmFmtK(rm.committed_next_year || 0)}</strong></span>
+      <span>Buyout: <strong style="color:#f472b6;">${crmFmtK(totalBo)}</strong></span>
+    `;
+  }
 
   // Validation messages
   const errs = [];
@@ -334,6 +354,17 @@ function renderCrmModal() {
 function crmPlayerRowHtml(p, slot, idx) {
   const b = Math.max(0, Math.min(5, parseInt(p.bonus_rating || 0, 10)));
   const sal = crmCalcSalary(p, slot);
+  const cYrs = Number(p.contract_years || 0);
+  const cEndShort = p.contract_end_year ? `'${String(p.contract_end_year).slice(-2)}` : '';
+  const valTag = p.contract_value_tag || '';
+  const valEmoji = (valTag === 'steal' || valTag === 'value') ? '💎' : (valTag === 'albatross' ? '💸' : (valTag === 'overpaid' ? '⚠️' : ''));
+  const accPct = Number(p.accolade_bonus_pct || 0);
+  const accPill = accPct > 0
+    ? `<span title="Thưởng danh hiệu/MVP: +${accPct}% (${(p.accolade_reasons || []).join(' · ')})" style="font-size:0.68em; padding:1px 5px; border-radius:3px; background:rgba(251,191,36,0.16); color:#fbbf24; font-weight:800;">🏆+${accPct}%</span>`
+    : '';
+  const contractPill = cYrs > 0
+    ? `<span title="HĐ ${cYrs} năm (đến ${p.contract_end_year || '?'}) · Buyout ${crmFmtK(p.buyout_fee || 0)} · ${p.contract_value_label || ''}" style="font-size:0.72em; padding:1px 6px; border-radius:4px; background:${p.is_expiring ? 'rgba(245,158,11,0.16)' : 'rgba(56,189,248,0.12)'}; color:${p.is_expiring ? '#fbbf24' : '#7dd3fc'}; font-weight:700; white-space:nowrap;">${cYrs}n${cEndShort ? '→' + cEndShort : ''}${p.is_expiring ? ' ⏰' : ''}</span>`
+    : `<span style="font-size:0.7em; padding:1px 5px; border-radius:4px; background:rgba(16,185,129,0.14); color:#4ade80; font-weight:700;">MỚI</span>`;
   const actionMove = slot === 'starter'
     ? `<button type="button" onclick="crmMoveToBench(${idx})" title="Chuyển xuống dự bị" style="padding:4px 8px; font-size:0.75em; background:rgba(168,85,247,0.16); color:#c084fc; border:1px solid rgba(168,85,247,0.4); border-radius:4px; cursor:pointer;">⬇ Bench</button>`
     : `<button type="button" onclick="crmPromoteToStarter(${idx})" title="Đưa lên đội hình chính" style="padding:4px 8px; font-size:0.75em; background:rgba(56,189,248,0.16); color:#38bdf8; border:1px solid rgba(56,189,248,0.4); border-radius:4px; cursor:pointer;">⬆ Starter</button>`;
@@ -344,17 +375,19 @@ function crmPlayerRowHtml(p, slot, idx) {
         <span style="font-size:1.15em;">${p.nationality_flag || '🏳️'}</span>
         <div style="min-width:0;">
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            <button type="button" onclick="openPlayerProfileModal(${Number(p.id)}, CRM_STATE.campaignId)" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#fff;font-weight:800;font-size:0.95em;text-align:left;" title="Xem lịch sử &amp; thành tích ${p.ign}">${p.ign}</button>
+            <button type="button" onclick="openPlayerProfileModal(${Number(p.id)}, CRM_STATE.campaignId)" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#fff;font-weight:800;font-size:0.95em;text-align:left;" title="Xem lịch sử &amp; sửa hợp đồng ${p.ign}">${p.ign}</button>
             <span style="font-size:0.75em; color:var(--dim);">${p.age}t</span>
             ${crmGetRoleBadgeHtml(p)}
             ${p.is_igl ? '<span style="font-size:0.68em; padding:1px 5px; border-radius:3px; background:rgba(192,132,252,0.2); color:#d8b4fe; border:1px solid rgba(192,132,252,0.35); font-weight:800;">IGL</span>' : ''}
             ${p.is_custom ? '<span style="font-size:0.68em; padding:1px 5px; border-radius:3px; background:rgba(244,114,182,0.18); color:#f472b6;">CUSTOM</span>' : ''}
+            ${accPill}
+            ${contractPill}
           </div>
         </div>
       </div>
-      <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+      <div style="display:flex; align-items:center; gap:7px; flex-shrink:0;">
         <span style="padding:2px 7px; border-radius:4px; font-size:0.78em; font-weight:800; background:${b >= 3 ? 'rgba(251,191,36,0.18)' : 'rgba(16,185,129,0.14)'}; color:${b >= 3 ? '#fbbf24' : '#4ade80'};">+${b}</span>
-        <span style="font-size:0.78em; color:#cbd5e1; min-width:44px; text-align:right;">$${sal}K</span>
+        <span title="Lương hiện tại $${sal}K/năm (Thị trường $${p.market_salary || sal}K)" style="font-size:0.78em; color:#34d399; font-weight:700; min-width:54px; text-align:right;">${valEmoji}$${sal}K</span>
         ${actionMove}
         <button type="button" onclick="crmReleasePlayer('${slot}', ${idx})" title="Thanh lý thành Free Agent" style="padding:4px 7px; font-size:0.75em; background:rgba(239,68,68,0.14); color:#f87171; border:1px solid rgba(239,68,68,0.35); border-radius:4px; cursor:pointer;">✕</button>
       </div>

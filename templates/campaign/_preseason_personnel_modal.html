@@ -34,6 +34,9 @@
       <button type="button" class="psp-tab-btn" onclick="pspSwitchTab('rating_changes', this)">
         📈 Biến Động Bonus (<span id="psp-cnt-rating_changes">0</span>)
       </button>
+      <button type="button" class="psp-tab-btn" onclick="pspSwitchTab('contracts', this)">
+        📝 Gia Hạn HĐ (<span id="psp-cnt-contracts">0</span>)
+      </button>
       <button type="button" class="psp-tab-btn" onclick="pspSwitchTab('rookies', this)">
         🌟 Tân Binh Debut (<span id="psp-cnt-rookies">0</span>)
       </button>
@@ -139,7 +142,7 @@ function pspSwitchTab(tabKey, btnEl) {
 function pspUpdateTabCounts() {
   const d = PSP_STATE.draft;
   if (!d) return;
-  ['retirements', 'comebacks', 'role_evolutions', 'rating_changes', 'rookies', 'transfers'].forEach(k => {
+  ['retirements', 'comebacks', 'role_evolutions', 'rating_changes', 'contracts', 'rookies', 'transfers'].forEach(k => {
     const arr = d[k] || [];
     const approvedCount = arr.filter(x => x.approved !== false).length;
     const el = document.getElementById(`psp-cnt-${k}`);
@@ -223,9 +226,30 @@ function pspRenderTabBody() {
       titleHtml = `${nameHtml}${iglBadge} <span style="color:var(--dim);">(${item.age} tuổi · ${item.club_code || 'FA'})</span>`;
       detailHtml = `Chỉ số bonus: <strong style="color:#cbd5e1;">+${item.old_bonus}</strong> ➔ <strong style="color:${up ? '#4ade80' : '#f87171'};">+${item.new_bonus}</strong>`;
       badgeHtml = `<span style="color:${up ? '#4ade80' : '#f87171'}; font-weight:800;">${up ? '▲ +1' : '▼ -1'}</span>`;
+    } else if (k === 'contracts') {
+      const isRenew = item.action === 'renew';
+      const fmtM = v => (Number(v || 0) >= 1000) ? `$${(Number(v) / 1000).toFixed(2).replace(/\.?0+$/, '')}M` : `$${Number(v || 0)}K`;
+      const pctNum = Number(item.salary_delta_pct || 0);
+      const pctTag = pctNum > 0 ? `<span style="color:#fb923c;">(+${pctNum}%)</span>` : (pctNum < 0 ? `<span style="color:#4ade80;">(${pctNum}%)</span>` : '');
+      titleHtml = `${item.nationality_flag || '🏳️'} ${nameHtml}${iglBadge} <span style="color:var(--dim);">(${item.age}t · ${item.club_code || 'CLB'} · ${item.primary_role} +${item.bonus_rating || 0})</span>`;
+      if (isRenew) {
+        const tot = Number(item.proposed_salary || 0) * Number(item.proposed_years || 1);
+        const accChip = Number(item.accolade_bonus_pct || 0) > 0
+          ? ` · <span style="padding:1px 5px;border-radius:4px;background:rgba(251,191,36,0.16);color:#fbbf24;font-weight:800;" title="${(item.accolade_reasons || []).join(' · ')}">🏆+${Number(item.accolade_bonus_pct)}%${item.accolade_reasons?.length ? ' (' + item.accolade_reasons.slice(0, 2).join(', ') + ')' : ''}</span>`
+          : '';
+        detailHtml = `HĐ cũ: <strong style="color:#cbd5e1;">$${item.old_salary}K/n (${item.old_contract_years || 1}n)</strong> ➔ Đề xuất: <strong style="color:#34d399;">$${item.proposed_salary}K/n × ${item.proposed_years}n</strong> ${pctTag} · Tổng <strong>${fmtM(tot)}</strong> · <span style="color:${item.proposed_contract_type_color || '#7dd3fc'};">${item.proposed_contract_type_label || 'Chuẩn'}</span>${item.proposed_buyout_fee ? ` · Buyout ${fmtM(item.proposed_buyout_fee)}` : ''}${accChip}`;
+        badgeHtml = isChecked
+          ? `<span style="color:#34d399; font-size:0.78em; font-weight:800;">✓ GIA HẠN</span>`
+          : `<span style="color:#f87171; font-size:0.78em; font-weight:700;">Để ra FA</span>`;
+      } else {
+        detailHtml = `HĐ hết hạn: <strong style="color:#cbd5e1;">$${item.old_salary}K/n (${item.old_contract_years || 1}n)</strong> · ${item.reason || 'CLB chọn không gia hạn, cầu thủ bước ra thị trường tự do.'}`;
+        badgeHtml = isChecked
+          ? `<span style="color:#fb923c; font-size:0.78em; font-weight:800;">ĐỂ HẾT HẠN</span>`
+          : `<span style="color:#4ade80; font-size:0.78em; font-weight:700;">Giữ ở lại</span>`;
+      }
     } else if (k === 'rookies') {
       titleHtml = `${item.nationality_flag || '🏳️'} <strong style="color:#fff;">${item.ign}</strong>${iglBadge} <span style="color:var(--dim);">(${item.age} tuổi · ${item.primary_role} · ${(item.region_slug || '').toUpperCase()})</span>`;
-      detailHtml = `${item.career_note || `Tân binh debut mùa ${PSP_STATE.nextYear}`} · Lương dự kiến: $${item.salary}K`;
+      detailHtml = `${item.career_note || `Tân binh debut mùa ${PSP_STATE.nextYear}`} · Lương thị trường ước tính: $${item.salary}K/n`;
       badgeHtml = `<span style="color:#4ade80; font-weight:800;">+${item.bonus_rating || 0}</span>`;
     } else if (k === 'transfers') {
       const pNameBtn = item.player_id
@@ -242,8 +266,13 @@ function pspRenderTabBody() {
         released: '#94a3b8',
       };
       const col = actColors[item.action_type] || '#cbd5e1';
+      const fmtM = v => (Number(v || 0) >= 1000) ? `$${(Number(v) / 1000).toFixed(2).replace(/\.?0+$/, '')}M` : `$${Number(v || 0)}K`;
+      const dealBits = [
+        (item.salary_k && item.contract_years) ? `<span style="color:#34d399;font-weight:700;">$${item.salary_k}K/n × ${item.contract_years}n</span>` : '',
+        item.buyout_fee_k ? `<span style="color:#fda4af;font-weight:800;">💣 Buyout ${fmtM(item.buyout_fee_k)}</span>` : '',
+      ].filter(Boolean).join(' · ');
       titleHtml = `<span style="padding:2px 6px;border-radius:4px;background:rgba(255,255,255,0.06);color:#cbd5e1;font-size:0.78em;font-weight:800;margin-right:6px;">${(item.region_slug || '').toUpperCase()}</span><strong style="color:${col};">${item.headline}</strong> ${pNameBtn ? ('· ' + pNameBtn + iglBadge) : ''}`;
-      detailHtml = `${item.posture_label ? (`<span style="color:#cbd5e1;">[${item.posture_label}]</span> `) : ''}${item.reason || ''}`;
+      detailHtml = `${item.posture_label ? (`<span style="color:#cbd5e1;">[${item.posture_label}]</span> `) : ''}${item.reason || ''}${dealBits ? ` <span style="margin-left:6px;">(${dealBits})</span>` : ''}`;
       badgeHtml = item.player_ign
         ? `<span style="color:${(item.player_bonus || 0) >= 3 ? '#fbbf24' : '#cbd5e1'};font-weight:800;">+${item.player_bonus || 0}</span>`
         : `<span style="color:#fbbf24;font-size:0.78em;font-weight:700;">GIỮ ĐỘI</span>`;

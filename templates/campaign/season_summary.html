@@ -370,6 +370,192 @@
 </div>
 
 <!-- ========================================================================= -->
+<!-- SECTION: GIẢI THƯỞNG CÁ NHÂN CUỐI MÙA (HLTV TOP 10 + VCT ROLE AWARDS)    -->
+<!-- ========================================================================= -->
+{% set pa = summary_data.player_awards if summary_data and summary_data.player_awards else {} %}
+{% if pa and pa.has_data %}
+<div class="card" style="margin-bottom: 24px; border: 1px solid rgba(251, 191, 36, 0.42); background: linear-gradient(180deg, rgba(15, 23, 42, 0.96) 0%, rgba(15, 23, 42, 0.88) 100%);">
+  <!-- Part A: Global Top 10 (HLTV-Style) -->
+  <div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 10px; margin-bottom: 16px;">
+    <div>
+      <div style="font-size: 0.76em; color: #fbbf24; font-weight: 800; letter-spacing: 0.7px; text-transform: uppercase;">
+        VCT Global Ranking · HLTV-Style Top 10
+      </div>
+      <h2 style="margin: 3px 0 0; font-size: 1.4em; color: #fff; display: flex; align-items: center; gap: 8px;">
+        <span>🌍</span> Top 10 Tuyển Thủ Xuất Sắc Nhất Thế Giới {{ summary_data.year }}
+      </h2>
+      <div style="font-size: 0.84em; color: var(--dim); margin-top: 2px;">
+        Tổng hợp từ danh hiệu giải đấu, Match MVP/SVP (ưu tiên giải Quốc tế), tỷ lệ thắng &amp; đẳng cấp cá nhân xuyên suốt năm {{ summary_data.year }}.
+      </div>
+    </div>
+    <span style="padding: 5px 12px; border-radius: 99px; background: rgba(251, 191, 36, 0.14); border: 1px solid rgba(251, 191, 36, 0.4); color: #fde68a; font-size: 0.78em; font-weight: 800;">
+      👑 Player of the Year {{ summary_data.year }}
+    </span>
+  </div>
+
+  <!-- Podium Top 3 -->
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; margin-bottom: 16px;">
+    {% for p in pa.world_top_10[:3] %}
+    {% set podium_col = '#fbbf24' if p.rank == 1 else ('#cbd5e1' if p.rank == 2 else '#f59e0b') %}
+    {% set podium_bg = 'linear-gradient(135deg, rgba(251,191,36,0.22), rgba(15,23,42,0.92))' if p.rank == 1 else ('linear-gradient(135deg, rgba(148,163,184,0.18), rgba(15,23,42,0.92))' if p.rank == 2 else 'linear-gradient(135deg, rgba(217,119,6,0.18), rgba(15,23,42,0.92))') %}
+    <div style="padding: 15px 16px; border-radius: 11px; border: {{ '2px' if p.rank == 1 else '1px' }} solid {{ podium_col }}; background: {{ podium_bg }}; display: flex; flex-direction: column; gap: 8px; position: relative;">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+        <div style="display: flex; align-items: center; gap: 9px; min-width: 0;">
+          <div style="width: 34px; height: 34px; border-radius: 8px; background: rgba(0,0,0,0.35); border: 1px solid {{ podium_col }}; display: flex; align-items: center; justify-content: center; font-weight: 900; color: {{ podium_col }}; font-size: 1.05em; flex-shrink: 0;">
+            #{{ p.rank }}
+          </div>
+          <div style="min-width: 0;">
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <span>{{ p.nationality_flag }}</span>
+              <button type="button" onclick="openPlayerProfileModal({{ p.player_id }}, {{ campaign.id }})" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#fff;font-size:1.2em;font-weight:900;cursor:pointer;">{{ p.ign }}</button>
+              <span style="font-size: 0.72em; padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,0.08); color: #4ade80; font-weight: 800;">+{{ p.bonus_rating }}</span>
+            </div>
+            <div style="font-size: 0.78em; color: #cbd5e1; display: flex; align-items: center; gap: 6px; margin-top: 2px; flex-wrap: wrap;">
+              {% if p.club_logo_url %}<img src="{{ p.club_logo_url }}" alt="" style="width: 15px; height: 15px; object-fit: contain;">{% endif %}
+              {% if p.club_id %}<span class="team-profile-trigger" style="cursor:pointer;font-weight:700;" onclick="openTeamProfileModal({{ p.club_id }})">{{ p.club_code }}</span>{% else %}<span>{{ p.club_code }}</span>{% endif %}
+              <span>&bull; {{ p.region_slug|upper }}</span>
+              <span>&bull; {{ '✨ Flex' if p.is_flex else p.primary_role }}{% if p.is_igl %} / IGL{% endif %}</span>
+            </div>
+          </div>
+        </div>
+        <div style="text-align: right; flex-shrink: 0;">
+          <div style="font-size: 1.5em; font-weight: 900; color: {{ podium_col }}; line-height: 1;">{{ p.rating_display }}</div>
+          <div style="font-size: 0.68em; color: var(--dim); text-transform: uppercase; font-weight: 700;">Rating</div>
+        </div>
+      </div>
+      <div style="font-size: 0.8em; color: #fde68a; font-weight: 700;">{{ p.highlight }}</div>
+      <div style="display: flex; justify-content: space-between; font-size: 0.76em; color: var(--dim); border-top: 1px solid rgba(255,255,255,0.07); padding-top: 6px;">
+        <span>{{ p.wins }}W - {{ p.losses }}L ({{ p.win_rate }}%)</span>
+        <span>{{ p.mvps }} MVP{% if p.svps %} · {{ p.svps }} SVP{% endif %} · {{ p.trophies }} 🏆</span>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Ranks #4 to #10 -->
+  {% if pa.world_top_10|length > 3 %}
+  <div class="table-scroll" style="margin-bottom: 24px;">
+    <table class="swiss-standings-table" style="font-size: 0.88em;">
+      <thead>
+        <tr>
+          <th style="width: 56px; text-align: center;">#</th>
+          <th>Tuyển thủ</th>
+          <th>Đội tuyển</th>
+          <th style="text-align: center;">Khu vực</th>
+          <th>Vai trò</th>
+          <th style="text-align: center;">W - L</th>
+          <th style="text-align: center;">MVP / SVP</th>
+          <th>Điểm nhấn mùa {{ summary_data.year }}</th>
+          <th style="text-align: right; color: #fbbf24;">Rating</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in pa.world_top_10[3:] %}
+        <tr>
+          <td style="text-align: center; font-weight: 900; color: #cbd5e1;">#{{ p.rank }}</td>
+          <td>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <span>{{ p.nationality_flag }}</span>
+              <button type="button" onclick="openPlayerProfileModal({{ p.player_id }}, {{ campaign.id }})" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#fff;font-weight:800;font-size:inherit;cursor:pointer;">{{ p.ign }}</button>
+              <span style="font-size: 0.72em; color: #4ade80; font-weight: 700;">+{{ p.bonus_rating }}</span>
+              {% if p.is_igl %}<span style="font-size: 0.68em; padding: 1px 4px; border-radius: 3px; background: rgba(192,132,252,0.18); color: #d8b4fe; font-weight: 800;">IGL</span>{% endif %}
+            </div>
+          </td>
+          <td>
+            <div style="display: flex; align-items: center; gap: 6px; {% if p.club_id %}cursor: pointer;{% endif %}" {% if p.club_id %}onclick="openTeamProfileModal({{ p.club_id }})"{% endif %}>
+              {% if p.club_logo_url %}<img src="{{ p.club_logo_url }}" alt="" style="width: 18px; height: 18px; object-fit: contain;">{% endif %}
+              <span class="team-profile-trigger" style="font-weight: 700; color: #e2e8f0;">{{ p.club_code }}</span>
+            </div>
+          </td>
+          <td style="text-align: center;"><span class="badge" style="font-size: 0.74em; text-transform: uppercase;">{{ p.region_slug }}</span></td>
+          <td>
+            <span class="badge" style="font-size: 0.75em; {{ 'background:rgba(251,191,36,0.14);color:#fbbf24;' if p.is_flex else 'background:rgba(56,189,248,0.12);color:#7dd3fc;' }}">{{ '✨ Flex' if p.is_flex else p.primary_role }}</span>
+          </td>
+          <td style="text-align: center; color: #cbd5e1;">{{ p.wins }}-{{ p.losses }} <span style="color:var(--dim);font-size:0.85em;">({{ p.win_rate }}%)</span></td>
+          <td style="text-align: center; font-weight: 700; color: #fde68a;">{{ p.mvps }}{% if p.svps %}<span style="color:#94a3b8;font-weight:500;"> / {{ p.svps }}</span>{% endif %}</td>
+          <td style="color: #cbd5e1; font-size: 0.88em;">{{ p.highlight }}</td>
+          <td style="text-align: right; font-weight: 900; color: #fbbf24; font-size: 1.05em;">{{ p.rating_display }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <!-- Part B: Regional Role Awards (Top 3 per role per region) -->
+  <div style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 20px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
+      <div>
+        <h3 style="margin: 0; font-size: 1.25em; color: #fff; display: flex; align-items: center; gap: 8px;">
+          <span>🏅</span> Giải Cá Nhân Xuất Sắc Nhất Khu Vực (VCT Role Awards · Top 3)
+        </h3>
+        <div style="font-size: 0.83em; color: var(--dim); margin-top: 2px;">
+          Top 3 Duelist, Initiator, Controller, Sentinel, Flex &amp; IGL xuất sắc nhất từng khu vực mùa giải {{ summary_data.year }}.
+        </div>
+      </div>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+        {% for reg_opt, reg_lbl in [('pacific', '🌏 Pacific'), ('americas', '🌎 Americas'), ('emea', '🌍 EMEA'), ('china', '🇨🇳 China')] %}
+        <button type="button" class="hof-award-reg-btn {% if loop.first %}active{% endif %}" onclick="switchHofAwardRegion('{{ reg_opt }}', this)">
+          {{ reg_lbl }}
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+
+    {% for reg in ['pacific', 'americas', 'emea', 'china'] %}
+    {% set reg_roles = pa.regional_role_awards.get(reg, {}) %}
+    <div id="hof-award-reg-{{ reg }}" class="hof-award-reg-panel {% if loop.first %}active{% endif %}">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px;">
+        {% for rm in pa.roles_meta %}
+        {% set top_list = reg_roles.get(rm.key, []) %}
+        <div style="background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(255,255,255,0.09); border-top: 3px solid {{ rm.color }}; border-radius: 9px; padding: 12px 14px;">
+          <div style="font-size: 0.86em; font-weight: 900; color: {{ rm.color }}; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 9px; display: flex; align-items: center; gap: 6px;">
+            <span>{{ rm.icon }}</span> Best {{ rm.label }} · {{ reg|upper }}
+          </div>
+          {% if top_list %}
+          <div style="display: flex; flex-direction: column; gap: 7px;">
+            {% for p in top_list %}
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 7px; background: {{ 'rgba(251,191,36,0.12)' if p.rank == 1 else 'rgba(255,255,255,0.03)' }}; border: 1px solid {{ 'rgba(251,191,36,0.35)' if p.rank == 1 else 'rgba(255,255,255,0.05)' }};">
+              <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+                <span style="font-size: 1em; flex-shrink: 0;">{% if p.rank == 1 %}🥇{% elif p.rank == 2 %}🥈{% else %}🥉{% endif %}</span>
+                <div style="min-width: 0;">
+                  <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+                    <span style="font-size: 0.88em;">{{ p.nationality_flag }}</span>
+                    <button type="button" onclick="openPlayerProfileModal({{ p.player_id }}, {{ campaign.id }})" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#fff;font-weight:{{ '900' if p.rank == 1 else '700' }};font-size:0.92em;cursor:pointer;">{{ p.ign }}</button>
+                    <span style="font-size: 0.72em; color: #4ade80; font-weight: 700;">+{{ p.bonus_rating }}</span>
+                  </div>
+                  <div style="font-size: 0.73em; color: var(--dim); display: flex; align-items: center; gap: 5px; margin-top: 1px;">
+                    {% if p.club_logo_url %}<img src="{{ p.club_logo_url }}" alt="" style="width: 13px; height: 13px; object-fit: contain;">{% endif %}
+                    <span>{{ p.club_code }}</span>
+                    <span>· {{ p.mvps }} MVP</span>
+                    {% if p.trophies > 0 %}<span style="color:#fbbf24;">· {{ p.trophies }}🏆</span>{% endif %}
+                  </div>
+                </div>
+              </div>
+              <div style="text-align: right; flex-shrink: 0;">
+                <div style="font-weight: 900; font-size: 0.96em; color: {{ '#fbbf24' if p.rank == 1 else '#cbd5e1' }};">{{ p.rating_display }}</div>
+                <div style="font-size: 0.66em; color: var(--dim);">{{ p.win_rate }}% WR</div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+          {% else %}
+          <div style="font-size: 0.82em; color: var(--dim); font-style: italic; padding: 6px 0;">Chưa đủ tuyển thủ khớp vai trò trong năm {{ summary_data.year }}.</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% else %}
+<div class="card" style="margin-bottom: 24px; padding: 16px 20px; border: 1px dashed rgba(251, 191, 36, 0.35); color: var(--dim); font-size: 0.88em;">
+  🏅 <strong>Giải thưởng cá nhân (Top 10 Thế Giới &amp; Best Role Khu Vực)</strong> sẽ tự động hiển thị ngay khi mùa giải {{ summary_data.year }} ghi nhận kết quả thi đấu của các tuyển thủ.
+</div>
+{% endif %}
+
+<!-- ========================================================================= -->
 <!-- SECTION: BA TAB CHUYÊN SÂU LỊCH SỬ & VCT GLOBAL ELO                      -->
 <!-- ========================================================================= -->
 
@@ -760,6 +946,14 @@ function switchHofStageTab(stageKey) {
   if (panel) panel.classList.add('active');
 }
 
+function switchHofAwardRegion(region, btnEl) {
+  document.querySelectorAll('.hof-award-reg-btn').forEach(btn => btn.classList.remove('active'));
+  document.querySelectorAll('.hof-award-reg-panel').forEach(p => p.classList.remove('active'));
+  if (btnEl) btnEl.classList.add('active');
+  const panel = document.getElementById(`hof-award-reg-${region}`);
+  if (panel) panel.classList.add('active');
+}
+
 function filterGprTable(region) {
   document.querySelectorAll('.gpr-filter-btn').forEach(b => b.classList.remove('active'));
   event.target.classList.add('active');
@@ -885,6 +1079,29 @@ async function executeAdvanceYear() {
 
 .hof-stage-panel { display: none; }
 .hof-stage-panel.active { display: block; }
+
+.hof-award-reg-btn {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 0.84em;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.hof-award-reg-btn:hover {
+  border-color: #fbbf24;
+  color: #fff;
+}
+.hof-award-reg-btn.active {
+  background: #fbbf24;
+  color: #000;
+  border-color: #fbbf24;
+}
+.hof-award-reg-panel { display: none; }
+.hof-award-reg-panel.active { display: block; }
 
 .summary-cp-content-panel { display: none; }
 .summary-cp-content-panel.active { display: block; }
