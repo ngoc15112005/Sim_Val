@@ -445,7 +445,7 @@ def get_season_hosts(campaign_id: int, year: int) -> Dict[str, Dict[str, Any]]:
         return regions == {'pacific', 'emea', 'americas', 'china'}
 
     if year_str in saved_hosts_map and is_valid_hosts_set(saved_hosts_map[year_str]):
-        return saved_hosts_map[year_str]
+        return _enrich_season_hosts_with_meta(campaign_id, year, saved_hosts_map)
 
     # Generate genuinely random hosts for this season, respecting 5-year cooldown and 4-region distribution
     hosts = pick_season_hosts(year, seed=None, history_hosts=saved_hosts_map)
@@ -472,7 +472,353 @@ def get_season_hosts(campaign_id: int, year: int) -> Dict[str, Dict[str, Any]]:
                 pass
 
     db.session.commit()
-    return hosts
+    return _enrich_season_hosts_with_meta(campaign_id, year, saved_hosts_map)
+
+
+def _city_matches_club_country(city_cc: str, club_cc: str, city_id: str = "") -> bool:
+    c_cc = (city_cc or "").upper()
+    cl_cc = (club_cc or "").upper()
+    if not c_cc or not cl_cc:
+        return False
+    if c_cc == cl_cc:
+        return True
+    alias_map = {
+        "US": {"NA_WEST", "NA_EAST"},
+        "CA": {"NA_NORTH"},
+        "AR": {"LATAM"}, "CL": {"LATAM"}, "MX": {"LATAM"}, "CO": {"LATAM"}, "PE": {"LATAM"},
+        "SG": {"SG_MY"}, "MY": {"SG_MY"}, "TW": {"SG_MY"},
+        "IN": {"SA"},
+        "DE": {"DACH"}, "AT": {"DACH"},
+        "GB": {"UK_NORD"}, "SE": {"UK_NORD"}, "DK": {"UK_NORD"},
+        "NL": {"EU_WEST"}, "BE": {"EU_WEST"}, "IT": {"EU_WEST"}, "IS": {"EU_WEST"},
+        "ES": {"ES"}, "PT": {"ES"},
+        "PL": {"CIS_MENA"}, "AE": {"CIS_MENA"}, "SA": {"CIS_MENA"}, "EG": {"CIS_MENA"}, "QA": {"CIS_MENA"},
+        "CN": {"CN_SH", "CN_BJ", "CN_SZ", "CN_HZ", "CN_CS", "CN_CD"},
+        "HK": {"CN_SZ"}, "MO": {"CN_SZ"},
+    }
+    if cl_cc in alias_map.get(c_cc, set()):
+        if city_id == "shanghai":
+            return cl_cc == "CN_SH"
+        if city_id == "beijing":
+            return cl_cc == "CN_BJ"
+        if city_id == "chengdu":
+            return cl_cc == "CN_CD"
+        if city_id == "hangzhou":
+            return cl_cc == "CN_HZ"
+        if city_id in ("shenzhen", "guangzhou"):
+            return cl_cc == "CN_SZ"
+        if city_id == "changsha":
+            return cl_cc == "CN_CS"
+        return True
+    return False
+
+
+def _enrich_season_hosts_with_meta(
+    campaign_id: int,
+    year: int,
+    saved_hosts_map: Dict[str, Any],
+) -> Dict[str, Dict[str, Any]]:
+    """Làm giàu thông tin 4 thành phố đăng cai với theme_tag, lịch sử số lần đăng cai,
+    thành phố năm trước và danh sách đội chủ nhà cùng quốc gia/tiểu khu vực.
+    """
+    from engine.partnership import get_club_country_info
+
+    year_str = str(year)
+    raw_hosts = saved_hosts_map.get(year_str) or {}
+    tournaments = ("master", "gauntlet", "ewc", "champion")
+
+    active_clubs = (
+        Club.query
+        .options(joinedload(Club.region))
+        .filter_by(is_active=True)
+        .all()
+    )
+    clubs_by_reg: Dict[str, List[Tuple[Club, str]]] = {}
+    for cl in active_clubs:
+        rs = cl.region.slug if cl.region else "pacific"
+        cc = get_club_country_info(cl.short_code, rs).get("country_code", "")
+        clubs_by_reg.setdefault(rs, []).append((cl, cc))
+
+    prev_year_hosts = saved_hosts_map.get(str(year - 1)) or {}
+    out: Dict[str, Dict[str, Any]] = {}
+    for tk in tournaments:
+        c = raw_hosts.get(tk)
+        if not isinstance(c, dict):
+            continue
+        cid = c.get("id", "")
+        latest = get_city_by_id(cid)
+        enriched = dict(latest) if latest else dict(c)
+        # Preserve original city identity even if custom
+        if not latest:
+            enriched.setdefault("theme_tag", "✨ Đấu trường quốc tế")
+
+        past_years_same_city: List[int] = []
+        past_years_same_tourney: List[int] = []
+        for y_k, y_hosts in saved_hosts_map.items():
+            try:
+                y_int = int(y_k)
+            except Exception:
+                continue
+            if y_int > year or not isinstance(y_hosts, dict):
+                continue
+            for o_tk, o_c in y_hosts.items():
+                if isinstance(o_c, dict) and o_c.get("id") == cid:
+                    past_years_same_city.append(y_int)
+                    if o_tk == tk and y_int < year:
+                        past_years_same_tourney.append(y_int)
+
+        host_count = len(set(past_years_same_city))
+        prev_city = prev_year_hosts.get(tk) if isinstance(prev_year_hosts, dict) else None
+        reg_clubs = clubs_by_reg.get(enriched.get("region_slug", "pacific"), [])
+        home_clubs = [
+            {"id": cl.id, "short_code": cl.short_code, "name": cl.name, "logo_url": cl.logo_url}
+            for cl, cl_cc in reg_clubs
+            if _city_matches_club_country(enriched.get("country_code", ""), cl_cc, cid)
+        ][:4]
+
+        enriched["host_count"] = max(1, host_count)
+        enriched["is_first_time"] = (host_count <= 1)
+        enriched["prev_tourney_years"] = sorted(past_years_same_tourney)
+        enriched["prev_year_city"] = prev_city.get("city_name") if isinstance(prev_city, dict) else None
+        enriched["prev_year_flag"] = prev_city.get("flag") if isinstance(prev_city, dict) else None
+        enriched["home_clubs"] = home_clubs
+        out[tk] = enriched
+    return out
+
+
+def build_world_tour_history(campaign_id: int) -> Dict[str, Any]:
+    """Xây dựng timeline & thống kê lịch sử World Tour xuyên suốt các năm của chiến dịch."""
+    campaign = get_campaign(campaign_id)
+    if not campaign:
+        return {"timeline": [], "total_seasons": 0, "unique_cities_count": 0, "top_cities": [], "country_counts": []}
+
+    saved_hosts_map: Dict[str, Any] = {}
+    if getattr(campaign, "season_hosts", None):
+        try:
+            saved_hosts_map = json.loads(campaign.season_hosts)
+        except Exception:
+            saved_hosts_map = {}
+
+    timeline = []
+    city_counts: Dict[str, Dict[str, Any]] = {}
+    country_counts: Dict[str, Dict[str, Any]] = {}
+    for y_str in sorted(saved_hosts_map.keys(), key=lambda x: int(x) if str(x).isdigit() else 0):
+        y_hosts = saved_hosts_map.get(y_str)
+        if not isinstance(y_hosts, dict):
+            continue
+        row = {"year": int(y_str) if str(y_str).isdigit() else y_str, "hosts": {}}
+        for tk in ("master", "gauntlet", "ewc", "champion"):
+            c = y_hosts.get(tk)
+            if not isinstance(c, dict):
+                continue
+            latest = get_city_by_id(c.get("id", "")) or c
+            row["hosts"][tk] = {
+                "id": latest.get("id"),
+                "city_name": latest.get("city_name"),
+                "country": latest.get("country"),
+                "country_code": latest.get("country_code"),
+                "flag": latest.get("flag"),
+                "venue": latest.get("venue"),
+                "region_slug": latest.get("region_slug"),
+                "capacity": latest.get("capacity"),
+                "atmosphere_tier": latest.get("atmosphere_tier"),
+                "theme_tag": latest.get("theme_tag", "✨ Đấu trường quốc tế"),
+            }
+            cid = latest.get("id") or latest.get("city_name")
+            if cid:
+                cb = city_counts.setdefault(cid, {
+                    "city_name": latest.get("city_name"),
+                    "flag": latest.get("flag"),
+                    "region_slug": latest.get("region_slug"),
+                    "count": 0,
+                })
+                cb["count"] += 1
+            cc = latest.get("country_code") or latest.get("country")
+            if cc:
+                ct = country_counts.setdefault(cc, {
+                    "country": latest.get("country"),
+                    "flag": latest.get("flag"),
+                    "count": 0,
+                })
+                ct["count"] += 1
+        timeline.append(row)
+
+    top_cities = sorted(city_counts.values(), key=lambda x: (-x["count"], x["city_name"] or ""))[:8]
+    top_countries = sorted(country_counts.values(), key=lambda x: (-x["count"], x["country"] or ""))[:8]
+    return {
+        "timeline": timeline,
+        "total_seasons": len(timeline),
+        "unique_cities_count": len(city_counts),
+        "total_catalog_cities": len(get_all_host_cities()),
+        "top_cities": top_cities,
+        "country_counts": top_countries,
+    }
+
+
+def get_host_picker_payload(campaign_id: int, year: Optional[int] = None) -> Dict[str, Any]:
+    """Dữ liệu cho Hội đồng Chọn / Đấu thầu nơi đăng cai (80 thành phố + 3 ứng viên mỗi giải + lịch sử)."""
+    from engine.host_cities import is_city_on_cooldown, pick_bidding_candidates
+
+    campaign = get_campaign(campaign_id)
+    if not campaign:
+        raise ValueError("Campaign not found")
+    target_year = int(year or campaign.current_year)
+    current_hosts = get_season_hosts(campaign_id, target_year)
+    saved_hosts_map = json.loads(campaign.season_hosts or "{}") if getattr(campaign, "season_hosts", None) else {}
+
+    tournaments = ("master", "gauntlet", "ewc", "champion")
+    bidding_candidates: Dict[str, List[Dict[str, Any]]] = {}
+    stage_locks: Dict[str, bool] = {}
+
+    for tk in tournaments:
+        st = CampaignStage.query.filter_by(campaign_id=campaign_id, year=target_year, stage_key=tk).first()
+        stage_locks[tk] = bool(st and st.status == "completed")
+        cur_c = current_hosts.get(tk) or {}
+        reg = cur_c.get("region_slug") or "pacific"
+        cur_id = cur_c.get("id")
+        cands = pick_bidding_candidates(
+            target_year, tk, reg, history_hosts=saved_hosts_map,
+            count=3, exclude_ids={cur_id} if cur_id else None,
+        )
+        bidding_candidates[tk] = cands
+
+    catalog = []
+    for c in get_all_host_cities():
+        cd_map = {}
+        for tk in tournaments:
+            on_cd, last_y = is_city_on_cooldown(c["id"], tk, target_year, saved_hosts_map)
+            if on_cd:
+                cd_map[tk] = last_y
+        item = dict(c)
+        item["cooldown_years"] = cd_map
+        catalog.append(item)
+
+    return {
+        "success": True,
+        "campaign_id": campaign_id,
+        "year": target_year,
+        "current_hosts": current_hosts,
+        "bidding_candidates": bidding_candidates,
+        "stage_locks": stage_locks,
+        "cities": catalog,
+        "world_tour": build_world_tour_history(campaign_id),
+    }
+
+
+def update_season_hosts(
+    campaign_id: int,
+    year: int,
+    action: str = "set_hosts",
+    stage_key: Optional[str] = None,
+    city_id: Optional[str] = None,
+    hosts_map: Optional[Dict[str, str]] = None,
+) -> Dict[str, Any]:
+    """Cập nhật nơi đăng cai mùa giải: reroll_all, reroll_stage, hoặc chọn tay set_hosts/set_stage."""
+    from engine.host_cities import pick_season_hosts, get_cities_by_region, is_city_on_cooldown
+    import secrets
+
+    campaign = get_campaign(campaign_id)
+    if not campaign:
+        raise ValueError("Campaign not found")
+    target_year = int(year or campaign.current_year)
+    tournaments = ("master", "gauntlet", "ewc", "champion")
+
+    saved_hosts_map = json.loads(campaign.season_hosts or "{}") if getattr(campaign, "season_hosts", None) else {}
+    current_raw = saved_hosts_map.get(str(target_year)) or pick_season_hosts(target_year, history_hosts=saved_hosts_map)
+    new_raw = {k: dict(v) for k, v in current_raw.items() if k in tournaments}
+
+    # Check which stages are already completed (locked)
+    completed_stages = {
+        tk for tk in tournaments
+        if CampaignStage.query.filter_by(campaign_id=campaign_id, year=target_year, stage_key=tk, status="completed").first()
+    }
+
+    if action == "reroll_all":
+        if completed_stages:
+            raise ValueError("Không thể bốc thăm lại cả 4 giải vì đã có giải đấu hoàn thành!")
+        new_raw = pick_season_hosts(target_year, seed=None, history_hosts=saved_hosts_map)
+    elif action == "reroll_stage":
+        if not stage_key or stage_key not in tournaments:
+            raise ValueError("Mã giải đấu không hợp lệ")
+        if stage_key in completed_stages:
+            raise ValueError(f"Giải {stage_key.upper()} đã kết thúc, không thể đổi nơi đăng cai!")
+        cur_c = new_raw.get(stage_key) or {}
+        reg = cur_c.get("region_slug") or "pacific"
+        cur_id = cur_c.get("id")
+        pool = [c for c in get_cities_by_region(reg) if c["id"] != cur_id]
+        fresh = [c for c in pool if not is_city_on_cooldown(c["id"], stage_key, target_year, saved_hosts_map)[0]]
+        chosen_pool = fresh or pool or get_cities_by_region(reg)
+        rng = random.Random(secrets.randbelow(1_000_000_000))
+        new_raw[stage_key] = rng.choice(chosen_pool)
+    elif action == "set_stage":
+        if not stage_key or stage_key not in tournaments:
+            raise ValueError("Mã giải đấu không hợp lệ")
+        if stage_key in completed_stages:
+            raise ValueError(f"Giải {stage_key.upper()} đã kết thúc, không thể đổi nơi đăng cai!")
+        picked = get_city_by_id(str(city_id or ""))
+        if not picked:
+            raise ValueError("Thành phố không tồn tại")
+        cur_reg = (new_raw.get(stage_key) or {}).get("region_slug")
+        new_reg = picked["region_slug"]
+        if new_reg != cur_reg:
+            # Swap regions with whichever other uncompleted tournament currently holds new_reg
+            swap_tk = next((tk for tk in tournaments if tk != stage_key and (new_raw.get(tk) or {}).get("region_slug") == new_reg), None)
+            if swap_tk and swap_tk in completed_stages:
+                raise ValueError(f"Khu vực {new_reg.upper()} đã được dùng cho giải {swap_tk.upper()} đã kết thúc!")
+            if swap_tk:
+                old_city_swap_reg = get_cities_by_region(cur_reg or "pacific")
+                fresh_sw = [c for c in old_city_swap_reg if not is_city_on_cooldown(c["id"], swap_tk, target_year, saved_hosts_map)[0]]
+                rng = random.Random(secrets.randbelow(1_000_000_000))
+                new_raw[swap_tk] = rng.choice(fresh_sw or old_city_swap_reg)
+        new_raw[stage_key] = picked
+    elif action == "set_hosts" and isinstance(hosts_map, dict):
+        chosen_objs: Dict[str, Dict[str, Any]] = {}
+        seen_regs = set()
+        seen_ids = set()
+        for tk in tournaments:
+            cid = hosts_map.get(tk)
+            if not cid:
+                cid = (new_raw.get(tk) or {}).get("id")
+            obj = get_city_by_id(str(cid or ""))
+            if not obj:
+                raise ValueError(f"Thành phố cho giải {tk.upper()} không hợp lệ!")
+            if tk in completed_stages and obj["id"] != (current_raw.get(tk) or {}).get("id"):
+                raise ValueError(f"Giải {tk.upper()} đã kết thúc, không thể thay đổi!")
+            if obj["region_slug"] in seen_regs:
+                raise ValueError(f"4 giải quốc tế phải ở 4 khu vực khác nhau (trùng {obj['region_slug'].upper()})!")
+            if obj["id"] in seen_ids:
+                raise ValueError("Không được trùng thành phố trong cùng 1 mùa giải!")
+            seen_regs.add(obj["region_slug"])
+            seen_ids.add(obj["id"])
+            chosen_objs[tk] = obj
+        new_raw = chosen_objs
+    else:
+        raise ValueError("Hành động cập nhật địa điểm không hợp lệ")
+
+    saved_hosts_map[str(target_year)] = new_raw
+    campaign.season_hosts = json.dumps(saved_hosts_map)
+
+    prefix_map = {
+        "master": "VCT Masters",
+        "gauntlet": "VCT Gauntlet",
+        "ewc": "Esports World Cup",
+        "champion": "VALORANT Champions",
+    }
+    for s_key in tournaments:
+        if s_key in completed_stages:
+            continue
+        st = CampaignStage.query.filter_by(campaign_id=campaign_id, year=target_year, stage_key=s_key).first()
+        if st:
+            try:
+                s_data = json.loads(st.stage_data) if st.stage_data else {}
+                s_data["host_city"] = new_raw[s_key]
+                st.stage_data = json.dumps(s_data)
+                st.stage_name = f"{prefix_map[s_key]} {new_raw[s_key]['city_name']} {target_year}"
+            except Exception:
+                pass
+
+    db.session.commit()
+    return get_host_picker_payload(campaign_id, target_year)
 
 def is_stage_region_actually_completed(stage_key: str, reg_data: Dict[str, Any]) -> Tuple[bool, str]:
     """Check if a regional tournament stage is genuinely finished and eligible for confirmation.
@@ -4847,6 +5193,7 @@ def get_season_summary_data(
                     archived['player_awards'] = compute_year_end_player_awards(
                         campaign_id, target_year, skip_backfill=True
                     )
+                archived['world_tour'] = build_world_tour_history(campaign_id)
                 return archived
             except Exception:
                 pass
@@ -5108,6 +5455,7 @@ def get_season_summary_data(
         'all_time_trophies': get_all_time_trophy_table(campaign_id, skip_backfill=True),
         'stage_placements': stage_placements,
         'season_hosts': hosts,
+        'world_tour': build_world_tour_history(campaign_id),
     }
 
 

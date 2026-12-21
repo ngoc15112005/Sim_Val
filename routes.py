@@ -366,6 +366,8 @@ def register_routes(app):
         confirm_stage_region, confirm_stage_tournament, confirm_stage_all,
         unlock_stage_region, unlock_stage_tournament,
         get_season_hosts,
+        get_host_picker_payload,
+        update_season_hosts,
     )
     from services.campaign_export_service import (
         export_campaign_save,
@@ -2311,6 +2313,38 @@ def register_routes(app):
             partnership_cycle=partnership_cycle,
             cfg=Config,
         )
+
+    @app.route('/api/campaign/<int:campaign_id>/hosts')
+    def api_campaign_hosts_get(campaign_id):
+        campaign = get_campaign(campaign_id)
+        if not campaign:
+            return jsonify({'error': 'Campaign not found'}), 404
+        req_year = request.args.get('year', type=int) or campaign.current_year
+        try:
+            return jsonify(get_host_picker_payload(campaign_id, req_year))
+        except Exception as e:
+            return jsonify({'error': str(e)}), 400
+
+    @app.route('/api/campaign/<int:campaign_id>/hosts/update', methods=['POST'])
+    def api_campaign_hosts_update(campaign_id):
+        campaign = get_campaign(campaign_id)
+        if not campaign:
+            return jsonify({'error': 'Campaign not found'}), 404
+        data = request.get_json(silent=True) or {}
+        req_year = data.get('year') or campaign.current_year
+        try:
+            res = update_season_hosts(
+                campaign_id=campaign_id,
+                year=int(req_year),
+                action=str(data.get('action') or 'set_hosts'),
+                stage_key=data.get('stage_key'),
+                city_id=data.get('city_id'),
+                hosts_map=data.get('hosts'),
+            )
+            return jsonify(res)
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({'error': str(e)}), 400
 
     @app.route('/api/campaign/<int:campaign_id>/stage-history/<stage_key>')
     def api_campaign_stage_history(campaign_id, stage_key):

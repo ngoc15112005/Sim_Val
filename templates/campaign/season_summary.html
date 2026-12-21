@@ -571,6 +571,9 @@
     <button type="button" class="hof-main-tab-btn" onclick="switchHofMainTab('trophy-room')">
       👑 Bảng Vàng All-Time (Medal Table)
     </button>
+    <button type="button" class="hof-main-tab-btn" onclick="switchHofMainTab('world-tour')">
+      🌍 Lịch Sử World Tour
+    </button>
   </div>
 
   <!-- TAB 1: MA TRẬN THỨ HẠNG TỪNG GIẢI TRONG NĂM -->
@@ -875,6 +878,78 @@
       <div style="font-weight: bold; color: #fff;">Chưa có giải đấu nào hoàn thành</div>
       <div style="font-size: 0.85em; margin-top: 4px;">Các đội tuyển sẽ được vinh danh tại đây ngay khi nâng cao danh hiệu đầu tiên.</div>
     </div>
+    {% endif %}
+  </div>
+
+  <!-- TAB 4: LỊCH SỬ ĐĂNG CAI WORLD TOUR -->
+  <div id="hof-tab-world-tour" class="hof-tab-content">
+    {% set wt = summary_data.world_tour if summary_data and summary_data.world_tour else {} %}
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
+      <div>
+        <h3 style="margin: 0; font-size: 1.2em; color: #fff;">🌍 Bản Đồ Lịch Sử Đăng Cai World Tour</h3>
+        <p style="font-size: 0.84em; color: var(--dim); margin: 2px 0 0;">Hành trình các kỳ VCT Masters, Gauntlet, EWC &amp; Champions qua từng mùa giải trên tổng số {{ wt.total_catalog_cities or 80 }} đấu trường.</p>
+      </div>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <span class="badge" style="background: rgba(56,189,248,0.16); color: #7dd3fc; padding: 6px 12px; font-weight: 800;">🗓️ {{ wt.total_seasons or 0 }} mùa giải</span>
+        <span class="badge" style="background: rgba(16,185,129,0.16); color: #4ade80; padding: 6px 12px; font-weight: 800;">📍 {{ wt.unique_cities_count or 0 }}/{{ wt.total_catalog_cities or 80 }} thành phố</span>
+      </div>
+    </div>
+
+    {% if wt.top_cities or wt.country_counts %}
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 14px;">
+      <div style="padding: 12px 14px; background: rgba(15,23,42,0.65); border: 1px solid var(--border); border-radius: 9px;">
+        <div style="font-size: 0.78em; font-weight: 800; color: #fbbf24; margin-bottom: 8px; text-transform: uppercase;">🏙️ Thành phố đăng cai nhiều nhất</div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+          {% for tc in (wt.top_cities or [])[:8] %}
+          <span style="padding: 3px 8px; border-radius: 5px; background: rgba(255,255,255,0.06); color: #e2e8f0; font-size: 0.78em; font-weight: 700;">{{ tc.flag }} {{ tc.city_name }} <strong style="color:#fbbf24;">×{{ tc.count }}</strong></span>
+          {% endfor %}
+        </div>
+      </div>
+      <div style="padding: 12px 14px; background: rgba(15,23,42,0.65); border: 1px solid var(--border); border-radius: 9px;">
+        <div style="font-size: 0.78em; font-weight: 800; color: #60a5fa; margin-bottom: 8px; text-transform: uppercase;">🌐 Quốc gia đăng cai nhiều nhất</div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+          {% for co in (wt.country_counts or [])[:8] %}
+          <span style="padding: 3px 8px; border-radius: 5px; background: rgba(255,255,255,0.06); color: #e2e8f0; font-size: 0.78em; font-weight: 700;">{{ co.flag }} {{ co.country }} <strong style="color:#60a5fa;">×{{ co.count }}</strong></span>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if wt.timeline %}
+    <div class="table-scroll">
+      <table class="swiss-standings-table" style="font-size: 0.86em;">
+        <thead>
+          <tr>
+            <th style="text-align: center; width: 72px;">Năm</th>
+            <th>🏆 VCT Masters</th>
+            <th>⚔️ VCT Gauntlet</th>
+            <th>🌍 EWC</th>
+            <th style="color: #fbbf24;">👑 Champions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in wt.timeline|reverse %}
+          <tr>
+            <td style="text-align: center; font-weight: 900; color: {{ '#fbbf24' if row.year == summary_data.year else '#fff' }};">{{ row.year }}</td>
+            {% for tk in ['master', 'gauntlet', 'ewc', 'champion'] %}
+            {% set hc = row.hosts.get(tk) if row.hosts else None %}
+            <td>
+              {% if hc %}
+              <div style="font-weight: 800; color: {{ '#fde68a' if tk == 'champion' else '#fff' }};">{{ hc.flag }} {{ hc.city_name }} <span style="font-size:0.74em;color:var(--dim);font-weight:500;">({{ hc.region_slug|upper }})</span></div>
+              <div style="font-size: 0.74em; color: var(--dim);">{{ hc.venue }} · {{ hc.theme_tag }}</div>
+              {% else %}
+              <span style="color: var(--dim);">—</span>
+              {% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div style="padding: 24px; text-align: center; color: var(--dim); border: 1px dashed var(--border); border-radius: 8px;">Chưa có lịch sử đăng cai World Tour nào được lưu.</div>
     {% endif %}
   </div>
 </div>

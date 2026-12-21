@@ -1,21 +1,22 @@
 """
-engine/host_cities.py — Thư viện thành phố đăng cai thể thao điện tử chuyên nghiệp (57+ thành phố).
+engine/host_cities.py — Thư viện thành phố đăng cai thể thao điện tử chuyên nghiệp (80 thành phố).
 
-Phân bổ đều khắp 4 khu vực giải đấu quốc tế:
-- PACIFIC (16 thành phố)
-- EMEA (16 thành phố)
-- AMERICAS (15 thành phố)
-- CHINA (10 thành phố)
+Phân bổ cân bằng tuyệt đối khắp 4 khu vực giải đấu quốc tế:
+- PACIFIC (20 thành phố)
+- EMEA (20 thành phố)
+- AMERICAS (20 thành phố)
+- CHINA (20 thành phố)
 
-Cung cấp cơ chế bốc thăm thông minh cho 4 giải đấu quốc tế thường niên:
-1. VCT Masters 1 (12 đội từ Kickoff)
-2. VCT Masters 2 (12 đội từ Stage 1)
-3. Esports World Cup - EWC (16 đội từ Stage 1 / EWC Qualifier)
+Cung cấp cơ chế bốc thăm, đấu thầu 3 ứng viên & kiểm tra hồi chiêu 5 năm cho 4 giải đấu quốc tế:
+1. VCT Masters (12 đội từ Kickoff)
+2. VCT Gauntlet (16 đội từ Stage 1)
+3. Esports World Cup - EWC (16 đội)
 4. VALORANT Champions (16 đội cuối mùa)
 
 Quy tắc bốc thăm:
 - 4 giải đấu trong cùng 1 năm diễn ra tại 4 khu vực khác nhau (World Tour phân bổ đồng đều).
 - Không bao giờ trùng thành phố trong cùng 1 năm.
+- Thành phố đã đăng cai giải T sẽ hồi chiêu 5 năm trước khi đăng cai lại chính giải T đó.
 """
 
 import random
@@ -23,7 +24,7 @@ from typing import List, Dict, Optional, Any
 
 HOST_CITIES: List[Dict[str, Any]] = [
     # ─────────────────────────────────────────────────────────────────────────
-    # 🌏 PACIFIC / CHÂU Á - THÁI BÌNH DƯƠNG (16 Thành Phố)
+    # 🌏 PACIFIC / CHÂU Á - THÁI BÌNH DƯƠNG (20 Thành Phố)
     # ─────────────────────────────────────────────────────────────────────────
     {
         "id": "tokyo",
@@ -48,10 +49,10 @@ HOST_CITIES: List[Dict[str, Any]] = [
         "country_code": "KR",
         "flag": "🇰🇷",
         "region_slug": "pacific",
-        "venue": "Inspire Arena",
+        "venue": "KSPO Dome",
         "capacity": 15000,
         "atmosphere_tier": "S+",
-        "description": "Thủ phủ thể thao điện tử toàn cầu với hạ tầng công nghệ đỉnh cao.",
+        "description": "Thủ phủ thể thao điện tử toàn cầu tại Công viên Olympic Seoul với hạ tầng đỉnh cao.",
     },
     {
         "id": "bangkok",
@@ -249,9 +250,65 @@ HOST_CITIES: List[Dict[str, Any]] = [
         "atmosphere_tier": "S",
         "description": "Thành phố biển - biểu tượng của những trận chung kết esport huyền thoại.",
     },
+    {
+        "id": "incheon",
+        "city_name": "Incheon",
+        "city_name_vi": "Incheon",
+        "country": "South Korea",
+        "country_vi": "Hàn Quốc",
+        "country_code": "KR",
+        "flag": "🇰🇷",
+        "region_slug": "pacific",
+        "venue": "Inspire Arena",
+        "capacity": 15000,
+        "atmosphere_tier": "S+",
+        "description": "Tổ hợp biểu diễn & esport hiện đại bậc nhất Hàn Quốc từng đăng cai VCT Champions.",
+    },
+    {
+        "id": "osaka",
+        "city_name": "Osaka",
+        "city_name_vi": "Osaka",
+        "country": "Japan",
+        "country_vi": "Nhật Bản",
+        "country_code": "JP",
+        "flag": "🇯🇵",
+        "region_slug": "pacific",
+        "venue": "Osaka-jo Hall",
+        "capacity": 16000,
+        "atmosphere_tier": "S+",
+        "description": "Thành phố ẩm thực & cuồng nhiệt vùng Kansai với nhà thi đấu nằm cạnh lâu đài Osaka.",
+    },
+    {
+        "id": "da_nang",
+        "city_name": "Da Nang",
+        "city_name_vi": "Đà Nẵng",
+        "country": "Vietnam",
+        "country_vi": "Việt Nam",
+        "country_code": "VN",
+        "flag": "🇻🇳",
+        "region_slug": "pacific",
+        "venue": "Cung Thể thao Tiên Sơn",
+        "capacity": 7200,
+        "atmosphere_tier": "S",
+        "description": "Thành phố biển đáng sống bậc nhất Việt Nam với khán đài trẻ trung bùng nổ.",
+    },
+    {
+        "id": "auckland",
+        "city_name": "Auckland",
+        "city_name_vi": "Auckland",
+        "country": "New Zealand",
+        "country_vi": "New Zealand",
+        "country_code": "NZ",
+        "flag": "🇳🇿",
+        "region_slug": "pacific",
+        "venue": "Spark Arena",
+        "capacity": 12000,
+        "atmosphere_tier": "A",
+        "description": "Điểm hẹn FPS độc đáo của châu Đại Dương bên vịnh biển Waitematā.",
+    },
 
     # ─────────────────────────────────────────────────────────────────────────
-    # 🌍 EMEA / CHÂU ÂU, TRUNG ĐÔNG & BẮC PHI (15 Thành Phố)
+    # 🌍 EMEA / CHÂU ÂU, TRUNG ĐÔNG & BẮC PHI (20 Thành Phố)
     # ─────────────────────────────────────────────────────────────────────────
     {
         "id": "berlin",
@@ -477,9 +534,65 @@ HOST_CITIES: List[Dict[str, Any]] = [
         "atmosphere_tier": "S",
         "description": "Đấu trường thể thao điện tử hiện đại và quy mô bậc nhất toàn cầu, tâm điểm eSports thế giới.",
     },
+    {
+        "id": "cairo",
+        "city_name": "Cairo",
+        "city_name_vi": "Cairo",
+        "country": "Egypt",
+        "country_vi": "Ai Cập",
+        "country_code": "EG",
+        "flag": "🇪🇬",
+        "region_slug": "emea",
+        "venue": "Cairo Stadium Indoor Hall",
+        "capacity": 17000,
+        "atmosphere_tier": "S",
+        "description": "Thánh địa Bắc Phi cuồng nhiệt với hàng chục nghìn khán giả vùng MENA.",
+    },
+    {
+        "id": "milan",
+        "city_name": "Milan",
+        "city_name_vi": "Milan",
+        "country": "Italy",
+        "country_vi": "Ý",
+        "country_code": "IT",
+        "flag": "🇮🇹",
+        "region_slug": "emea",
+        "venue": "Unipol Forum",
+        "capacity": 12700,
+        "atmosphere_tier": "S",
+        "description": "Kinh đô thời trang nước Ý với bầu không khí bóng rổ & esport cực cháy.",
+    },
+    {
+        "id": "antwerp",
+        "city_name": "Antwerp",
+        "city_name_vi": "Antwerp",
+        "country": "Belgium",
+        "country_vi": "Bỉ",
+        "country_code": "BE",
+        "flag": "🇧🇪",
+        "region_slug": "emea",
+        "venue": "Sportpaleis",
+        "capacity": 23000,
+        "atmosphere_tier": "S+",
+        "description": "Chảo lửa FPS lịch sử của Bỉ từng ghi dấu những kỳ Major huyền thoại.",
+    },
+    {
+        "id": "doha",
+        "city_name": "Doha",
+        "city_name_vi": "Doha",
+        "country": "Qatar",
+        "country_vi": "Qatar",
+        "country_code": "QA",
+        "flag": "🇶🇦",
+        "region_slug": "emea",
+        "venue": "Lusail Sports Arena",
+        "capacity": 15300,
+        "atmosphere_tier": "A",
+        "description": "Tổ hợp thể thao siêu hiện đại vùng Vịnh sẵn sàng cho các giải đấu quốc tế.",
+    },
 
     # ─────────────────────────────────────────────────────────────────────────
-    # 🌎 AMERICAS / BẮC & NAM MỸ (15 Thành Phố)
+    # 🌎 AMERICAS / BẮC & NAM MỸ (20 Thành Phố)
     # ─────────────────────────────────────────────────────────────────────────
     {
         "id": "los_angeles",
@@ -691,9 +804,79 @@ HOST_CITIES: List[Dict[str, Any]] = [
         "atmosphere_tier": "A",
         "description": "Thành phố duyên hải xinh đẹp bờ Tây Canada với cộng đồng game thủ quốc tế.",
     },
+    {
+        "id": "dallas",
+        "city_name": "Dallas",
+        "city_name_vi": "Dallas",
+        "country": "United States",
+        "country_vi": "Hoa Kỳ",
+        "country_code": "US",
+        "flag": "🇺🇸",
+        "region_slug": "americas",
+        "venue": "American Airlines Center",
+        "capacity": 20000,
+        "atmosphere_tier": "S+",
+        "description": "Thánh địa FPS miền Nam nước Mỹ với những kỳ LAN bùng nổ khán đài.",
+    },
+    {
+        "id": "miami",
+        "city_name": "Miami",
+        "city_name_vi": "Miami",
+        "country": "United States",
+        "country_vi": "Hoa Kỳ",
+        "country_code": "US",
+        "flag": "🇺🇸",
+        "region_slug": "americas",
+        "venue": "Kaseya Center",
+        "capacity": 19600,
+        "atmosphere_tier": "S",
+        "description": "Thành phố biển sôi động giao thoa giữa văn hóa Bắc Mỹ & Mỹ Latinh.",
+    },
+    {
+        "id": "boston",
+        "city_name": "Boston",
+        "city_name_vi": "Boston",
+        "country": "United States",
+        "country_vi": "Hoa Kỳ",
+        "country_code": "US",
+        "flag": "🇺🇸",
+        "region_slug": "americas",
+        "venue": "TD Garden",
+        "capacity": 19580,
+        "atmosphere_tier": "S+",
+        "description": "Biểu tượng thể thao vùng Đông Bắc Hoa Kỳ với truyền thống vô địch lừng lẫy.",
+    },
+    {
+        "id": "bogota",
+        "city_name": "Bogotá",
+        "city_name_vi": "Bogotá",
+        "country": "Colombia",
+        "country_vi": "Colombia",
+        "country_code": "CO",
+        "flag": "🇨🇴",
+        "region_slug": "americas",
+        "venue": "Movistar Arena Bogotá",
+        "capacity": 14000,
+        "atmosphere_tier": "S",
+        "description": "Thủ phủ esport đang lên mạnh mẽ của vùng Andes Nam Mỹ.",
+    },
+    {
+        "id": "lima",
+        "city_name": "Lima",
+        "city_name_vi": "Lima",
+        "country": "Peru",
+        "country_vi": "Peru",
+        "country_code": "PE",
+        "flag": "🇵🇪",
+        "region_slug": "americas",
+        "venue": "Polideportivo Villa El Salvador",
+        "capacity": 6500,
+        "atmosphere_tier": "S",
+        "description": "Cộng đồng game thủ nhiệt thành và cuồng nhiệt hàng đầu khu vực Mỹ Latinh.",
+    },
 
     # ─────────────────────────────────────────────────────────────────────────
-    # 🇨🇳 CHINA / TRUNG QUỐC (10 Thành Phố)
+    # 🇨🇳 CHINA / TRUNG QUỐC (20 Thành Phố)
     # ─────────────────────────────────────────────────────────────────────────
     {
         "id": "shanghai",
@@ -835,14 +1018,182 @@ HOST_CITIES: List[Dict[str, Any]] = [
         "atmosphere_tier": "S",
         "description": "Đấu trường chuyên biệt cho thể thao điện tử chuẩn Asiad công nghệ vũ trụ.",
     },
+    {
+        "id": "chongqing",
+        "city_name": "Chongqing",
+        "city_name_vi": "Trùng Khánh",
+        "country": "China",
+        "country_vi": "Trung Quốc",
+        "country_code": "CN",
+        "flag": "🇨🇳",
+        "region_slug": "china",
+        "venue": "Huaxi LIVE·Yudong Arena",
+        "capacity": 16000,
+        "atmosphere_tier": "S+",
+        "description": "Siêu đô thị cyberpunk ven sông Trường Giang với khán đài rực lửa.",
+    },
+    {
+        "id": "suzhou",
+        "city_name": "Suzhou",
+        "city_name_vi": "Tô Châu",
+        "country": "China",
+        "country_vi": "Trung Quốc",
+        "country_code": "CN",
+        "flag": "🇨🇳",
+        "region_slug": "china",
+        "venue": "Suzhou Olympic Sports Centre Arena",
+        "capacity": 13000,
+        "atmosphere_tier": "S",
+        "description": "Cái nôi esport vùng Giang Nam với tổ hợp Olympic hiện đại.",
+    },
+    {
+        "id": "qingdao",
+        "city_name": "Qingdao",
+        "city_name_vi": "Thanh Đảo",
+        "country": "China",
+        "country_vi": "Trung Quốc",
+        "country_code": "CN",
+        "flag": "🇨🇳",
+        "region_slug": "china",
+        "venue": "Qingdao Conson Gymnasium",
+        "capacity": 12500,
+        "atmosphere_tier": "A",
+        "description": "Thành phố cảng biển phương Bắc với lượng fan esports trẻ trung đông đảo.",
+    },
+    {
+        "id": "macau",
+        "city_name": "Macau",
+        "city_name_vi": "Ma Cao",
+        "country": "Macau",
+        "country_vi": "Ma Cao",
+        "country_code": "MO",
+        "flag": "🇲🇴",
+        "region_slug": "china",
+        "venue": "Galaxy Arena",
+        "capacity": 16000,
+        "atmosphere_tier": "S",
+        "description": "Đấu trường trong nhà xa hoa bậc nhất châu Á với hệ thống sân khấu đỉnh cao.",
+    },
+    {
+        "id": "tianjin",
+        "city_name": "Tianjin",
+        "city_name_vi": "Thiên Tân",
+        "country": "China",
+        "country_vi": "Trung Quốc",
+        "country_code": "CN",
+        "flag": "🇨🇳",
+        "region_slug": "china",
+        "venue": "Tianjin Arena",
+        "capacity": 10000,
+        "atmosphere_tier": "A",
+        "description": "Thành phố cảng cận kề Bắc Kinh với truyền thống thể thao lâu đời.",
+    },
+    {
+        "id": "changsha",
+        "city_name": "Changsha",
+        "city_name_vi": "Trường Sa",
+        "country": "China",
+        "country_vi": "Trung Quốc",
+        "country_code": "CN",
+        "flag": "🇨🇳",
+        "region_slug": "china",
+        "venue": "Hunan International Convention Center",
+        "capacity": 11000,
+        "atmosphere_tier": "S",
+        "description": "Thành phố giải trí đêm sôi động bậc nhất miền Trung Trung Quốc.",
+    },
+    {
+        "id": "zhengzhou",
+        "city_name": "Zhengzhou",
+        "city_name_vi": "Trịnh Châu",
+        "country": "China",
+        "country_vi": "Trung Quốc",
+        "country_code": "CN",
+        "flag": "🇨🇳",
+        "region_slug": "china",
+        "venue": "Zhengzhou Olympic Sports Center",
+        "capacity": 16000,
+        "atmosphere_tier": "A",
+        "description": "Tâm điểm giao thông vùng đồng bằng Trung Nguyên với khán đài quy mô lớn.",
+    },
+    {
+        "id": "harbin",
+        "city_name": "Harbin",
+        "city_name_vi": "Cáp Nhĩ Tân",
+        "country": "China",
+        "country_vi": "Trung Quốc",
+        "country_code": "CN",
+        "flag": "🇨🇳",
+        "region_slug": "china",
+        "venue": "Harbin International Convention Center",
+        "capacity": 12000,
+        "atmosphere_tier": "A",
+        "description": "Thành phố băng tuyết phương Bắc với dấu ấn kiến trúc giao thoa độc đáo.",
+    },
+    {
+        "id": "dalian",
+        "city_name": "Dalian",
+        "city_name_vi": "Đại Liên",
+        "country": "China",
+        "country_vi": "Trung Quốc",
+        "country_code": "CN",
+        "flag": "🇨🇳",
+        "region_slug": "china",
+        "venue": "Dalian Sports Center Gymnasium",
+        "capacity": 18000,
+        "atmosphere_tier": "S",
+        "description": "Đấu trường ven biển Liêu Ninh từng tổ chức nhiều sự kiện thể thao tầm cỡ.",
+    },
+    {
+        "id": "xiamen",
+        "city_name": "Xiamen",
+        "city_name_vi": "Hạ Môn",
+        "country": "China",
+        "country_vi": "Trung Quốc",
+        "country_code": "CN",
+        "flag": "🇨🇳",
+        "region_slug": "china",
+        "venue": "Xiamen Phoenix Sports Arena",
+        "capacity": 18000,
+        "atmosphere_tier": "S",
+        "description": "Nhà thi đấu mới hiện đại bậc nhất bờ biển Phúc Kiến cạnh đảo Hạ Môn.",
+    },
 ]
+
+# Legacy / iconic VCT cities & futuristic esports hubs for rich poster theme badges
+_HERITAGE_CITY_IDS = {
+    "reykjavik", "berlin", "istanbul", "los_angeles", "tokyo", "seoul",
+    "incheon", "shanghai", "madrid", "bangkok", "toronto", "paris", "santiago", "london",
+}
+_TECH_CITY_IDS = {"hangzhou", "shenzhen", "dubai", "riyadh", "doha", "singapore", "macau", "chongqing"}
+
+
+def _enrich_city(city: Dict[str, Any]) -> Dict[str, Any]:
+    out = dict(city)
+    cid = out.get("id", "")
+    cap = int(out.get("capacity") or 0)
+    tier = out.get("atmosphere_tier", "A")
+    if cid in _HERITAGE_CITY_IDS:
+        out["theme_tag"] = "🏛️ Di sản VCT"
+    elif cid in _TECH_CITY_IDS:
+        out["theme_tag"] = "⚡ Công nghệ tương lai"
+    elif cap >= 20000:
+        out["theme_tag"] = "🏟️ Siêu sân vận động"
+    elif tier == "S+":
+        out["theme_tag"] = "🔥 Chảo lửa cuồng nhiệt"
+    else:
+        out["theme_tag"] = "✨ Đấu trường quốc tế"
+    return out
+
+
+HOST_CITIES = [_enrich_city(c) for c in HOST_CITIES]
 
 # Lookup map by city ID
 _CITIES_BY_ID: Dict[str, Dict[str, Any]] = {c["id"]: c for c in HOST_CITIES}
 
 
 def get_all_host_cities() -> List[Dict[str, Any]]:
-    """Return all 56 host cities."""
+    """Return all 80 host cities (20 per region)."""
     return list(HOST_CITIES)
 
 
@@ -854,6 +1205,77 @@ def get_city_by_id(city_id: str) -> Optional[Dict[str, Any]]:
 def get_cities_by_region(region_slug: str) -> List[Dict[str, Any]]:
     """Get all cities belonging to a region (pacific, emea, americas, china)."""
     return [c for c in HOST_CITIES if c["region_slug"] == region_slug]
+
+
+def is_city_on_cooldown(
+    city_id: str,
+    tourney_key: str,
+    year: int,
+    history_hosts: Optional[Dict[str, Dict[str, Dict[str, Any]]]] = None,
+    cooldown_years: int = 5,
+) -> tuple[bool, Optional[int]]:
+    """Kiểm tra xem thành phố có đang hồi chiêu 5 năm cho chính giải đấu đó hay không."""
+    if not city_id or not history_hosts:
+        return False, None
+    last_hit: Optional[int] = None
+    for past_year_str, past_season in history_hosts.items():
+        try:
+            py = int(past_year_str)
+            if year - cooldown_years <= py < year and isinstance(past_season, dict):
+                ph = past_season.get(tourney_key)
+                if isinstance(ph, dict) and ph.get("id") == city_id:
+                    if last_hit is None or py > last_hit:
+                        last_hit = py
+        except Exception:
+            continue
+    return (last_hit is not None), last_hit
+
+
+def pick_bidding_candidates(
+    year: int,
+    tourney_key: str,
+    region_slug: str,
+    history_hosts: Optional[Dict[str, Dict[str, Dict[str, Any]]]] = None,
+    count: int = 3,
+    exclude_ids: Optional[set[str]] = None,
+    seed: Optional[int] = None,
+) -> List[Dict[str, Any]]:
+    """Chọn ra 3 thành phố ứng viên đấu thầu cho 1 giải đấu tại 1 khu vực (ưu tiên khác quốc gia & không dính cooldown)."""
+    if seed is None:
+        import secrets
+        rng = random.Random(secrets.randbelow(1_000_000_000))
+    else:
+        rng = random.Random(seed)
+
+    excl = set(exclude_ids or ())
+    pool = [c for c in get_cities_by_region(region_slug) if c["id"] not in excl]
+    if not pool:
+        pool = get_cities_by_region(region_slug)
+
+    fresh_pool = [c for c in pool if not is_city_on_cooldown(c["id"], tourney_key, year, history_hosts)[0]]
+    source = fresh_pool if len(fresh_pool) >= count else pool
+    rng.shuffle(source)
+
+    picked: List[Dict[str, Any]] = []
+    seen_countries: set[str] = set()
+    # First pass: maximize country diversity
+    for c in source:
+        if len(picked) >= count:
+            break
+        cc = c.get("country_code")
+        if cc not in seen_countries:
+            picked.append(c)
+            seen_countries.add(cc)
+    # Second pass: fill remaining slots if region has fewer countries (e.g., China)
+    if len(picked) < count:
+        picked_ids = {x["id"] for x in picked}
+        for c in source:
+            if len(picked) >= count:
+                break
+            if c["id"] not in picked_ids:
+                picked.append(c)
+                picked_ids.add(c["id"])
+    return picked
 
 
 def pick_season_hosts(

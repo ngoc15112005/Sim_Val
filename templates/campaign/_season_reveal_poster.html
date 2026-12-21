@@ -1,202 +1,298 @@
-<!-- VCT Season Host Cities Reveal Poster Modal Component -->
+<!-- VCT Season Host Cities Reveal Poster & Interactive Picker Modal -->
 {% set p_major = master_host or (season_hosts.get('master') if season_hosts else None) %}
 {% set p_master = gauntlet_host or (season_hosts.get('gauntlet') if season_hosts else None) %}
 {% set p_ewc = ewc_host or (season_hosts.get('ewc') if season_hosts else None) %}
 {% set p_champ = champ_host or (season_hosts.get('champion') if season_hosts else None) %}
 
 <div id="season-reveal-poster-modal" class="modal-backdrop" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.88); backdrop-filter: blur(10px); z-index: 10000; justify-content: center; align-items: center; padding: 16px; overflow-y: auto;">
-  <div class="card poster-card" style="max-width: 1050px; width: 100%; max-height: 92vh; overflow-y: auto; background: linear-gradient(145deg, #0b0f19 0%, #0d1527 50%, #080c14 100%); border: 1px solid rgba(234, 179, 8, 0.4); border-radius: 16px; padding: 28px; box-shadow: 0 20px 60px rgba(0,0,0,0.85), 0 0 30px rgba(234, 179, 8, 0.15); position: relative;">
-    
+  <div class="card poster-card" style="max-width: 1120px; width: 100%; max-height: 93vh; overflow-y: auto; background: linear-gradient(145deg, #0b0f19 0%, #0d1527 50%, #080c14 100%); border: 1px solid rgba(234, 179, 8, 0.45); border-radius: 16px; padding: 26px; box-shadow: 0 20px 60px rgba(0,0,0,0.85), 0 0 30px rgba(234, 179, 8, 0.15); position: relative;">
+
     <!-- Close Button -->
-    <button type="button" onclick="closeSeasonPosterModal()" style="position: absolute; top: 20px; right: 22px; background: rgba(255,255,255,0.08); border: 1px solid var(--border); color: #fff; width: 36px; height: 36px; border-radius: 50%; font-size: 1.3em; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s;" onmouseover="this.style.background='rgba(239, 68, 68, 0.3)'" onmouseout="this.style.background='rgba(255,255,255,0.08)'">&times;</button>
+    <button type="button" onclick="closeSeasonPosterModal()" style="position: absolute; top: 18px; right: 20px; background: rgba(255,255,255,0.08); border: 1px solid var(--border); color: #fff; width: 36px; height: 36px; border-radius: 50%; font-size: 1.3em; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s;">&times;</button>
 
     <!-- Poster Header Branding -->
-    <div style="text-align: center; margin-bottom: 24px;">
-      <div style="display: inline-flex; align-items: center; gap: 8px; background: rgba(234, 179, 8, 0.12); border: 1px solid rgba(234, 179, 8, 0.35); border-radius: 20px; padding: 5px 16px; margin-bottom: 10px;">
-        <span style="color: #fbbf24; font-size: 0.9em; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase;">
-          VALORANT CHAMPIONS TOUR • OFFICIAL ANNOUNCEMENT
+    <div style="text-align: center; margin-bottom: 18px;">
+      <div style="display: inline-flex; align-items: center; gap: 8px; background: rgba(234, 179, 8, 0.12); border: 1px solid rgba(234, 179, 8, 0.35); border-radius: 20px; padding: 5px 16px; margin-bottom: 8px;">
+        <span style="color: #fbbf24; font-size: 0.85em; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase;">
+          VALORANT CHAMPIONS TOUR • WORLD TOUR {{ campaign.current_year }}
         </span>
       </div>
-      <h1 style="font-size: 2.1em; margin: 4px 0 8px; font-weight: 900; letter-spacing: 0.5px; background: linear-gradient(135deg, #ffffff 30%, #fbbf24 80%, #f59e0b 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">
+      <h1 style="font-size: 2em; margin: 4px 0 6px; font-weight: 900; letter-spacing: 0.4px; background: linear-gradient(135deg, #ffffff 30%, #fbbf24 80%, #f59e0b 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">
         CÔNG BỐ 4 THÀNH PHỐ ĐĂNG CAI MÙA GIẢI {{ campaign.current_year }}
       </h1>
-      <p style="color: var(--dim); font-size: 0.95em; margin: 0; max-width: 650px; margin: 0 auto; line-height: 1.5;">
-        Hành trình VCT {{ campaign.current_year }} đi qua 4 châu lục, quy tụ những thánh địa thể thao điện tử cuồng nhiệt bậc nhất hành tinh trước khi hướng tới ngai vàng thế giới.
+      <p style="color: var(--dim); font-size: 0.9em; margin: 0 auto; max-width: 720px; line-height: 1.45;">
+        80 đấu trường cân bằng trên 4 khu vực — Bạn có thể giữ nguyên kết quả bốc thăm, <strong>bốc lại từng giải</strong>, hoặc mở <strong>Hội đồng Đấu thầu / Chọn tay</strong> ngay bên dưới!
       </p>
+      <div style="margin-top: 12px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;">
+        <button type="button" id="srp-btn-reroll-all" onclick="srpRerollAll()" style="padding: 7px 14px; border-radius: 8px; background: rgba(56,189,248,0.16); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.45); font-weight: 800; font-size: 0.84em; cursor: pointer;">
+          🎲 Bốc lại cả 4 giải
+        </button>
+        <button type="button" id="srp-btn-toggle-picker" onclick="srpTogglePicker()" style="padding: 7px 14px; border-radius: 8px; background: rgba(168,85,247,0.18); color: #d8b4fe; border: 1px solid rgba(168,85,247,0.5); font-weight: 800; font-size: 0.84em; cursor: pointer;">
+          🏟️ Tự chọn / Đấu thầu 3 ứng viên
+        </button>
+        <span id="srp-status-msg" style="font-size: 0.8em; color: #34d399; align-self: center; font-weight: 700;"></span>
+      </div>
     </div>
 
     <!-- 4 International Tournament Cards -->
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr)); gap: 16px; margin-bottom: 24px;">
-
-      <!-- 1. VCT MASTERS -->
-      <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(59, 130, 246, 0.35); border-top: 4px solid #3b82f6; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 8px 24px rgba(0,0,0,0.4);">
+    <div id="srp-cards-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-bottom: 18px;">
+      {% set cards_def = [
+        ('master', '🏆 VCT Masters • 12 Đội', '#3b82f6', '#60a5fa', 'rgba(59, 130, 246, 0.35)', p_major, '⚡ 12 Đội Tinh Hoa • Swiss 8 & DE 8', false),
+        ('gauntlet', '⚔️ VCT Gauntlet • 16 Đội', '#a855f7', '#c084fc', 'rgba(168, 85, 247, 0.35)', p_master, '⚔️ 16 Đội Top 4 Khu Vực • 3 Tầng Swiss Bo3', false),
+        ('ewc', '🌍 Esports World Cup', '#14b8a6', '#2dd4bf', 'rgba(20, 184, 166, 0.35)', p_ewc, '🌐 16 Đội Toàn Cầu • Đại Hội Thể Thao', false),
+        ('champion', '👑 Champions • Chung Kết TG', '#eab308', '#fbbf24', '#eab308', p_champ, '🏆 Chung Kết Thế Giới • Tôn Vinh Tân Vương', true),
+      ] %}
+      {% for tk, label, border_top, accent, border_col, city, footer_txt, is_crown in cards_def %}
+      <div id="srp-card-{{ tk }}" style="background: {{ 'linear-gradient(145deg, rgba(30,27,75,0.9), rgba(15,23,42,0.95))' if is_crown else 'rgba(15,23,42,0.88)' }}; border: {{ '2px' if is_crown else '1px' }} solid {{ border_col }}; border-top: {{ '5px' if is_crown else '4px' }} solid {{ border_top }}; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 8px 24px rgba(0,0,0,0.4);">
         <div>
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-            <span style="font-size: 0.75em; font-weight: 800; padding: 3px 8px; border-radius: 4px; background: rgba(59, 130, 246, 0.2); color: #60a5fa; text-transform: uppercase; letter-spacing: 0.5px;">
-              🏆 VCT Masters • 12 Đội
-            </span>
-            <span style="font-size: 0.75em; color: var(--dim); font-weight: bold; text-transform: uppercase;">
-              {{ p_major.region_slug|upper if p_major and p_major.region_slug else 'PACIFIC' }}
-            </span>
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 10px;">
+            <span style="font-size: 0.72em; font-weight: 800; padding: 3px 7px; border-radius: 4px; background: rgba(255,255,255,0.08); color: {{ accent }}; text-transform: uppercase;">{{ label }}</span>
+            <span style="font-size: 0.72em; color: {{ '#fbbf24' if is_crown else 'var(--dim)' }}; font-weight: 800; text-transform: uppercase;">{{ city.region_slug|upper if city and city.region_slug else '' }}</span>
           </div>
-
-          <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
-            <span style="font-size: 2em; line-height: 1;">{{ p_major.flag if p_major and p_major.flag else '🇯🇵' }}</span>
-            <div>
-              <h3 style="margin: 0; font-size: 1.3em; color: #fff; font-weight: 800;">
-                {{ p_major.city_name if p_major and p_major.city_name else 'Tokyo' }}
-              </h3>
-              <div style="font-size: 0.82em; color: var(--dim);">{{ p_major.country if p_major and p_major.country else 'Japan' }}</div>
+          <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+            <span style="font-size: 2em; line-height: 1;">{{ city.flag if city and city.flag else '🏳️' }}</span>
+            <div style="min-width: 0;">
+              <h3 style="margin: 0; font-size: 1.25em; color: {{ '#fbbf24' if is_crown else '#fff' }}; font-weight: 900;">{{ city.city_name if city else 'Chưa chọn' }}</h3>
+              <div style="font-size: 0.78em; color: var(--dim);">{{ city.country if city else '' }}</div>
             </div>
           </div>
-
-          <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 12px; font-size: 0.85em; line-height: 1.5;">
-            <div style="color: #60a5fa; font-weight: bold; margin-bottom: 4px;">🏟️ {{ p_major.venue if p_major and p_major.venue else 'Nippon Budokan' }}</div>
-            <div style="color: var(--dim);">Sức chứa: <strong style="color: #fff;">{{ "{:,}".format(p_major.capacity) if p_major and p_major.capacity else '14,471' }}</strong> chỗ ngồi</div>
-            <div style="color: var(--dim);">Độ cuồng nhiệt: <span class="badge" style="background: rgba(234, 179, 8, 0.2); color: #fbbf24; font-weight: 800;">Tier {{ p_major.atmosphere_tier if p_major and p_major.atmosphere_tier else 'S+' }}</span></div>
+          <div style="display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px;">
+            {% if city and city.theme_tag %}<span style="font-size: 0.68em; padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,0.07); color: #e2e8f0; font-weight: 700;">{{ city.theme_tag }}</span>{% endif %}
+            {% if city and city.is_first_time %}<span style="font-size: 0.68em; padding: 2px 6px; border-radius: 4px; background: rgba(16,185,129,0.18); color: #34d399; font-weight: 800;">🆕 Lần đầu đăng cai</span>
+            {% elif city %}<span style="font-size: 0.68em; padding: 2px 6px; border-radius: 4px; background: rgba(251,191,36,0.15); color: #fde68a; font-weight: 700;">🔁 Lần thứ {{ city.host_count or 1 }}</span>{% endif %}
           </div>
-
-          <p style="font-size: 0.8em; color: var(--dim); margin: 0 0 12px; line-height: 1.4; font-style: italic;">
-            "{{ p_major.description if p_major and p_major.description else 'Khán đài rực lửa với văn hóa cổ vũ văn minh, cuồng nhiệt bậc nhất châu Á.' }}"
-          </p>
+          <div style="background: rgba(0,0,0,0.32); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 9px; margin-bottom: 8px; font-size: 0.8em; line-height: 1.48;">
+            <div style="color: {{ accent }}; font-weight: 800; margin-bottom: 2px;">🏟️ {{ city.venue if city else '' }}</div>
+            <div style="color: var(--dim);">Sức chứa: <strong style="color: #fff;">{{ "{:,}".format(city.capacity) if city and city.capacity else '—' }}</strong> · Tier <strong style="color: #fbbf24;">{{ city.atmosphere_tier if city else 'A' }}</strong></div>
+            {% if city and city.prev_year_city %}<div style="color: #94a3b8; font-size: 0.92em;">Mùa trước: {{ city.prev_year_flag or '' }} {{ city.prev_year_city }}</div>{% endif %}
+          </div>
+          {% if city and city.home_clubs %}
+          <div style="font-size: 0.74em; color: #cbd5e1; margin-bottom: 8px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+            <span style="color: #94a3b8;">🏠 Chủ nhà:</span>
+            {% for hc in city.home_clubs %}
+            <span style="display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border-radius:4px;background:rgba(56,189,248,0.12);color:#7dd3fc;font-weight:700;">{% if hc.logo_url %}<img src="{{ hc.logo_url }}" style="width:12px;height:12px;object-fit:contain;">{% endif %}{{ hc.short_code }}</span>
+            {% endfor %}
+          </div>
+          {% endif %}
+          <p style="font-size: 0.76em; color: var(--dim); margin: 0 0 10px; line-height: 1.4; font-style: italic;">"{{ city.description if city and city.description else '' }}"</p>
         </div>
-
-        <div style="font-size: 0.78em; padding: 6px 10px; border-radius: 6px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); color: #94a3b8; text-align: center;">
-          ⚡ 12 Đội Tuyển Tinh Hoa • Swiss 8 &amp; DE 8
-        </div>
-      </div>
-
-      <!-- 2. VCT GAUNTLET -->
-      <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(168, 85, 247, 0.35); border-top: 4px solid #a855f7; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 8px 24px rgba(0,0,0,0.4);">
-        <div>
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-            <span style="font-size: 0.75em; font-weight: 800; padding: 3px 8px; border-radius: 4px; background: rgba(168, 85, 247, 0.2); color: #c084fc; text-transform: uppercase; letter-spacing: 0.5px;">
-              ⚔️ VCT Gauntlet • 16 Đội
-            </span>
-            <span style="font-size: 0.75em; color: var(--dim); font-weight: bold; text-transform: uppercase;">
-              {{ p_master.region_slug|upper if p_master and p_master.region_slug else 'EMEA' }}
-            </span>
-          </div>
-
-          <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
-            <span style="font-size: 2em; line-height: 1;">{{ p_master.flag if p_master and p_master.flag else '🇪🇸' }}</span>
-            <div>
-              <h3 style="margin: 0; font-size: 1.3em; color: #fff; font-weight: 800;">
-                {{ p_master.city_name if p_master and p_master.city_name else 'Madrid' }}
-              </h3>
-              <div style="font-size: 0.82em; color: var(--dim);">{{ p_master.country if p_master and p_master.country else 'Spain' }}</div>
-            </div>
-          </div>
-
-          <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 12px; font-size: 0.85em; line-height: 1.5;">
-            <div style="color: #c084fc; font-weight: bold; margin-bottom: 4px;">🏟️ {{ p_master.venue if p_master and p_master.venue else 'WiZink Center' }}</div>
-            <div style="color: var(--dim);">Sức chứa: <strong style="color: #fff;">{{ "{:,}".format(p_master.capacity) if p_master and p_master.capacity else '17,453' }}</strong> chỗ ngồi</div>
-            <div style="color: var(--dim);">Độ cuồng nhiệt: <span class="badge" style="background: rgba(234, 179, 8, 0.2); color: #fbbf24; font-weight: 800;">Tier {{ p_master.atmosphere_tier if p_master and p_master.atmosphere_tier else 'S+' }}</span></div>
-          </div>
-
-          <p style="font-size: 0.8em; color: var(--dim); margin: 0 0 12px; line-height: 1.4; font-style: italic;">
-            "{{ p_master.description if p_master and p_master.description else 'Sân khấu trung tâm của bóng đá và esports Tây Âu với âm lượng bùng nổ.' }}"
-          </p>
-        </div>
-
-        <div style="font-size: 0.78em; padding: 6px 10px; border-radius: 6px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); color: #94a3b8; text-align: center;">
-          ⚔️ 16 Đội Top 4 Khu Vực • 3 Tầng Swiss Bo3
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <button type="button" onclick="srpRerollStage('{{ tk }}')" style="width: 100%; padding: 5px 8px; border-radius: 6px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: #e2e8f0; font-size: 0.74em; font-weight: 700; cursor: pointer;">🎲 Đổi thành phố khác</button>
+          <div style="font-size: 0.72em; padding: 5px 8px; border-radius: 6px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); color: {{ '#fbbf24' if is_crown else '#94a3b8' }}; text-align: center; font-weight: {{ '800' if is_crown else '500' }};">{{ footer_txt }}</div>
         </div>
       </div>
-
-      <!-- 3. ESPORTS WORLD CUP -->
-      <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(20, 184, 166, 0.35); border-top: 4px solid #14b8a6; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 8px 24px rgba(0,0,0,0.4);">
-        <div>
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-            <span style="font-size: 0.75em; font-weight: 800; padding: 3px 8px; border-radius: 4px; background: rgba(20, 184, 166, 0.2); color: #2dd4bf; text-transform: uppercase; letter-spacing: 0.5px;">
-              🌍 Esports World Cup • Tháng 7
-            </span>
-            <span style="font-size: 0.75em; color: var(--dim); font-weight: bold; text-transform: uppercase;">
-              {{ p_ewc.region_slug|upper if p_ewc and p_ewc.region_slug else 'AMERICAS' }}
-            </span>
-          </div>
-
-          <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
-            <span style="font-size: 2em; line-height: 1;">{{ p_ewc.flag if p_ewc and p_ewc.flag else '🇺🇸' }}</span>
-            <div>
-              <h3 style="margin: 0; font-size: 1.3em; color: #fff; font-weight: 800;">
-                {{ p_ewc.city_name if p_ewc and p_ewc.city_name else 'Los Angeles' }}
-              </h3>
-              <div style="font-size: 0.82em; color: var(--dim);">{{ p_ewc.country if p_ewc and p_ewc.country else 'United States' }}</div>
-            </div>
-          </div>
-
-          <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 12px; font-size: 0.85em; line-height: 1.5;">
-            <div style="color: #2dd4bf; font-weight: bold; margin-bottom: 4px;">🏟️ {{ p_ewc.venue if p_ewc and p_ewc.venue else 'Kia Forum' }}</div>
-            <div style="color: var(--dim);">Sức chứa: <strong style="color: #fff;">{{ "{:,}".format(p_ewc.capacity) if p_ewc and p_ewc.capacity else '17,500' }}</strong> chỗ ngồi</div>
-            <div style="color: var(--dim);">Độ cuồng nhiệt: <span class="badge" style="background: rgba(234, 179, 8, 0.2); color: #fbbf24; font-weight: 800;">Tier {{ p_ewc.atmosphere_tier if p_ewc and p_ewc.atmosphere_tier else 'S+' }}</span></div>
-          </div>
-
-          <p style="font-size: 0.8em; color: var(--dim); margin: 0 0 12px; line-height: 1.4; font-style: italic;">
-            "{{ p_ewc.description if p_ewc and p_ewc.description else 'Thánh địa giải trí toàn cầu với cơ sở thi đấu tiêu chuẩn thế giới.' }}"
-          </p>
-        </div>
-
-        <div style="font-size: 0.78em; padding: 6px 10px; border-radius: 6px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); color: #94a3b8; text-align: center;">
-          🌐 16 Đội Toàn Cầu • Đại Hội Thể Thao Đỉnh Cao
-        </div>
-      </div>
-
-      <!-- 4. VALORANT CHAMPIONS (Crown Jewel) -->
-      <div style="background: linear-gradient(145deg, rgba(30, 27, 75, 0.9), rgba(15, 23, 42, 0.95)); border: 2px solid #eab308; border-top: 5px solid #eab308; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 10px 30px rgba(234, 179, 8, 0.25);">
-        <div>
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-            <span style="font-size: 0.75em; font-weight: 800; padding: 3px 8px; border-radius: 4px; background: rgba(234, 179, 8, 0.25); color: #fde047; text-transform: uppercase; letter-spacing: 0.5px;">
-              👑 Champions • Tháng 9
-            </span>
-            <span style="font-size: 0.75em; color: #fbbf24; font-weight: 800; text-transform: uppercase;">
-              {{ p_champ.region_slug|upper if p_champ and p_champ.region_slug else 'CHINA' }}
-            </span>
-          </div>
-
-          <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
-            <span style="font-size: 2em; line-height: 1;">{{ p_champ.flag if p_champ and p_champ.flag else '🇨🇳' }}</span>
-            <div>
-              <h3 style="margin: 0; font-size: 1.3em; color: #fbbf24; font-weight: 900;">
-                {{ p_champ.city_name if p_champ and p_champ.city_name else 'Shanghai' }}
-              </h3>
-              <div style="font-size: 0.82em; color: #cbd5e1;">{{ p_champ.country if p_champ and p_champ.country else 'China' }}</div>
-            </div>
-          </div>
-
-          <div style="background: rgba(0,0,0,0.4); border: 1px solid rgba(234, 179, 8, 0.4); border-radius: 8px; padding: 10px; margin-bottom: 12px; font-size: 0.85em; line-height: 1.5;">
-            <div style="color: #fbbf24; font-weight: bold; margin-bottom: 4px;">🏟️ {{ p_champ.venue if p_champ and p_champ.venue else 'Mercedes-Benz Arena' }}</div>
-            <div style="color: #cbd5e1;">Sức chứa: <strong style="color: #fff;">{{ "{:,}".format(p_champ.capacity) if p_champ and p_champ.capacity else '18,000' }}</strong> chỗ ngồi</div>
-            <div style="color: #cbd5e1;">Độ cuồng nhiệt: <span class="badge" style="background: #eab308; color: #000; font-weight: 900;">Tier {{ p_champ.atmosphere_tier if p_champ and p_champ.atmosphere_tier else 'S+' }}</span></div>
-          </div>
-
-          <p style="font-size: 0.8em; color: #e2e8f0; margin: 0 0 12px; line-height: 1.4; font-style: italic;">
-            "{{ p_champ.description if p_champ and p_champ.description else 'Trung tâm kinh tế và esport phồn hoa bậc nhất Châu Á, đại bản doanh VCT CN.' }}"
-          </p>
-        </div>
-
-        <div style="font-size: 0.78em; padding: 6px 10px; border-radius: 6px; background: rgba(234, 179, 8, 0.15); border: 1px solid rgba(234, 179, 8, 0.35); color: #fbbf24; font-weight: bold; text-align: center;">
-          🏆 Chung Kết Thế Giới • Tôn Vinh Tân Vương
-        </div>
-      </div>
-
+      {% endfor %}
     </div>
 
-    <!-- Rule & Cooldown Note -->
-    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 10px; padding: 14px 20px;">
-      <div style="font-size: 0.85em; color: var(--dim); line-height: 1.5;">
-        <span style="color: #fbbf24; font-weight: bold;">⚖️ Quy chế đăng cai VCT:</span>
-        Mỗi mùa giải 4 giải quốc tế luân phiên tổ chức tại 4 khu vực riêng biệt (Pacific, EMEA, Americas, China). Thành phố đã đăng cai một giải đấu sẽ bước vào thời gian hồi chiêu <strong>5 năm</strong> trước khi có thể đăng cai lại chính giải đấu đó.
+    <!-- Interactive Bidding & Manual Picker Drawer -->
+    <div id="srp-picker-panel" style="display: none; margin-bottom: 18px; padding: 16px; border-radius: 12px; background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(168, 85, 247, 0.45);">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;">
+        <div>
+          <h3 style="margin: 0; font-size: 1.05em; color: #e9d5ff;">🗳️ Hội Đồng Đấu Thầu &amp; Chọn Tay Nơi Đăng Cai ({{ campaign.current_year }})</h3>
+          <div style="font-size: 0.78em; color: #94a3b8; margin-top: 2px;">Chọn 1 trong 3 ứng viên sáng giá hoặc chọn tự do từ danh sách 80 thành phố (tự hoán đổi khu vực nếu cần).</div>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <span id="srp-wt-stats" style="font-size: 0.76em; color: #7dd3fc;"></span>
+          <button type="button" onclick="srpLoadPickerData()" style="padding: 5px 10px; border-radius: 6px; background: rgba(255,255,255,0.07); color: #cbd5e1; border: 1px solid var(--border); font-size: 0.76em; font-weight: 700; cursor: pointer;">🔄 Đổi 3 ứng viên</button>
+        </div>
       </div>
-      <button type="button" onclick="closeSeasonPosterModal()" class="btn-start" style="padding: 11px 26px; font-weight: bold; font-size: 1em; background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #000; border: none; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 15px rgba(245, 158, 11, 0.4);">
-        <span>🚀</span> Bắt Đầu Mùa Giải {{ campaign.current_year }}
-      </button>
+      <div id="srp-picker-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px;">
+        <div style="color: #94a3b8; font-size: 0.85em;">⏳ Đang tải danh sách 80 thành phố &amp; ứng viên đấu thầu...</div>
+      </div>
+    </div>
+
+    <!-- Rule & Confirm Footer -->
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 10px; padding: 13px 18px;">
+      <div style="font-size: 0.82em; color: var(--dim); line-height: 1.45;">
+        <span style="color: #fbbf24; font-weight: bold;">⚖️ Quy chế đăng cai VCT:</span>
+        4 giải quốc tế diễn ra tại 4 khu vực riêng biệt (Pacific, EMEA, Americas, China). Thành phố đã đăng cai một giải sẽ hồi chiêu <strong>5 năm</strong> trước khi đăng cai lại chính giải đó.
+      </div>
+      <div style="display: flex; gap: 8px; align-items: center;">
+        <button type="button" id="srp-btn-reload" onclick="window.location.reload()" style="display: none; padding: 10px 16px; border-radius: 8px; background: rgba(56,189,248,0.18); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.45); font-weight: 800; cursor: pointer;">↻ Đồng bộ trang</button>
+        <button type="button" onclick="srpCloseOrReload()" class="btn-start" style="padding: 10px 24px; font-weight: bold; font-size: 0.96em; background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #000; border: none; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 15px rgba(245, 158, 11, 0.4);">
+          <span>🚀</span> Xác Nhận &amp; Vào Mùa Giải {{ campaign.current_year }}
+        </button>
+      </div>
     </div>
 
   </div>
 </div>
 
 <script>
+const SRP_STATE = {
+  campaignId: {{ campaign.id }},
+  year: {{ campaign.current_year }},
+  dirty: false,
+  payload: null,
+};
+
+const SRP_CARDS_META = [
+  { tk: 'master', label: '🏆 VCT Masters • 12 Đội', top: '#3b82f6', accent: '#60a5fa', border: 'rgba(59, 130, 246, 0.35)', footer: '⚡ 12 Đội Tinh Hoa • Swiss 8 & DE 8', crown: false },
+  { tk: 'gauntlet', label: '⚔️ VCT Gauntlet • 16 Đội', top: '#a855f7', accent: '#c084fc', border: 'rgba(168, 85, 247, 0.35)', footer: '⚔️ 16 Đội Top 4 Khu Vực • 3 Tầng Swiss Bo3', crown: false },
+  { tk: 'ewc', label: '🌍 Esports World Cup', top: '#14b8a6', accent: '#2dd4bf', border: 'rgba(20, 184, 166, 0.35)', footer: '🌐 16 Đội Toàn Cầu • Đại Hội Thể Thao', crown: false },
+  { tk: 'champion', label: '👑 Champions • Chung Kết TG', top: '#eab308', accent: '#fbbf24', border: '#eab308', footer: '🏆 Chung Kết Thế Giới • Tôn Vinh Tân Vương', crown: true },
+];
+
+function srpEsc(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function srpSetMsg(msg, color = '#34d399') {
+  const el = document.getElementById('srp-status-msg');
+  if (el) { el.textContent = msg; el.style.color = color; }
+}
+
+function srpRenderPosterCards(hosts, locks = {}) {
+  const grid = document.getElementById('srp-cards-grid');
+  if (!grid || !hosts) return;
+  grid.innerHTML = SRP_CARDS_META.map(m => {
+    const city = hosts[m.tk] || {};
+    const locked = Boolean(locks[m.tk]);
+    const cap = city.capacity ? Number(city.capacity).toLocaleString('en-US') : '—';
+    const histBadge = city.is_first_time
+      ? `<span style="font-size:0.68em;padding:2px 6px;border-radius:4px;background:rgba(16,185,129,0.18);color:#34d399;font-weight:800;">🆕 Lần đầu đăng cai</span>`
+      : `<span style="font-size:0.68em;padding:2px 6px;border-radius:4px;background:rgba(251,191,36,0.15);color:#fde68a;font-weight:700;">🔁 Lần thứ ${Number(city.host_count || 1)}</span>`;
+    const homeClubsHtml = (city.home_clubs && city.home_clubs.length)
+      ? `<div style="font-size:0.74em;color:#cbd5e1;margin-bottom:8px;display:flex;align-items:center;gap:4px;flex-wrap:wrap;"><span style="color:#94a3b8;">🏠 Chủ nhà:</span>${city.home_clubs.map(hc => `<span style="display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border-radius:4px;background:rgba(56,189,248,0.12);color:#7dd3fc;font-weight:700;">${hc.logo_url ? `<img src="${srpEsc(hc.logo_url)}" style="width:12px;height:12px;object-fit:contain;">` : ''}${srpEsc(hc.short_code)}</span>`).join('')}</div>`
+      : '';
+    return `
+      <div id="srp-card-${m.tk}" style="background:${m.crown ? 'linear-gradient(145deg, rgba(30,27,75,0.9), rgba(15,23,42,0.95))' : 'rgba(15,23,42,0.88)'};border:${m.crown ? '2px' : '1px'} solid ${m.border};border-top:${m.crown ? '5px' : '4px'} solid ${m.top};border-radius:12px;padding:16px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 8px 24px rgba(0,0,0,0.4);">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:10px;">
+            <span style="font-size:0.72em;font-weight:800;padding:3px 7px;border-radius:4px;background:rgba(255,255,255,0.08);color:${m.accent};text-transform:uppercase;">${m.label}</span>
+            <span style="font-size:0.72em;color:${m.crown ? '#fbbf24' : 'var(--dim)'};font-weight:800;text-transform:uppercase;">${srpEsc((city.region_slug || '').toUpperCase())}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="font-size:2em;line-height:1;">${srpEsc(city.flag || '🏳️')}</span>
+            <div style="min-width:0;">
+              <h3 style="margin:0;font-size:1.25em;color:${m.crown ? '#fbbf24' : '#fff'};font-weight:900;">${srpEsc(city.city_name || 'Chưa chọn')}</h3>
+              <div style="font-size:0.78em;color:var(--dim);">${srpEsc(city.country || '')}</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">
+            ${city.theme_tag ? `<span style="font-size:0.68em;padding:2px 6px;border-radius:4px;background:rgba(255,255,255,0.07);color:#e2e8f0;font-weight:700;">${srpEsc(city.theme_tag)}</span>` : ''}
+            ${histBadge}
+          </div>
+          <div style="background:rgba(0,0,0,0.32);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:9px;margin-bottom:8px;font-size:0.8em;line-height:1.48;">
+            <div style="color:${m.accent};font-weight:800;margin-bottom:2px;">🏟️ ${srpEsc(city.venue || '')}</div>
+            <div style="color:var(--dim);">Sức chứa: <strong style="color:#fff;">${cap}</strong> · Tier <strong style="color:#fbbf24;">${srpEsc(city.atmosphere_tier || 'A')}</strong></div>
+            ${city.prev_year_city ? `<div style="color:#94a3b8;font-size:0.92em;">Mùa trước: ${srpEsc(city.prev_year_flag || '')} ${srpEsc(city.prev_year_city)}</div>` : ''}
+          </div>
+          ${homeClubsHtml}
+          <p style="font-size:0.76em;color:var(--dim);margin:0 0 10px;line-height:1.4;font-style:italic;">"${srpEsc(city.description || '')}"</p>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          ${locked
+            ? `<div style="font-size:0.72em;text-align:center;color:#94a3b8;padding:4px;">🔒 Đã kết thúc — Khóa địa điểm</div>`
+            : `<button type="button" onclick="srpRerollStage('${m.tk}')" style="width:100%;padding:5px 8px;border-radius:6px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);color:#e2e8f0;font-size:0.74em;font-weight:700;cursor:pointer;">🎲 Đổi thành phố khác</button>`}
+          <div style="font-size:0.72em;padding:5px 8px;border-radius:6px;background:rgba(255,255,255,0.03);border:1px solid var(--border);color:${m.crown ? '#fbbf24' : '#94a3b8'};text-align:center;font-weight:${m.crown ? '800' : '500'};">${m.footer}</div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function srpRenderPicker(payload) {
+  const grid = document.getElementById('srp-picker-grid');
+  const stats = document.getElementById('srp-wt-stats');
+  if (!grid || !payload) return;
+  const wt = payload.world_tour || {};
+  if (stats) stats.textContent = `Đã đi qua ${wt.unique_cities_count || 0}/${wt.total_catalog_cities || 80} thành phố`;
+  const cities = payload.cities || [];
+  const hosts = payload.current_hosts || {};
+  const locks = payload.stage_locks || {};
+  const candsMap = payload.bidding_candidates || {};
+  const regions = ['pacific', 'emea', 'americas', 'china'];
+
+  grid.innerHTML = SRP_CARDS_META.map(m => {
+    const locked = Boolean(locks[m.tk]);
+    const curCity = hosts[m.tk] || {};
+    const cands = candsMap[m.tk] || [];
+    const groupedOpts = regions.map(reg => {
+      const opts = cities.filter(c => c.region_slug === reg).map(c => {
+        const cdYear = c.cooldown_years && c.cooldown_years[m.tk];
+        const cdTag = cdYear ? ` [CD ${cdYear}]` : '';
+        return `<option value="${srpEsc(c.id)}" ${c.id === curCity.id ? 'selected' : ''}>${srpEsc(c.flag)} ${srpEsc(c.city_name)} — ${(c.capacity / 1000).toFixed(1)}K${cdTag}</option>`;
+      }).join('');
+      return `<optgroup label="${reg.toUpperCase()}">${opts}</optgroup>`;
+    }).join('');
+    return `
+      <div style="background:rgba(30,41,59,0.55);border:1px solid rgba(255,255,255,0.1);border-top:2px solid ${m.top};border-radius:9px;padding:10px;">
+        <div style="font-size:0.78em;font-weight:800;color:${m.accent};margin-bottom:7px;">${m.label}</div>
+        ${locked
+          ? `<div style="font-size:0.78em;color:#94a3b8;">🔒 Giải đã hoàn thành.</div>`
+          : `
+            <div style="font-size:0.7em;color:#94a3b8;margin-bottom:5px;font-weight:700;">🗳️ 3 ứng viên đấu thầu (${srpEsc((curCity.region_slug || '').toUpperCase())}):</div>
+            <div style="display:flex;flex-direction:column;gap:4px;margin-bottom:9px;">
+              ${cands.map(c => `<button type="button" onclick="srpSelectCity('${m.tk}', '${srpEsc(c.id)}')" style="display:flex;justify-content:space-between;align-items:center;padding:5px 8px;border-radius:6px;background:rgba(15,23,42,0.85);border:1px solid rgba(255,255,255,0.12);color:#e2e8f0;font-size:0.75em;cursor:pointer;text-align:left;"><span>${srpEsc(c.flag)} <strong>${srpEsc(c.city_name)}</strong></span><span style="color:#fbbf24;font-weight:700;">Tier ${srpEsc(c.atmosphere_tier)}</span></button>`).join('')}
+            </div>
+            <div style="font-size:0.7em;color:#94a3b8;margin-bottom:3px;font-weight:700;">📍 Chọn tay (80 thành phố):</div>
+            <select onchange="if(this.value) srpSelectCity('${m.tk}', this.value)" style="width:100%;padding:6px 7px;border-radius:6px;background:#0f172a;border:1px solid rgba(148,163,184,0.35);color:#fff;font-size:0.76em;">
+              ${groupedOpts}
+            </select>
+          `}
+      </div>`;
+  }).join('');
+}
+
+async function srpLoadPickerData() {
+  const res = await fetch(`/api/campaign/${SRP_STATE.campaignId}/hosts?year=${SRP_STATE.year}`);
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    srpSetMsg(data.error || 'Không tải được dữ liệu đăng cai', '#f87171');
+    return;
+  }
+  SRP_STATE.payload = data;
+  srpRenderPosterCards(data.current_hosts, data.stage_locks);
+  srpRenderPicker(data);
+}
+
+async function srpMutateHosts(body, okMsg) {
+  srpSetMsg('⏳ Đang cập nhật...', '#fbbf24');
+  const res = await fetch(`/api/campaign/${SRP_STATE.campaignId}/hosts/update`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ year: SRP_STATE.year, ...body }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    srpSetMsg(data.error || 'Lỗi cập nhật', '#f87171');
+    return;
+  }
+  SRP_STATE.payload = data;
+  SRP_STATE.dirty = true;
+  const relBtn = document.getElementById('srp-btn-reload');
+  if (relBtn) relBtn.style.display = 'inline-block';
+  srpRenderPosterCards(data.current_hosts, data.stage_locks);
+  srpRenderPicker(data);
+  srpSetMsg(okMsg || '✅ Đã cập nhật địa điểm đăng cai!', '#34d399');
+}
+
+function srpRerollAll() {
+  srpMutateHosts({ action: 'reroll_all' }, '✅ Đã bốc thăm lại 4 thành phố đăng cai!');
+}
+function srpRerollStage(tk) {
+  srpMutateHosts({ action: 'reroll_stage', stage_key: tk }, `✅ Đã đổi thành phố đăng cai ${tk.toUpperCase()}!`);
+}
+function srpSelectCity(tk, cityId) {
+  srpMutateHosts({ action: 'set_stage', stage_key: tk, city_id: cityId }, `✅ Đã chốt địa điểm đăng cai ${tk.toUpperCase()}!`);
+}
+
+async function srpTogglePicker() {
+  const panel = document.getElementById('srp-picker-panel');
+  if (!panel) return;
+  const show = (panel.style.display === 'none' || !panel.style.display);
+  panel.style.display = show ? 'block' : 'none';
+  if (show) await srpLoadPickerData();
+}
+
+function srpCloseOrReload() {
+  if (SRP_STATE.dirty) {
+    window.location.reload();
+  } else {
+    closeSeasonPosterModal();
+  }
+}
+
 window.openSeasonPosterModal = function() {
   const m = document.getElementById('season-reveal-poster-modal');
   if (m) m.style.display = 'flex';
@@ -207,14 +303,11 @@ window.closeSeasonPosterModal = function() {
   if (m) m.style.display = 'none';
 };
 
-// Close on backdrop click
 document.addEventListener('DOMContentLoaded', function() {
   const m = document.getElementById('season-reveal-poster-modal');
   if (m) {
     m.addEventListener('click', function(e) {
-      if (e.target === m) {
-        closeSeasonPosterModal();
-      }
+      if (e.target === m) srpCloseOrReload();
     });
   }
 });
