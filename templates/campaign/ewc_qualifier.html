@@ -434,7 +434,12 @@ async function simSingleMatch(matchId) {
 }
 
 function reloadEwcCurrentRegion() {
-  window.location.href = window.location.pathname + '?region=' + currentRegion;
+  const url = new URL(window.location.href);
+  if (currentRegion && url.searchParams.get('region') !== currentRegion) {
+    url.searchParams.set('region', currentRegion);
+    window.history.replaceState(null, '', url);
+  }
+  window.location.reload();
 }
 
 async function simCurrentRound() {

@@ -354,7 +354,12 @@ function switchOqRegion(rSlug, evt) {
 
 function reloadOqCurrentRegion() {
   const targetReg = activeOqRegion || sessionStorage.getItem('val_active_region_oqs1_{{ campaign.id }}') || 'pacific';
-  window.location.href = window.location.pathname + '?region=' + targetReg;
+  const url = new URL(window.location.href);
+  if (url.searchParams.get('region') !== targetReg) {
+    url.searchParams.set('region', targetReg);
+    window.history.replaceState(null, '', url);
+  }
+  window.location.reload();
 }
 
 async function rollOqMatch(matchId) {

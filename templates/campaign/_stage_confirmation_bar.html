@@ -224,12 +224,15 @@ if (typeof window.openStageConfirmModal !== 'function') {
           reloadStage2CurrentRegion();
         } else if (typeof reloadEwcCurrentRegion === 'function') {
           reloadEwcCurrentRegion();
-        } else if (typeof activeOqRegion !== 'undefined') {
-          window.location.href = window.location.pathname + '?region=' + activeOqRegion;
+        } else if (typeof reloadOqCurrentRegion === 'function') {
+          reloadOqCurrentRegion();
         } else {
           const _u = new URL(window.location.href);
-          if (window.pendingConfirmRegionSlug) _u.searchParams.set('region', window.pendingConfirmRegionSlug);
-          window.location.href = _u.toString();
+          if (window.pendingConfirmRegionSlug && _u.searchParams.get('region') !== window.pendingConfirmRegionSlug) {
+            _u.searchParams.set('region', window.pendingConfirmRegionSlug);
+            window.history.replaceState(null, '', _u);
+          }
+          window.location.reload();
         }
       } else {
         alert("Lỗi: " + (res.error || "Không thể xác nhận kết quả"));

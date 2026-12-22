@@ -462,7 +462,12 @@
 const activeStage2Region = "{{ active_region }}";
 
 function reloadStage2CurrentRegion() {
-  window.location.href = window.location.pathname + '?region=' + activeStage2Region;
+  const url = new URL(window.location.href);
+  if (activeStage2Region && url.searchParams.get('region') !== activeStage2Region) {
+    url.searchParams.set('region', activeStage2Region);
+    window.history.replaceState(null, '', url);
+  }
+  window.location.reload();
 }
 
 async function rollStage2Match(matchId) {

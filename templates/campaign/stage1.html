@@ -471,7 +471,12 @@
 const activeStage1Region = "{{ active_region }}";
 
 function reloadStage1CurrentRegion() {
-  window.location.href = window.location.pathname + '?region=' + activeStage1Region;
+  const url = new URL(window.location.href);
+  if (activeStage1Region && url.searchParams.get('region') !== activeStage1Region) {
+    url.searchParams.set('region', activeStage1Region);
+    window.history.replaceState(null, '', url);
+  }
+  window.location.reload();
 }
 
 async function rollStage1Match(matchId) {

@@ -485,7 +485,12 @@ function switchKickoffRegion(rSlug) {
 
 function reloadKickoffCurrentRegion() {
   const targetReg = activeKickoffRegion || sessionStorage.getItem('val_active_region_kickoff_{{ campaign.id }}') || 'pacific';
-  window.location.href = window.location.pathname + '?region=' + targetReg;
+  const url = new URL(window.location.href);
+  if (url.searchParams.get('region') !== targetReg) {
+    url.searchParams.set('region', targetReg);
+    window.history.replaceState(null, '', url);
+  }
+  window.location.reload();
 }
 
 async function rollKoMatch(matchId) {
