@@ -325,10 +325,12 @@
               </thead>
               <tbody>
                 {% for s in cur_reg.alpha_standings %}
-                <tr style="border-bottom: 1px solid rgba(255,255,255,0.05); {% if loop.index <= 4 %}background: rgba(59, 130, 246, 0.08); font-weight: bold;{% endif %}">
-                  <td style="padding: 5px 4px; display: flex; align-items: center; gap: 4px;">
+                {% set _gstat = (cur_reg.clinch_status.group_status.get(s.club_id) if (cur_reg.clinch_status and cur_reg.clinch_status.group_status) else None) %}
+                <tr style="border-bottom: 1px solid rgba(255,255,255,0.05); {% if _gstat and _gstat.status == 'clinched' %}background: rgba(34, 197, 94, 0.11); font-weight: bold;{% elif _gstat and _gstat.status == 'eliminated' %}background: rgba(239, 68, 68, 0.08); opacity: 0.78;{% elif loop.index <= 4 %}background: rgba(59, 130, 246, 0.08); font-weight: bold;{% endif %}">
+                  <td style="padding: 5px 4px; display: flex; align-items: center; gap: 4px; flex-wrap: nowrap;">
                     <span style="color: {% if loop.index <= 4 %}#60a5fa{% else %}var(--dim){% endif %}; font-size: 0.8em; width: 14px;">#{{ loop.index }}</span>
                     <span>{{ s.short_code }}</span>
+                    {% if _gstat and _gstat.status == 'clinched' %}<span title="{{ _gstat.reason }}" style="font-size:0.68em;padding:1px 4px;border-radius:3px;background:rgba(34,197,94,0.22);color:#4ade80;font-weight:800;white-space:nowrap;">✓ PO</span>{% elif _gstat and _gstat.status == 'eliminated' %}<span title="{{ _gstat.reason }}" style="font-size:0.68em;padding:1px 4px;border-radius:3px;background:rgba(239,68,68,0.2);color:#f87171;font-weight:800;white-space:nowrap;">✕ OUT</span>{% endif %}
                   </td>
                   <td style="text-align: center; padding: 4px;">{{ s.wins }}-{{ s.losses }}</td>
                   <td style="text-align: center; padding: 4px; color: {% if s.map_diff > 0 %}#4ade80{% elif s.map_diff < 0 %}#f87171{% else %}var(--dim){% endif %};">
@@ -358,10 +360,12 @@
               </thead>
               <tbody>
                 {% for s in cur_reg.omega_standings %}
-                <tr style="border-bottom: 1px solid rgba(255,255,255,0.05); {% if loop.index <= 4 %}background: rgba(244, 114, 182, 0.08); font-weight: bold;{% endif %}">
-                  <td style="padding: 5px 4px; display: flex; align-items: center; gap: 4px;">
+                {% set _gstat = (cur_reg.clinch_status.group_status.get(s.club_id) if (cur_reg.clinch_status and cur_reg.clinch_status.group_status) else None) %}
+                <tr style="border-bottom: 1px solid rgba(255,255,255,0.05); {% if _gstat and _gstat.status == 'clinched' %}background: rgba(34, 197, 94, 0.11); font-weight: bold;{% elif _gstat and _gstat.status == 'eliminated' %}background: rgba(239, 68, 68, 0.08); opacity: 0.78;{% elif loop.index <= 4 %}background: rgba(244, 114, 182, 0.08); font-weight: bold;{% endif %}">
+                  <td style="padding: 5px 4px; display: flex; align-items: center; gap: 4px; flex-wrap: nowrap;">
                     <span style="color: {% if loop.index <= 4 %}#f472b6{% else %}var(--dim){% endif %}; font-size: 0.8em; width: 14px;">#{{ loop.index }}</span>
                     <span>{{ s.short_code }}</span>
+                    {% if _gstat and _gstat.status == 'clinched' %}<span title="{{ _gstat.reason }}" style="font-size:0.68em;padding:1px 4px;border-radius:3px;background:rgba(34,197,94,0.22);color:#4ade80;font-weight:800;white-space:nowrap;">✓ PO</span>{% elif _gstat and _gstat.status == 'eliminated' %}<span title="{{ _gstat.reason }}" style="font-size:0.68em;padding:1px 4px;border-radius:3px;background:rgba(239,68,68,0.2);color:#f87171;font-weight:800;white-space:nowrap;">✕ OUT</span>{% endif %}
                   </td>
                   <td style="text-align: center; padding: 4px;">{{ s.wins }}-{{ s.losses }}</td>
                   <td style="text-align: center; padding: 4px; color: {% if s.map_diff > 0 %}#4ade80{% elif s.map_diff < 0 %}#f87171{% else %}var(--dim){% endif %};">

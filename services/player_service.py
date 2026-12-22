@@ -3560,59 +3560,81 @@ def get_player_profile_data(campaign_id: int, player_id: int) -> Optional[Dict[s
     p_dict = p.to_dict(current_year=cur_yr, accolades=merged_acc)
     p_dict["peak_bonus"] = peak_bonus
 
-    # Build vibrant Auto Career Bio
+    # Build deep data-driven Player Scouting Dossier + concise Auto Bio
     intl_titles = champions_titles + masters_titles + gauntlet_titles + ewc_titles
-    if p.status == "retired":
-        status_phrase = f"Đã giải nghệ năm {p.retired_year or ''} ở tuổi {p.age}"
-    elif p.status == "free_agent":
-        status_phrase = "Hiện đang là Tuyển thủ Tự do tìm kiếm bến đỗ mới"
-    else:
-        club_lbl = p.club.name if p.club else "CLB"
-        slot_lbl = "Đội hình chính" if p.roster_slot == "starter" else "Đội hình dự bị"
-        status_phrase = f"Đang thi đấu cho {club_lbl} ({slot_lbl})"
+    career_summary_dict = {
+        "total_titles": total_titles,
+        "intl_titles": intl_titles,
+        "champions_titles": champions_titles,
+        "major_titles": major_titles,
+        "masters_titles": masters_titles,
+        "gauntlet_titles": gauntlet_titles,
+        "ewc_titles": ewc_titles,
+        "regional_titles": regional_titles,
+        "runners_up": runners_up,
+        "top4_finishes": top4_finishes,
+        "total_tournaments": len(achievements_out),
+        "international_appearances": intl_appearances,
+        "matches_won": matches_won,
+        "matches_lost": matches_lost,
+        "total_matches": total_matches,
+        "win_rate": win_rate,
+        "approx_winnings": approx_winnings,
+        "approx_winnings_display": format_usd(approx_winnings),
+        "teams_count": len(seen_clubs_order),
+        "teams_short_list": seen_clubs_order,
+        "best_placement": best_placement[1] if best_placement else None,
+        "peak_bonus": peak_bonus,
+        "match_mvp_count": career_mvp_count,
+        "match_svp_count": career_svp_count,
+    }
 
-    if intl_titles >= 2:
-        tier_phrase = f"Huyền thoại đẳng cấp thế giới với {intl_titles} chức vô địch Quốc tế."
-    elif total_titles >= 1:
-        tier_phrase = f"Nhà vô địch từng nâng {total_titles} chiếc cúp trong sự nghiệp."
-    elif len(achievements_out) > 0:
-        tier_phrase = f"Đã chinh chiến {len(achievements_out)} giải đấu VCT chính thức."
-    else:
-        tier_phrase = "Đang trên hành trình khẳng định tên tuổi tại đấu trường VCT."
+    club_ctx = None
+    if p.status == "active" and p.club_id:
+        teammates = (
+            CampaignPlayer.query
+            .filter_by(campaign_id=campaign_id, club_id=p.club_id, status="active")
+            .all()
+        )
+        payroll_sum = sum(int(tm.salary or 0) for tm in teammates)
+        starters_tm = [tm for tm in teammates if tm.roster_slot == "starter"]
+        max_b_tm = max((int(tm.bonus_rating or 0) for tm in starters_tm), default=0)
+        is_star = (p.roster_slot == "starter" and int(p.bonus_rating or 0) >= max_b_tm and max_b_tm >= 2)
+        c_state_p = CampaignClubState.query.filter_by(campaign_id=campaign_id, club_id=p.club_id).first()
+        g_rank_p = 0
+        if c_state_p:
+            elo_val = c_state_p.power_score if c_state_p.power_score is not None else c_state_p.team_elo
+            if elo_val is not None:
+                better_cnt = CampaignClubState.query.filter(
+                    CampaignClubState.campaign_id == campaign_id,
+                    CampaignClubState.power_score > elo_val,
+                ).count()
+                g_rank_p = better_cnt + 1
+        club_ctx = {
+            "club_name": p.club.name if p.club else "",
+            "club_code": p.club.short_code if p.club else "",
+            "payroll": payroll_sum,
+            "is_star_player": is_star,
+            "global_rank": g_rank_p,
+        }
 
-    igl_tag = "IGL / " if p_dict.get("is_igl") else ""
-    auto_bio = f"{p.ign} ({p_dict['nationality_name']}, {p.age} tuổi) thi đấu ở vai trò {igl_tag}{'Flex' if p_dict['is_flex'] else p.primary_role}. {status_phrase}. {tier_phrase}"
+    from engine.scouting import build_player_scouting_dossier
+    dossier = build_player_scouting_dossier(
+        p_dict=p_dict,
+        career_summary=career_summary_dict,
+        placements=placements,
+        team_history=team_history_out,
+        timeline=timeline_out,
+        current_year=cur_yr,
+        club_context=club_ctx,
+    )
 
     return {
         "campaign_id": campaign_id,
         "player": p_dict,
-        "auto_bio": auto_bio,
-        "career_summary": {
-            "total_titles": total_titles,
-            "intl_titles": intl_titles,
-            "champions_titles": champions_titles,
-            "major_titles": major_titles,
-            "masters_titles": masters_titles,
-            "gauntlet_titles": gauntlet_titles,
-            "ewc_titles": ewc_titles,
-            "regional_titles": regional_titles,
-            "runners_up": runners_up,
-            "top4_finishes": top4_finishes,
-            "total_tournaments": len(achievements_out),
-            "international_appearances": intl_appearances,
-            "matches_won": matches_won,
-            "matches_lost": matches_lost,
-            "total_matches": total_matches,
-            "win_rate": win_rate,
-            "approx_winnings": approx_winnings,
-            "approx_winnings_display": format_usd(approx_winnings),
-            "teams_count": len(seen_clubs_order),
-            "teams_short_list": seen_clubs_order,
-            "best_placement": best_placement[1] if best_placement else None,
-            "peak_bonus": peak_bonus,
-            "match_mvp_count": career_mvp_count,
-            "match_svp_count": career_svp_count,
-        },
+        "auto_bio": dossier["auto_bio"],
+        "evaluation": dossier["evaluation"],
+        "career_summary": career_summary_dict,
         "team_history": team_history_out,
         "achievements": achievements_out,
         "timeline": timeline_out,

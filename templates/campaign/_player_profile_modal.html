@@ -184,14 +184,17 @@
     <div id="ppm-kpis-area" class="ppm-kpis" style="display:none;"></div>
 
     <div id="ppm-tabs-area" class="ppm-tabs" style="display:none;">
-      <button type="button" class="ppm-tab-btn active" onclick="ppmSwitchTab('teams_timeline', this)">
+      <button type="button" class="ppm-tab-btn active" onclick="ppmSwitchTab('scouting', this)">
+        📋 Đánh Giá &amp; Tuyển Trạch
+      </button>
+      <button type="button" class="ppm-tab-btn" onclick="ppmSwitchTab('teams_timeline', this)">
         👕 Lịch Sử Đội &amp; Sự Nghiệp (<span id="ppm-cnt-teams">0</span>)
       </button>
       <button type="button" class="ppm-tab-btn" onclick="ppmSwitchTab('achievements', this)">
         🏆 Thành Tích Giải Đấu (<span id="ppm-cnt-ach">0</span>)
       </button>
       <button type="button" class="ppm-tab-btn" onclick="ppmSwitchTab('overview', this)">
-        🧬 Thông Tin Chi Tiết
+        🧬 Hồ Sơ &amp; Chỉ Số Gốc
       </button>
     </div>
 
@@ -207,7 +210,7 @@
     campaignId: {{ campaign.id if campaign else 'null' }},
     playerId: null,
     profile: null,
-    tab: 'teams_timeline',
+    tab: 'scouting',
     achFilter: 'all',
   };
 
@@ -582,6 +585,7 @@
 
     document.getElementById('ppm-cnt-teams').textContent = teams.length;
     document.getElementById('ppm-cnt-ach').textContent = ach.length;
+    PPM_STATE.tab = 'scouting';
     const tabsEl = document.getElementById('ppm-tabs-area');
     tabsEl.style.display = 'flex';
     document.querySelectorAll('.ppm-tab-btn').forEach((btn, idx) => {
@@ -602,6 +606,156 @@
     const timeline = prof.timeline || [];
     const p = prof.player || {};
     const sum = prof.career_summary || {};
+    const ev = prof.evaluation || {};
+
+    if (tab === 'scouting') {
+      const arch = ev.archetype || {};
+      const radar = ev.radar_metrics || [];
+      const splits = ev.career_splits || {};
+      const dom = splits.domestic || {};
+      const intl = splits.international || {};
+      const ageOut = ev.age_outlook || {};
+      const conOut = ev.contract_analysis || {};
+      const strengths = ev.strengths || [];
+      const weaknesses = ev.weaknesses || [];
+      const tags = ev.outlook_tags || [];
+      const sections = ev.scouting_sections || [];
+      const bestYr = splits.best_year;
+      const curYrS = splits.current_season || {};
+      const awList = splits.award_highlights || [];
+
+      const tagsHtml = tags.map(t => `<span style="padding:2px 8px;border-radius:99px;font-size:0.74em;font-weight:800;background:rgba(255,255,255,0.06);border:1px solid ${esc(t.color || '#64748b')}55;color:${esc(t.color || '#cbd5e1')};">${esc(t.label)}</span>`).join('');
+      const radarHtml = radar.map(m => {
+        const sc = Number(m.score || 0);
+        const pct = Math.max(0, Math.min(100, Math.round((sc / 99) * 100)));
+        return `
+          <div style="background:rgba(15,23,42,0.72);border:1px solid rgba(255,255,255,0.07);border-radius:8px;padding:9px 11px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.82em;margin-bottom:4px;">
+              <span style="color:#e2e8f0;font-weight:700;">${esc(m.icon)} ${esc(m.label)}</span>
+              <strong style="color:${esc(m.color || '#fff')};font-size:1.05em;">${sc}<span style="color:#64748b;font-weight:600;font-size:0.8em;">/99</span></strong>
+            </div>
+            <div style="height:6px;background:rgba(255,255,255,0.08);border-radius:99px;overflow:hidden;">
+              <div style="width:${pct}%;height:100%;background:${esc(m.color || '#38bdf8')};border-radius:99px;"></div>
+            </div>
+            <div style="font-size:0.74em;color:#94a3b8;margin-top:4px;line-height:1.35;">${esc(m.note || '')}</div>
+          </div>
+        `;
+      }).join('');
+
+      const strengthsHtml = strengths.map(s => `
+        <div style="padding:8px 10px;border-radius:7px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.22);">
+          <div style="font-size:0.82em;font-weight:800;color:#4ade80;">✓ ${esc(s.title)}</div>
+          <div style="font-size:0.76em;color:#cbd5e1;margin-top:2px;line-height:1.4;">${esc(s.detail)}</div>
+        </div>
+      `).join('');
+
+      const weaknessesHtml = weaknesses.map(w => `
+        <div style="padding:8px 10px;border-radius:7px;background:rgba(249,115,22,0.08);border:1px solid rgba(249,115,22,0.25);">
+          <div style="font-size:0.82em;font-weight:800;color:#fb923c;">! ${esc(w.title)}</div>
+          <div style="font-size:0.76em;color:#cbd5e1;margin-top:2px;line-height:1.4;">${esc(w.detail)}</div>
+        </div>
+      `).join('');
+
+      const sectionsHtml = sections.map(sec => `
+        <div style="padding:10px 12px;border-radius:8px;background:rgba(15,23,42,0.72);border:1px solid rgba(255,255,255,0.07);border-left:3px solid #38bdf8;">
+          <div style="font-size:0.8em;font-weight:800;color:#7dd3fc;margin-bottom:4px;">${esc(sec.icon)} ${esc(sec.title)}</div>
+          <div style="font-size:0.82em;color:#e2e8f0;line-height:1.58;">${esc(sec.body)}</div>
+        </div>
+      `).join('');
+
+      bodyEl.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:13px 16px;border-radius:10px;background:${esc(ev.grade_bg || 'rgba(56,189,248,0.12)')};border:1px solid ${esc(ev.grade_border || 'rgba(56,189,248,0.35)')};">
+          <div style="display:flex;align-items:center;gap:13px;min-width:0;flex:1;">
+            <div style="min-width:62px;text-align:center;padding:8px 10px;border-radius:9px;background:rgba(2,6,23,0.65);border:1px solid ${esc(ev.grade_border || '#38bdf8')};">
+              <div style="font-size:1.5em;font-weight:900;color:${esc(ev.grade_color || '#fde047')};line-height:1;">${esc(ev.grade || 'B')}</div>
+              <div style="font-size:0.7em;color:#94a3b8;font-weight:700;margin-top:2px;">${Number(ev.overall_score || 0)}/99</div>
+            </div>
+            <div style="min-width:0;">
+              <div style="font-size:0.74em;color:#94a3b8;text-transform:uppercase;font-weight:800;letter-spacing:0.4px;">Hồ Sơ Đánh Giá &amp; Mẫu Hình Tuyển Thủ</div>
+              <div style="font-size:1.08em;font-weight:900;color:${esc(arch.color || '#fff')};margin-top:2px;">${esc(arch.icon || '🎯')} ${esc(arch.title || 'Tuyển Thủ')} <span style="font-size:0.75em;color:#cbd5e1;font-weight:600;">· ${esc(ev.grade_label || '')}</span></div>
+              <div style="font-size:0.79em;color:#cbd5e1;margin-top:2px;line-height:1.4;">${esc(arch.tagline || '')}</div>
+              ${tagsHtml ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;">${tagsHtml}</div>` : ''}
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <h4 class="ppm-section-title">📊 Hệ Thống 6 Chỉ Số Đánh Giá Chi Tiết</h4>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(255px,1fr));gap:9px;">
+            ${radarHtml}
+          </div>
+        </div>
+
+        <div>
+          <h4 class="ppm-section-title">🌐 Phân Tách Thành Tích: Đối Nội vs Quốc Tế &amp; Đỉnh Cao</h4>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px;">
+            <div class="ppm-kpi-tile">
+              <div class="ppm-kpi-label">🏠 Quốc Nội (Regional)</div>
+              <div class="ppm-kpi-val" style="font-size:1.12em;">${Number(dom.wins || 0)}W - ${Number(dom.losses || 0)}L <span style="font-size:0.72em;color:#38bdf8;">(${Number(dom.win_rate || 0).toFixed(1)}%)</span></div>
+              <div class="ppm-kpi-sub">${Number(dom.tournaments || 0)} giải · ${Number(dom.titles || 0)} cúp · ${Number(dom.runners_up || 0)} á quân</div>
+            </div>
+            <div class="ppm-kpi-tile">
+              <div class="ppm-kpi-label">🌍 Quốc Tế (Masters/Ch/EWC)</div>
+              <div class="ppm-kpi-val" style="font-size:1.12em;color:#fbbf24;">${Number(intl.wins || 0)}W - ${Number(intl.losses || 0)}L <span style="font-size:0.72em;color:#fde68a;">(${Number(intl.win_rate || 0).toFixed(1)}%)</span></div>
+              <div class="ppm-kpi-sub">${Number(intl.tournaments || 0)} giải · ${Number(intl.titles || 0)} cúp · ${Number(intl.runners_up || 0)} á quân</div>
+            </div>
+            <div class="ppm-kpi-tile">
+              <div class="ppm-kpi-label">🎯 Chung Kết &amp; Top 4</div>
+              <div class="ppm-kpi-val" style="font-size:1.12em;color:#4ade80;">${Number(splits.finals_won || 0)}/${Number(splits.finals_total || 0)} <span style="font-size:0.72em;color:#94a3b8;">(${Number(splits.finals_conversion_pct || 0).toFixed(0)}%)</span></div>
+              <div class="ppm-kpi-sub">Top 4: ${Number(splits.top4_count || 0)} giải (${Number(splits.top4_rate_pct || 0).toFixed(0)}%) · ${Number(splits.mvp_per_event || 0).toFixed(2)} MVP/giải</div>
+            </div>
+            <div class="ppm-kpi-tile">
+              <div class="ppm-kpi-label">📅 Mùa Hay Nhất / Hiện Tại</div>
+              <div class="ppm-kpi-val" style="font-size:1.02em;color:#c084fc;">${bestYr ? `Năm ${bestYr.year} (${bestYr.titles}🏆)` : 'Chưa có'}</div>
+              <div class="ppm-kpi-sub">${bestYr ? `${bestYr.wins}W-${bestYr.losses}L (${bestYr.win_rate}%)` : '—'} · Năm ${Number(curYrS.year || 2027)}: ${Number(curYrS.wins || 0)}W-${Number(curYrS.losses || 0)}L</div>
+            </div>
+          </div>
+          ${awList.length > 0 ? `
+            <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+              <span style="font-size:0.74em;color:#94a3b8;font-weight:700;">🏅 Giải thưởng cuối mùa:</span>
+              ${awList.map(a => `<span style="padding:2px 8px;border-radius:5px;font-size:0.74em;font-weight:800;background:rgba(251,191,36,0.14);border:1px solid rgba(251,191,36,0.35);color:#fde68a;">${esc(a)}</span>`).join('')}
+            </div>` : ''}
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;">
+          <div>
+            <h4 class="ppm-section-title" style="color:#4ade80;">✅ Điểm Mạnh Nổi Bật (${strengths.length})</h4>
+            <div style="display:flex;flex-direction:column;gap:7px;">${strengthsHtml}</div>
+          </div>
+          <div>
+            <h4 class="ppm-section-title" style="color:#fb923c;">⚠️ Điểm Yếu &amp; Rủi Ro (${weaknesses.length})</h4>
+            <div style="display:flex;flex-direction:column;gap:7px;">${weaknessesHtml}</div>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;">
+          <div class="ppm-kpi-tile" style="border-color:${esc(ageOut.stage_color || '#38bdf8')}44;">
+            <div class="ppm-kpi-label">⏳ Đường Cong Tuổi Tác &amp; Nguy Cơ Giải Nghệ</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:8px;">
+              <strong style="color:${esc(ageOut.stage_color || '#fff')};font-size:0.95em;">${esc(ageOut.stage_label || '')}</strong>
+              <span style="padding:2px 8px;border-radius:99px;font-size:0.74em;font-weight:800;background:rgba(255,255,255,0.06);color:${Number(ageOut.retirement_prob_next_pct || 0) >= 20 ? '#fb7185' : '#4ade80'};">
+                ${p.status === 'retired' ? 'Đã nghỉ' : `${Number(ageOut.retirement_prob_next_pct || 0).toFixed(1)}% nghỉ mùa sau`}
+              </span>
+            </div>
+            <div style="font-size:0.78em;color:#cbd5e1;margin-top:6px;line-height:1.45;">${esc(ageOut.advice || '')}</div>
+          </div>
+          <div class="ppm-kpi-tile" style="border-color:rgba(52,211,153,0.32);">
+            <div class="ppm-kpi-label">💼 Định Giá Kinh Tế &amp; Hợp Đồng</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:8px;flex-wrap:wrap;">
+              <strong style="color:${esc(conOut.verdict_color || '#34d399')};font-size:0.95em;">${esc(conOut.verdict_label || 'Đúng giá')} (${Number(conOut.delta_pct || 0) > 0 ? '+' : ''}${Number(conOut.delta_pct || 0).toFixed(1)}%)</strong>
+              <span style="font-size:0.74em;color:#94a3b8;font-weight:700;">Rủi ro: <strong style="color:#fde68a;">${esc(conOut.renewal_risk || '—')}</strong></span>
+            </div>
+            <div style="font-size:0.78em;color:#cbd5e1;margin-top:6px;line-height:1.45;">${esc(conOut.summary_text || '')}</div>
+          </div>
+        </div>
+
+        <div>
+          <h4 class="ppm-section-title">📝 Báo Cáo Tuyển Trạch Chi Tiết (Analyst Report)</h4>
+          <div style="display:flex;flex-direction:column;gap:8px;">${sectionsHtml}</div>
+        </div>
+      `;
+      return;
+    }
 
     if (tab === 'teams_timeline') {
       let teamsHtml = '<h4 class="ppm-section-title">👕 Lịch Sử Các Đội Tuyển Đã Khoác Áo</h4>';

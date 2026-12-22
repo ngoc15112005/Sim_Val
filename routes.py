@@ -545,6 +545,25 @@ def register_routes(app):
         season_hosts = get_season_hosts(campaign.id, campaign.current_year)
         show_season_reveal = bool(request.args.get('reveal') == '1')
 
+        from engine.clinching import CLINCH_STAGE_KEYS, attach_clinch_info_to_stage_data, collect_stage_live_clinches
+        _cur_stage_map = {
+            'open_qualifier': oq_data,
+            'kickoff': kickoff_data,
+            'oq_stage1': oq_stage1_data,
+            'stage1': stage1_data,
+            'ewc_qualifier': ewc_qual_data,
+            'oq_stage2': oq_stage2_data,
+            'stage2': stage2_data,
+        }
+        live_clinches = None
+        if campaign.current_stage in CLINCH_STAGE_KEYS:
+            _cur_sd = _cur_stage_map.get(campaign.current_stage)
+            if _cur_sd:
+                attach_clinch_info_to_stage_data(campaign.current_stage, _cur_sd, season_hosts=season_hosts)
+                _lc = collect_stage_live_clinches(campaign.current_stage, _cur_sd, season_hosts=season_hosts)
+                if _lc.get('total_clinched', 0) > 0:
+                    live_clinches = _lc
+
         active_storylines = get_active_campaign_storylines(campaign_id, campaign.current_year)
         club_storylines = {}
         for st in active_storylines:
@@ -581,8 +600,41 @@ def register_routes(app):
             cp_leaderboards=cp_leaderboards,
             season_hosts=season_hosts,
             show_season_reveal=show_season_reveal,
+            live_clinches=live_clinches,
             cfg=Config,
         )
+
+    @app.route('/api/campaign/<int:campaign_id>/stage/<stage_key>/clinch-status')
+    def api_campaign_stage_clinch_status(campaign_id, stage_key):
+        campaign = get_campaign(campaign_id)
+        if not campaign:
+            return jsonify({'error': 'Campaign not found'}), 404
+        req_year = request.args.get('year', type=int) or campaign.current_year
+        region_slug = (request.args.get('region') or '').strip().lower() or None
+        from engine.clinching import CLINCH_STAGE_KEYS, collect_stage_live_clinches
+        if stage_key not in CLINCH_STAGE_KEYS:
+            return jsonify({'success': True, 'stage_key': stage_key, 'total_clinched': 0, 'regions': {}, 'grouped': []})
+        getter_map = {
+            'open_qualifier': get_open_qualifier_data,
+            'oq_stage1': get_oq_stage1_data,
+            'oq_stage2': get_oq_stage2_data,
+            'kickoff': get_kickoff_data,
+            'stage1': get_stage1_data,
+            'ewc_qualifier': get_ewc_qualifier_data,
+            'stage2': get_stage2_data,
+        }
+        s_data = getter_map[stage_key](campaign_id, year=req_year)
+        s_hosts = get_season_hosts(campaign_id, req_year)
+        summary = collect_stage_live_clinches(stage_key, s_data, season_hosts=s_hosts)
+        if region_slug:
+            return jsonify({
+                'success': True,
+                'stage_key': stage_key,
+                'year': req_year,
+                'region_slug': region_slug,
+                'clinch_status': summary['regions'].get(region_slug),
+            })
+        return jsonify({'success': True, 'year': req_year, **summary})
 
     @app.route('/api/campaign/<int:campaign_id>/points/leaderboard')
     def api_campaign_cp_leaderboard(campaign_id):
@@ -607,6 +659,8 @@ def register_routes(app):
         stage = get_stage_record(campaign_id, 'open_qualifier', year=req_year)
         oq_data = get_open_qualifier_data(campaign_id, year=req_year)
         selected_region = request.args.get('region', 'pacific')
+        from engine.clinching import attach_clinch_info_to_stage_data
+        attach_clinch_info_to_stage_data('open_qualifier', oq_data, season_hosts=get_season_hosts(campaign.id, req_year))
 
         return render_template(
             'campaign/open_qualifier.html',
@@ -1048,6 +1102,8 @@ def register_routes(app):
         selected_region = request.args.get('region', 'pacific')
         stage = get_stage_record(campaign_id, 'kickoff', year=req_year)
         season_hosts = get_season_hosts(campaign.id, req_year)
+        from engine.clinching import attach_clinch_info_to_stage_data
+        attach_clinch_info_to_stage_data('kickoff', kickoff_data, season_hosts=season_hosts)
 
         return render_template(
             'campaign/kickoff.html',
@@ -1340,6 +1396,8 @@ def register_routes(app):
             for r in ['pacific', 'americas', 'emea', 'china']
         }
         season_hosts = get_season_hosts(campaign.id, req_year)
+        from engine.clinching import attach_clinch_info_to_stage_data
+        attach_clinch_info_to_stage_data('stage1', stage1_data, season_hosts=season_hosts)
 
         return render_template(
             'campaign/stage1.html',
@@ -1465,6 +1523,8 @@ def register_routes(app):
         req_year = request.args.get('year', type=int) or campaign.current_year
         stage = get_stage_record(campaign_id, 'oq_stage1', year=req_year)
         oq_data = get_oq_stage1_data(campaign_id, year=req_year)
+        from engine.clinching import attach_clinch_info_to_stage_data
+        attach_clinch_info_to_stage_data('oq_stage1', oq_data, season_hosts=get_season_hosts(campaign.id, req_year))
         return render_template(
             'campaign/oq_stage1.html',
             campaign=campaign,
@@ -1594,6 +1654,8 @@ def register_routes(app):
         req_year = request.args.get('year', type=int) or campaign.current_year
         stage = get_stage_record(campaign_id, 'ewc_qualifier', year=req_year)
         eq_data = get_ewc_qualifier_data(campaign_id, year=req_year)
+        from engine.clinching import attach_clinch_info_to_stage_data
+        attach_clinch_info_to_stage_data('ewc_qualifier', eq_data, season_hosts=get_season_hosts(campaign.id, req_year))
         safe_eq = eq_data or {}
         reg_data = safe_eq.get('regions', {}).get(region_slug, {})
         direct_qualifiers = safe_eq.get('direct_ewc_qualifiers', {}).get(region_slug, [])
@@ -1946,6 +2008,8 @@ def register_routes(app):
         req_year = request.args.get('year', type=int) or campaign.current_year
         stage = get_stage_record(campaign_id, 'oq_stage2', year=req_year)
         oq_data = get_oq_stage2_data(campaign_id, year=req_year)
+        from engine.clinching import attach_clinch_info_to_stage_data
+        attach_clinch_info_to_stage_data('oq_stage2', oq_data, season_hosts=get_season_hosts(campaign.id, req_year))
         return render_template(
             'campaign/oq_stage2.html',
             campaign=campaign,
@@ -2086,6 +2150,8 @@ def register_routes(app):
             for r in ['pacific', 'americas', 'emea', 'china']
         }
         season_hosts = get_season_hosts(campaign.id, req_year)
+        from engine.clinching import attach_clinch_info_to_stage_data
+        attach_clinch_info_to_stage_data('stage2', stage2_data, season_hosts=season_hosts)
         return render_template(
             'campaign/stage2.html',
             campaign=campaign,

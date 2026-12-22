@@ -1,0 +1,70 @@
+{# Live Mathematical Clinching & Qualification Alerts Bar #}
+{% set _cs = clinch_status if clinch_status is defined else None %}
+{% if _cs and (_cs.clinched_by_target or _cs.eliminated_teams) %}
+{% set _is_live = _cs.is_live %}
+{% set _hdr_color = '#4ade80' if _is_live else '#38bdf8' %}
+{% set _border_color = 'rgba(34, 197, 94, 0.55)' if _is_live else 'rgba(56, 189, 248, 0.35)' %}
+<div class="card clinch-alerts-bar" style="margin-bottom: 18px; padding: 13px 16px; background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(15, 23, 42, 0.92) 100%); border: 1px solid {{ _border_color }}; border-left: 5px solid {{ _hdr_color }}; border-radius: 9px;">
+  <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
+    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+      <span style="font-size: 1.08em;">{{ '🚨' if _is_live else '🎟️' }}</span>
+      <strong style="color: {{ _hdr_color }}; font-size: 0.92em; letter-spacing: 0.2px; text-transform: uppercase;">
+        {{ 'Thông Báo Sớm: Các Đội Đã Chắc Suất (Giải Chưa Kết Thúc)' if _is_live else 'Tổng Hợp Vé & Trạng Thái Đi Tiếp' }}
+      </strong>
+      {% if _cs.total_clinched_entries %}
+      <span style="font-size: 0.72em; padding: 2px 8px; border-radius: 99px; background: rgba(34,197,94,0.18); color: #86efac; font-weight: 800;">
+        {{ _cs.total_clinched_entries }} suất đã chốt
+      </span>
+      {% endif %}
+    </div>
+    {% if _is_live %}
+    <span style="font-size: 0.74em; color: #94a3b8;">
+      Cập nhật tự động theo kết quả trận đấu • Không cần chờ hết giải
+    </span>
+    {% endif %}
+  </div>
+
+  {% if _cs.clinched_by_target %}
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); gap: 9px;">
+    {% for grp in _cs.clinched_by_target %}
+    <div style="padding: 9px 11px; border-radius: 7px; background: {{ grp.bg }}; border: 1px solid {{ grp.color }}55;">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px;">
+        <span style="font-size: 0.78em; font-weight: 900; color: {{ grp.color }};">
+          {{ grp.target_icon }} {{ grp.target_name }}
+        </span>
+        <span style="font-size: 0.72em; color: #cbd5e1; font-weight: 700;">{{ grp.teams|length }} đội</span>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+        {% for tm in grp.teams %}
+        <span class="team-profile-trigger"
+              onclick="if (typeof openTeamProfileModal === 'function' && {{ tm.club_id or 'null' }}) openTeamProfileModal({{ tm.club_id or 'null' }}, {{ campaign.id }});"
+              title="{{ tm.name }} — {{ tm.slot_label }} · {{ tm.reason }}"
+              style="display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 5px; background: rgba(15, 23, 42, 0.85); border: 1px solid {{ grp.color }}66; color: #fff; font-size: 0.78em; font-weight: 800; cursor: pointer;">
+          {% if tm.logo_url %}
+          <img src="{{ tm.logo_url }}" alt="" style="width: 14px; height: 14px; object-fit: contain;" onerror="this.style.display='none'">
+          {% endif %}
+          <span>{{ tm.short_code }}</span>
+          <span style="font-size: 0.8em; color: {{ grp.color }}; font-weight: 700;">✓</span>
+        </span>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if _cs.eliminated_teams %}
+  <div style="margin-top: 9px; padding-top: 8px; border-top: 1px dashed rgba(255,255,255,0.08); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.76em;">
+    <span style="color: #f87171; font-weight: 800;">❌ Hết cơ hội / Rớt hạng ({{ _cs.eliminated_teams|length }}):</span>
+    {% for et in _cs.eliminated_teams %}
+    <span class="team-profile-trigger"
+          onclick="if (typeof openTeamProfileModal === 'function' && {{ et.club_id or 'null' }}) openTeamProfileModal({{ et.club_id or 'null' }}, {{ campaign.id }});"
+          title="{{ et.name }} — {{ et.reason }}{% if et.drop_to %} → {{ et.drop_to }}{% endif %}"
+          style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 4px; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.3); color: #fca5a5; font-weight: 700; cursor: pointer;">
+      {{ et.short_code }}{% if et.drop_to %}<span style="opacity:0.78; font-weight:600;"> → {{ et.drop_to }}</span>{% endif %}
+    </span>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}

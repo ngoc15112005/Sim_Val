@@ -89,6 +89,12 @@
 </div>
 {% endif %}
 
+{% set _clinch_reg_obj = (reg_res if reg_res is defined and reg_res else (cur_reg if cur_reg is defined and cur_reg else (reg if reg is defined and reg else None))) %}
+{% if _clinch_reg_obj and _clinch_reg_obj.clinch_status %}
+  {% set clinch_status = _clinch_reg_obj.clinch_status %}
+  {% include 'campaign/_clinch_alerts_bar.html' %}
+{% endif %}
+
 {% if loop is not defined or loop.first %}
 <!-- Stage Confirmation Modal -->
 <div id="stage-confirm-modal" class="modal-backdrop" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.85); z-index: 10000; justify-content: center; align-items: center;" onclick="if (event.target === this) closeStageConfirmModal()">

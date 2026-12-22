@@ -7151,43 +7151,13 @@ def get_team_profile_data(campaign_id: int, club_id: int) -> Optional[Dict[str, 
         ).order_by(CampaignStoryline.id.desc()).all()
     ]
 
-    firepower = min(99, max(60, int(eff_r + 2)))
-    strategy = min(99, max(60, int(ovr * 0.98)))
-    clutch = min(99, max(60, int(75 + ((c_state.win_streak if c_state else 0) * 2.5) + (champions_titles * 5) + ((masters_titles + gauntlet_titles) * 2.5))))
-    consistency = min(99, max(60, int(84 - abs(form_mod) * 2 + (overall_win_rate - 50.0) * 0.2)))
-
     # Team DNA & Playstyle
     dna_info = TEAM_DNA_MAP.get(club.short_code, DEFAULT_REGIONAL_DNA.get(c_reg, {
         'dna': 'Dynamic Versatility & Team Coordination',
         'style': 'Balanced Combat',
         'tempo': 'Adaptive',
     }))
-
-    # Automated Scouting Assessment
     streak_val = c_state.win_streak if c_state else 0
-    if tier_info['tier'] == 'S+':
-        scouting_base = "Thế lực đỉnh cao thế giới. Sở hữu khả năng bóp nghẹt đối thủ bằng cả hỏa lực vượt trội lẫn bản lĩnh trận mạc đanh thép, là ứng cử viên số 1 cho mọi giải đấu."
-    elif tier_info['tier'] == 'S':
-        scouting_base = "Đội tuyển đẳng cấp quốc tế. Có khả năng đánh bại bất kỳ đối thủ nào vào một ngày thăng hoa, luôn là mối đe dọa trực tiếp cho ngôi vương."
-    elif tier_info['tier'] == 'A':
-        scouting_base = "Sức mạnh khu vực đáng gờm. Thi đấu ổn định ở giải quốc nội, sở hữu tiềm năng tạo địa chấn lớn nếu duy trì được sự tập trung ở những thời khắc then chốt."
-    elif tier_info['tier'] == 'B':
-        scouting_base = "Đội tuyển nhóm giữa bảng đang tìm kiếm sự đột phá. Cần cải thiện khả năng giao tiếp và bản lĩnh ở các round đấu quyết định 11-12."
-    else:
-        scouting_base = "Đang trong chu kỳ tái thiết lực lượng. Cần bổ sung thêm kinh nghiệm thi đấu cọ xát và củng cố hệ thống chiến thuật bài bản."
-
-    if streak_val >= 3:
-        form_note = f"Phong độ đang cực kỳ thăng hoa với chuỗi {streak_val} trận toàn thắng liên tiếp."
-    elif streak_val <= -3:
-        form_note = f"Đang gặp áp lực phong độ sau {abs(streak_val)} trận thất bại gần đây, cần sớm xốc lại tinh thần."
-    elif form_mod > 0:
-        form_note = f"Phong độ thi đấu đang chiều hướng tích cực (+{form_mod} Form Boost)."
-    elif form_mod < 0:
-        form_note = f"Đang có dấu hiệu chững lại nhẹ ({form_mod} Form Penalty)."
-    else:
-        form_note = "Phong độ ổn định, sẵn sàng bùng nổ ở giai đoạn then chốt tiếp theo."
-
-    scouting_report = f"{scouting_base} {form_note}"
 
     # 4. Recent Matches
     recent_matches = _extract_recent_matches_for_club(campaign_id, club_id, limit=5)
@@ -7231,51 +7201,78 @@ def get_team_profile_data(campaign_id: int, club_id: int) -> Optional[Dict[str, 
         'status_color': fin_health['color'],
     }
 
+    club_dict = club.to_dict()
+    rankings_block = {
+        'global_rank': global_rank,
+        'regional_rank': regional_rank,
+        'region_slug': c_reg,
+        'global_elo': round(exact_elo, 1),
+        'exact_elo': exact_elo,
+        'match_elo_delta': round(match_elo_delta, 2),
+        'placement_bonus': round(placement_bonus, 2),
+        'power_score': round(ps, 1),
+        'power_rating': round(ovr, 1),
+        'tier': tier_info,
+        'rank_delta': rank_delta,
+    }
+    trophy_block = {
+        'champions_titles': champions_titles,
+        'major_titles': major_titles,
+        'masters_titles': masters_titles,
+        'gauntlet_titles': gauntlet_titles,
+        'ewc_titles': ewc_titles,
+        'regional_titles': regional_titles,
+        'total_titles': total_titles,
+        'runners_up': runners_up,
+        'total_finals': total_finals,
+    }
+    career_block = {
+        'total_tournaments': len(placements),
+        'total_matches': total_matches,
+        'matches_won': total_matches_won,
+        'matches_lost': total_matches_lost,
+        'win_rate': overall_win_rate,
+        'lifetime_cp': lifetime_cp,
+        'current_season_cp': c_state.championship_points if c_state else 0,
+        'international_appearances': intl_count,
+        'lifetime_prize_money': lifetime_prize_money,
+        'lifetime_prize_money_display': format_usd(lifetime_prize_money),
+        'current_season_prize_money': current_season_prize_money,
+        'current_season_prize_money_display': format_usd(current_season_prize_money),
+        'best_placement': best_placement,
+    }
+
+    from engine.scouting import build_team_scouting_dossier
+    evaluation_block = build_team_scouting_dossier(
+        club_dict=club_dict,
+        rankings=rankings_block,
+        trophy_cabinet=trophy_block,
+        career_stats=career_block,
+        placements=placements,
+        starters_list=starters_list,
+        bench_list=bench_list,
+        roster_metrics=roster_metrics,
+        finances_block=finances_block,
+        storylines=club_storylines,
+        recent_matches=recent_matches,
+        dna_info=dna_info,
+        win_streak=streak_val,
+        form_modifier=form_mod,
+        base_rating=base_r,
+        effective_rating=eff_r,
+        ovr_rating=ovr,
+        current_year=campaign.current_year,
+    )
+
     return {
-        'club': club.to_dict(),
+        'club': club_dict,
         'campaign_id': campaign_id,
         'year': campaign.current_year,
         'state': c_state.to_dict() if c_state else None,
         'finances': finances_block,
-        'rankings': {
-            'global_rank': global_rank,
-            'regional_rank': regional_rank,
-            'region_slug': c_reg,
-            'global_elo': round(exact_elo, 1),
-            'exact_elo': exact_elo,
-            'match_elo_delta': round(match_elo_delta, 2),
-            'placement_bonus': round(placement_bonus, 2),
-            'power_score': round(ps, 1),
-            'power_rating': round(ovr, 1),
-            'tier': tier_info,
-            'rank_delta': rank_delta,
-        },
-        'trophy_cabinet': {
-            'champions_titles': champions_titles,
-            'major_titles': major_titles,
-            'masters_titles': masters_titles,
-            'gauntlet_titles': gauntlet_titles,
-            'ewc_titles': ewc_titles,
-            'regional_titles': regional_titles,
-            'total_titles': total_titles,
-            'runners_up': runners_up,
-            'total_finals': total_finals,
-        },
-        'career_stats': {
-            'total_tournaments': len(placements),
-            'total_matches': total_matches,
-            'matches_won': total_matches_won,
-            'matches_lost': total_matches_lost,
-            'win_rate': overall_win_rate,
-            'lifetime_cp': lifetime_cp,
-            'current_season_cp': c_state.championship_points if c_state else 0,
-            'international_appearances': intl_count,
-            'lifetime_prize_money': lifetime_prize_money,
-            'lifetime_prize_money_display': format_usd(lifetime_prize_money),
-            'current_season_prize_money': current_season_prize_money,
-            'current_season_prize_money_display': format_usd(current_season_prize_money),
-            'best_placement': best_placement,
-        },
+        'rankings': rankings_block,
+        'trophy_cabinet': trophy_block,
+        'career_stats': career_block,
         'roster': {
             'starters': starters_list,
             'bench': bench_list,
@@ -7283,19 +7280,7 @@ def get_team_profile_data(campaign_id: int, club_id: int) -> Optional[Dict[str, 
         },
         'season_breakdown': season_breakdown,
         'storylines': club_storylines,
-        'evaluation': {
-            'firepower': firepower,
-            'strategy': strategy,
-            'clutch': clutch,
-            'consistency': consistency,
-            'overall_grade': tier_info['badge'],
-            'team_dna': dna_info['dna'],
-            'playstyle': dna_info['style'],
-            'tempo': dna_info['tempo'],
-            'win_streak': streak_val,
-            'form_modifier': form_mod,
-            'scouting_report': scouting_report,
-        },
+        'evaluation': evaluation_block,
         'recent_matches': recent_matches,
         'tournament_results': tournament_results,
     }

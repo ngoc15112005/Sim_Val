@@ -256,78 +256,71 @@
     </div>
     {% endif %}
 
-    <!-- Power & Attributes Radar Card -->
+    <!-- Power & Attributes Radar Card (6 Explained Dimensions) -->
+    {% set eval_d = profile.evaluation %}
+    {% set cw = eval_d.competitive_window if eval_d.competitive_window else {} %}
     <div class="card" style="padding: 18px;">
-      <h3 style="margin: 0 0 14px; font-size: 1.1em; color: #fff; display: flex; align-items: center; gap: 8px;">
-        <span>📊</span> Đánh Giá Thuộc Tính Sức Mạnh (Attributes)
-      </h3>
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap;">
+        <h3 style="margin: 0; font-size: 1.06em; color: #fff; display: flex; align-items: center; gap: 7px;">
+          <span>📊</span> Đánh Giá Thuộc Tính Sức Mạnh (6 Chỉ Số)
+        </h3>
+        {% if eval_d.overall_score %}
+        <span class="badge" style="background: rgba(56,189,248,0.16); color: #38bdf8; border: 1px solid rgba(56,189,248,0.4); font-weight: 900; font-size: 0.78em;">
+          Tổng {{ eval_d.overall_score }} / 99
+        </span>
+        {% endif %}
+      </div>
 
-      <div style="display: flex; flex-direction: column; gap: 12px;">
-        <!-- Firepower -->
+      {% if cw %}
+      <div style="margin-bottom: 12px; padding: 9px 11px; border-radius: 8px; background: {{ cw.bg or 'rgba(56,189,248,0.12)' }}; border: 1px solid {{ cw.color or '#38bdf8' }}55;">
+        <div style="font-size: 0.7em; color: var(--dim); text-transform: uppercase; font-weight: 700;">Cửa sổ cạnh tranh</div>
+        <div style="font-size: 0.94em; font-weight: 900; color: {{ cw.color or '#fff' }}; margin-top: 2px;">{{ cw.icon }} {{ cw.label }}</div>
+        <div style="font-size: 0.74em; color: #cbd5e1; margin-top: 2px; line-height: 1.38;">{{ cw.description }}</div>
+      </div>
+      {% endif %}
+
+      <div style="display: flex; flex-direction: column; gap: 11px;">
+        {% for attr in (eval_d.attribute_details or []) %}
+        <div>
+          <div style="display: flex; justify-content: space-between; font-size: 0.8em; margin-bottom: 3px;">
+            <span style="color: #e2e8f0; font-weight: 700;">{{ attr.icon }} {{ attr.label }}</span>
+            <strong style="color: {{ attr.color }};">{{ attr.score }} / 99</strong>
+          </div>
+          <div style="height: 6px; background: rgba(255,255,255,0.09); border-radius: 99px; overflow: hidden;">
+            <div style="width: {{ (attr.score / 99 * 100)|round }}%; height: 100%; background: {{ attr.color }}; border-radius: 99px;"></div>
+          </div>
+          <div style="font-size: 0.71em; color: var(--dim); margin-top: 3px; line-height: 1.32;">{{ attr.note }}</div>
+        </div>
+        {% else %}
         <div>
           <div style="display: flex; justify-content: space-between; font-size: 0.82em; margin-bottom: 4px;">
-            <span style="color: var(--dim); font-weight: bold;">🎯 Hỏa Lực Giao Tranh (Firepower)</span>
-            <strong style="color: #ef4444;">{{ profile.evaluation.firepower }} / 99</strong>
+            <span style="color: var(--dim); font-weight: bold;">🎯 Hỏa Lực Giao Tranh</span>
+            <strong style="color: #ef4444;">{{ eval_d.firepower }} / 99</strong>
           </div>
           <div style="height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; overflow: hidden;">
-            <div style="width: {{ (profile.evaluation.firepower / 99 * 100)|round }}%; height: 100%; background: linear-gradient(90deg, #f87171, #ef4444); border-radius: 3px;"></div>
+            <div style="width: {{ (eval_d.firepower / 99 * 100)|round }}%; height: 100%; background: #ef4444;"></div>
           </div>
         </div>
-
-        <!-- Strategy -->
-        <div>
-          <div style="display: flex; justify-content: space-between; font-size: 0.82em; margin-bottom: 4px;">
-            <span style="color: var(--dim); font-weight: bold;">🧠 Chiếm Lĩnh Chiến Thuật (Strategy)</span>
-            <strong style="color: #38bdf8;">{{ profile.evaluation.strategy }} / 99</strong>
-          </div>
-          <div style="height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; overflow: hidden;">
-            <div style="width: {{ (profile.evaluation.strategy / 99 * 100)|round }}%; height: 100%; background: linear-gradient(90deg, #38bdf8, #0284c7); border-radius: 3px;"></div>
-          </div>
-        </div>
-
-        <!-- Clutch -->
-        <div>
-          <div style="display: flex; justify-content: space-between; font-size: 0.82em; margin-bottom: 4px;">
-            <span style="color: var(--dim); font-weight: bold;">🔥 Bản Lĩnh Đấu Tranh (Clutch)</span>
-            <strong style="color: #fbbf24;">{{ profile.evaluation.clutch }} / 99</strong>
-          </div>
-          <div style="height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; overflow: hidden;">
-            <div style="width: {{ (profile.evaluation.clutch / 99 * 100)|round }}%; height: 100%; background: linear-gradient(90deg, #fde047, #eab308); border-radius: 3px;"></div>
-          </div>
-        </div>
-
-        <!-- Consistency -->
-        <div>
-          <div style="display: flex; justify-content: space-between; font-size: 0.82em; margin-bottom: 4px;">
-            <span style="color: var(--dim); font-weight: bold;">🛡️ Độ Ổn Định Phong Độ (Consistency)</span>
-            <strong style="color: #4ade80;">{{ profile.evaluation.consistency }} / 99</strong>
-          </div>
-          <div style="height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; overflow: hidden;">
-            <div style="width: {{ (profile.evaluation.consistency / 99 * 100)|round }}%; height: 100%; background: linear-gradient(90deg, #4ade80, #16a34a); border-radius: 3px;"></div>
-          </div>
-        </div>
+        {% endfor %}
       </div>
 
       <!-- Team DNA Info -->
-      <div style="margin-top: 16px; padding: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px;">
+      <div style="margin-top: 15px; padding: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px;">
         <div style="font-size: 0.72em; color: var(--dim); text-transform: uppercase; font-weight: bold;">Bản Sắc Lối Chơi (Team DNA):</div>
-        <div style="font-weight: bold; color: #fff; font-size: 0.9em; margin-top: 2px;">
-          "{{ profile.evaluation.team_dna }}"
+        <div style="font-weight: bold; color: #fff; font-size: 0.88em; margin-top: 2px;">
+          "{{ eval_d.team_dna }}"
         </div>
-        <div style="font-size: 0.78em; color: #38bdf8; margin-top: 4px;">
-          Phong cách: <strong>{{ profile.evaluation.playstyle }}</strong> &bull; Nhịp độ: <strong>{{ profile.evaluation.tempo }}</strong>
+        <div style="font-size: 0.77em; color: #38bdf8; margin-top: 4px;">
+          Phong cách: <strong>{{ eval_d.playstyle }}</strong> &bull; Nhịp độ: <strong>{{ eval_d.tempo }}</strong>
         </div>
+        {% if eval_d.outlook_tags %}
+        <div style="display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px;">
+          {% for tg in eval_d.outlook_tags %}
+          <span style="padding: 2px 7px; border-radius: 99px; font-size: 0.7em; font-weight: 800; background: rgba(255,255,255,0.06); border: 1px solid {{ tg.color }}55; color: {{ tg.color }};">{{ tg.label }}</span>
+          {% endfor %}
+        </div>
+        {% endif %}
       </div>
-    </div>
-
-    <!-- Analyst Scouting Report -->
-    <div class="card" style="padding: 18px; border-left: 4px solid #38bdf8;">
-      <h3 style="margin: 0 0 8px; font-size: 1.05em; color: #38bdf8; display: flex; align-items: center; gap: 8px;">
-        <span>📝</span> Nhận Định Chuyên Gia (Scouting Report)
-      </h3>
-      <p style="margin: 0; font-size: 0.88em; line-height: 1.6; color: var(--text);">
-        {{ profile.evaluation.scouting_report }}
-      </p>
     </div>
 
   </div>
@@ -377,6 +370,149 @@
         <div style="font-size: 0.8em; color: var(--dim);">
           Champions / Masters / EWC
         </div>
+      </div>
+    </div>
+
+    <!-- Deep Team Scouting Dossier Card -->
+    {% set ev = profile.evaluation %}
+    {% set sp = ev.splits if ev.splits else {} %}
+    {% set ra = ev.roster_analysis if ev.roster_analysis else {} %}
+    {% set cw_r = ev.competitive_window if ev.competitive_window else {} %}
+    <div class="card" style="padding: 20px; border-left: 4px solid {{ cw_r.color or '#38bdf8' }};">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px;">
+        <div>
+          <h2 style="margin: 0; font-size: 1.22em; color: #fff; display: flex; align-items: center; gap: 8px;">
+            <span>📝</span> Báo Cáo Phân Tích Chuyên Sâu (Team Scouting Dossier)
+          </h2>
+          {% if cw_r %}
+          <div style="font-size: 0.83em; color: {{ cw_r.color or '#38bdf8' }}; font-weight: 700; margin-top: 3px;">
+            {{ cw_r.icon }} {{ cw_r.label }} — <span style="color: var(--dim); font-weight: 500;">{{ cw_r.description }}</span>
+          </div>
+          {% endif %}
+        </div>
+        {% if ev.overall_score %}
+        <span class="badge" style="padding: 5px 12px; background: rgba(15,23,42,0.8); border: 1px solid {{ cw_r.color or '#38bdf8' }}; color: {{ cw_r.color or '#38bdf8' }}; font-weight: 900; font-size: 0.88em;">
+          Điểm Dossier: {{ ev.overall_score }} / 99
+        </span>
+        {% endif %}
+      </div>
+
+      {% if ra %}
+      <!-- Squad Composition Snapshot Strip -->
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 9px; margin-bottom: 14px;">
+        <div style="padding: 9px 11px; background: var(--bg); border: 1px solid var(--border); border-radius: 7px;">
+          <div style="font-size: 0.7em; color: var(--dim); text-transform: uppercase; font-weight: 700;">⭐ Ngôi Sao Đầu Tàu</div>
+          {% if ra.star_player %}
+          <div style="font-weight: 900; color: #fbbf24; margin-top: 2px;">
+            <span class="player-clickable-name" onclick="openPlayerProfileModal({{ ra.star_player.id }}, {{ campaign.id }})">{{ ra.star_player.ign }}</span> (+{{ ra.star_player.bonus_rating }})
+          </div>
+          <div style="font-size: 0.74em; color: var(--dim);">{{ ra.star_player.primary_role }} · {{ ra.star_player.age }}t · ${{ ra.star_player.salary }}K</div>
+          {% else %}<div style="color: var(--dim); font-size: 0.84em;">—</div>{% endif %}
+        </div>
+        <div style="padding: 9px 11px; background: var(--bg); border: 1px solid var(--border); border-radius: 7px;">
+          <div style="font-size: 0.7em; color: var(--dim); text-transform: uppercase; font-weight: 700;">🎖️ Chỉ Huy IGL</div>
+          {% if ra.igl_player %}
+          <div style="font-weight: 900; color: #c084fc; margin-top: 2px;">
+            <span class="player-clickable-name" onclick="openPlayerProfileModal({{ ra.igl_player.id }}, {{ campaign.id }})">{{ ra.igl_player.ign }}</span> ({{ ra.igl_player.age }}t)
+          </div>
+          <div style="font-size: 0.74em; color: var(--dim);">+{{ ra.igl_player.bonus_rating }} · Nghỉ mùa sau: {{ ra.igl_player.retirement_next_pct }}%</div>
+          {% else %}<div style="color: #f87171; font-weight: 700; font-size: 0.84em; margin-top: 2px;">Chưa có IGL</div>{% endif %}
+        </div>
+        <div style="padding: 9px 11px; background: var(--bg); border: 1px solid var(--border); border-radius: 7px;">
+          <div style="font-size: 0.7em; color: var(--dim); text-transform: uppercase; font-weight: 700;">🎂 Cơ Cấu Tuổi</div>
+          <div style="font-weight: 900; color: #fff; margin-top: 2px;">TB {{ ra.avg_age }} tuổi</div>
+          <div style="font-size: 0.74em; color: var(--dim);">{{ ra.age_profile_label }} ({{ ra.min_age }}–{{ ra.max_age }}t)</div>
+        </div>
+        <div style="padding: 9px 11px; background: var(--bg); border: 1px solid var(--border); border-radius: 7px;">
+          <div style="font-size: 0.7em; color: var(--dim); text-transform: uppercase; font-weight: 700;">📝 Hợp Đồng &amp; Buyout</div>
+          <div style="font-weight: 900; color: {{ '#fb923c' if ra.expiring_count >= 2 else '#34d399' }}; margin-top: 2px;">{{ ra.expiring_count }} hết hạn · TB {{ ra.avg_contract_years }}n</div>
+          <div style="font-size: 0.74em; color: var(--dim);">Buyout: ${{ ra.total_buyout_k }}K · Trống ${{ ra.cap_space_k }}K</div>
+        </div>
+      </div>
+
+      {% if ra.best_value_deal or ra.worst_value_deal or ra.expiring_players %}
+      <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; font-size: 0.79em;">
+        {% if ra.best_value_deal %}
+        <span style="padding: 4px 10px; border-radius: 6px; background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.3); color: #6ee7b7;">
+          💎 Hời nhất: <strong class="player-clickable-name" style="color:#fff;" onclick="openPlayerProfileModal({{ ra.best_value_deal.id }}, {{ campaign.id }})">{{ ra.best_value_deal.ign }}</strong> (${{ ra.best_value_deal.salary }}K vs TT ${{ ra.best_value_deal.market_salary }}K)
+        </span>
+        {% endif %}
+        {% if ra.worst_value_deal %}
+        <span style="padding: 4px 10px; border-radius: 6px; background: rgba(248,113,113,0.12); border: 1px solid rgba(248,113,113,0.3); color: #fca5a5;">
+          ⚠️ Lương cao nhất so TT: <strong class="player-clickable-name" style="color:#fff;" onclick="openPlayerProfileModal({{ ra.worst_value_deal.id }}, {{ campaign.id }})">{{ ra.worst_value_deal.ign }}</strong> (+${{ ra.worst_value_deal.delta_k }}K)
+        </span>
+        {% endif %}
+        {% if ra.expiring_players %}
+        <span style="padding: 4px 10px; border-radius: 6px; background: rgba(251,146,60,0.12); border: 1px solid rgba(251,146,60,0.3); color: #fdba74;">
+          ⏰ Đáo hạn {{ campaign.current_year }}: {% for ep in ra.expiring_players[:5] %}<strong class="player-clickable-name" style="color:#fff;" onclick="openPlayerProfileModal({{ ep.id }}, {{ campaign.id }})">{{ ep.ign }}</strong>{% if not loop.last %}, {% endif %}{% endfor %}
+        </span>
+        {% endif %}
+      </div>
+      {% endif %}
+      {% endif %}
+
+      {% if sp %}
+      <!-- Domestic vs International Splits Grid -->
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 9px; margin-bottom: 14px;">
+        <div style="padding: 9px 11px; background: rgba(15,23,42,0.65); border: 1px solid rgba(255,255,255,0.08); border-radius: 7px;">
+          <div style="font-size: 0.7em; color: var(--dim); text-transform: uppercase; font-weight: 700;">🏠 Quốc Nội (Regional)</div>
+          <div style="font-size: 1.05em; font-weight: 900; color: #fff; margin-top: 2px;">{{ sp.domestic.wins }}W-{{ sp.domestic.losses }}L <span style="color:#38bdf8;font-size:0.8em;">({{ sp.domestic.win_rate }}%)</span></div>
+          <div style="font-size: 0.74em; color: var(--dim);">{{ sp.domestic.tournaments }} giải · {{ sp.domestic.titles }} cúp</div>
+        </div>
+        <div style="padding: 9px 11px; background: rgba(15,23,42,0.65); border: 1px solid rgba(255,255,255,0.08); border-radius: 7px;">
+          <div style="font-size: 0.7em; color: var(--dim); text-transform: uppercase; font-weight: 700;">🌍 Quốc Tế (Intl)</div>
+          <div style="font-size: 1.05em; font-weight: 900; color: #fbbf24; margin-top: 2px;">{{ sp.international.wins }}W-{{ sp.international.losses }}L <span style="color:#fde68a;font-size:0.8em;">({{ sp.international.win_rate }}%)</span></div>
+          <div style="font-size: 0.74em; color: var(--dim);">{{ sp.international.tournaments }} giải · {{ sp.international.titles }} cúp</div>
+        </div>
+        <div style="padding: 9px 11px; background: rgba(15,23,42,0.65); border: 1px solid rgba(255,255,255,0.08); border-radius: 7px;">
+          <div style="font-size: 0.7em; color: var(--dim); text-transform: uppercase; font-weight: 700;">🎯 Chuyển Hóa Chung Kết</div>
+          <div style="font-size: 1.05em; font-weight: 900; color: #4ade80; margin-top: 2px;">{{ sp.finals_won }}/{{ sp.finals_total }} <span style="color:#94a3b8;font-size:0.8em;">({{ sp.finals_conversion_pct }}%)</span></div>
+          <div style="font-size: 0.74em; color: var(--dim);">Top 4: {{ sp.top4_count }} giải ({{ sp.top4_rate_pct }}%)</div>
+        </div>
+        <div style="padding: 9px 11px; background: rgba(15,23,42,0.65); border: 1px solid rgba(255,255,255,0.08); border-radius: 7px;">
+          <div style="font-size: 0.7em; color: var(--dim); text-transform: uppercase; font-weight: 700;">🕒 5 Trận Gần Nhất</div>
+          <div style="font-size: 1.05em; font-weight: 900; color: #e2e8f0; margin-top: 2px;">{{ sp.last_5_record }}</div>
+          <div style="font-size: 0.73em; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="{{ sp.last_5_summary }}">{{ sp.last_5_summary }}</div>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Strengths vs Weaknesses -->
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 14px;">
+        <div>
+          <div style="font-size: 0.78em; font-weight: 800; color: #4ade80; text-transform: uppercase; margin-bottom: 7px;">✅ Điểm Mạnh Nổi Bật</div>
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            {% for st in (ev.strengths or []) %}
+            <div style="padding: 8px 10px; border-radius: 7px; background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.22);">
+              <div style="font-size: 0.82em; font-weight: 800; color: #4ade80;">✓ {{ st.title }}</div>
+              <div style="font-size: 0.76em; color: #cbd5e1; margin-top: 2px; line-height: 1.38;">{{ st.detail }}</div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        <div>
+          <div style="font-size: 0.78em; font-weight: 800; color: #fb923c; text-transform: uppercase; margin-bottom: 7px;">⚠️ Điểm Yếu &amp; Rủi Ro</div>
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            {% for wk in (ev.weaknesses or []) %}
+            <div style="padding: 8px 10px; border-radius: 7px; background: rgba(249,115,22,0.08); border: 1px solid rgba(249,115,22,0.25);">
+              <div style="font-size: 0.82em; font-weight: 800; color: #fb923c;">! {{ wk.title }}</div>
+              <div style="font-size: 0.76em; color: #cbd5e1; margin-top: 2px; line-height: 1.38;">{{ wk.detail }}</div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 Structured Scouting Sections -->
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px;">
+        {% for sec in (ev.scouting_sections or []) %}
+        <div style="padding: 11px 13px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); border-left: 3px solid #38bdf8;">
+          <div style="font-size: 0.8em; font-weight: 800; color: #7dd3fc; margin-bottom: 4px;">{{ sec.icon }} {{ sec.title }}</div>
+          <div style="font-size: 0.83em; color: #e2e8f0; line-height: 1.56;">{{ sec.body }}</div>
+        </div>
+        {% else %}
+        <p style="margin: 0; font-size: 0.88em; line-height: 1.6; color: var(--text);">{{ ev.scouting_report }}</p>
+        {% endfor %}
       </div>
     </div>
 

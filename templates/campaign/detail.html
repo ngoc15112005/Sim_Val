@@ -350,6 +350,32 @@
     </div>
   </div>
 
+  {% if live_clinches and live_clinches.grouped %}
+  <div style="margin-bottom: 14px; padding: 12px 14px; border-radius: 8px; background: linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(15, 23, 42, 0.85) 100%); border: 1px solid rgba(34, 197, 94, 0.45); border-left: 4px solid #4ade80;">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+      <strong style="color: #4ade80; font-size: 0.86em; text-transform: uppercase;">🚨 Vé Đã Chắc Suất Ở Giai Đoạn Hiện Tại</strong>
+      <span style="font-size: 0.74em; color: #86efac; font-weight: 700;">{{ live_clinches.total_clinched }} suất đã chốt sớm</span>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px;">
+      {% for grp in live_clinches.grouped %}
+      <div style="padding: 8px 10px; border-radius: 6px; background: {{ grp.bg }}; border: 1px solid {{ grp.color }}44;">
+        <div style="font-size: 0.75em; font-weight: 800; color: {{ grp.color }}; margin-bottom: 5px;">{{ grp.target_icon }} {{ grp.target_name }} ({{ grp.teams|length }})</div>
+        <div style="display: flex; flex-wrap: wrap; gap: 5px;">
+          {% for tm in grp.teams %}
+          <span class="team-profile-trigger"
+                onclick="if (typeof openTeamProfileModal === 'function' && {{ tm.club_id or 'null' }}) openTeamProfileModal({{ tm.club_id or 'null' }}, {{ campaign.id }});"
+                title="{{ tm.name }} ({{ tm.region_slug|upper }}) — {{ tm.reason }}"
+                style="padding: 2px 7px; border-radius: 4px; background: rgba(15,23,42,0.85); border: 1px solid {{ grp.color }}55; color: #fff; font-size: 0.74em; font-weight: 800; cursor: pointer;">
+            {{ tm.short_code }} <span style="color: #94a3b8; font-weight: 600; font-size: 0.86em;">{{ tm.region_slug[:2]|upper }}</span>
+          </span>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
   {% if champion_data and champion_data.result and champion_data.result.champion %}
   <div class="champion-quick-summary" style="background: linear-gradient(135deg, rgba(234, 179, 8, 0.22) 0%, rgba(15, 23, 42, 0.8) 100%); border: 1px solid #eab308; border-radius: 8px; padding: 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
     <div>
