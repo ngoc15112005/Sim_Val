@@ -1,0 +1,57 @@
+{# Post-Tournament & Season Esports News Feed Card #}
+{% set _news = tournament_news if tournament_news is defined else None %}
+{% set _news_items = _news['items'] if (_news and _news.get('items')) else [] %}
+{% if _news and _news_items %}
+<div class="card tournament-news-card" style="margin-bottom: 22px; padding: 16px 18px; border: 1px solid rgba(56, 189, 248, 0.35); border-left: 5px solid #38bdf8; background: linear-gradient(135deg, rgba(14, 116, 144, 0.10) 0%, rgba(15, 23, 42, 0.94) 100%);">
+  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+    <div>
+      <div style="font-size: 0.72em; color: #38bdf8; text-transform: uppercase; font-weight: 800; letter-spacing: 0.5px;">
+        📰 {{ _news.kicker or 'Bản Tin Esports VCT' }}
+      </div>
+      <h3 style="margin: 2px 0 0; font-size: 1.12em; color: #fff;">
+        {{ _news.heading or 'Điểm Tin Nóng & Câu Chuyện Nổi Bật' }}
+      </h3>
+    </div>
+    <span style="font-size: 0.74em; padding: 2px 9px; border-radius: 99px; background: rgba(56,189,248,0.16); color: #7dd3fc; font-weight: 800;">
+      {{ _news_items|length }} tin nổi bật
+    </span>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px;">
+    {% for item in _news_items %}
+    <div style="padding: 10px 12px; border-radius: 8px; background: {{ 'rgba(234,179,8,0.10)' if item.is_headline else 'rgba(15,23,42,0.78)' }}; border: 1px solid {{ item.color }}55; {{ 'grid-column: 1 / -1;' if item.is_headline else '' }}">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; flex-wrap: wrap;">
+        <span style="font-size: 0.7em; padding: 2px 7px; border-radius: 99px; background: rgba(255,255,255,0.06); color: {{ item.color }}; font-weight: 800; border: 1px solid {{ item.color }}44;">
+          {{ item.icon }} {{ item.tag }}
+        </span>
+        {% if item.meta %}
+        <span style="font-size: 0.72em; color: #94a3b8; font-weight: 600;">{{ item.meta }}</span>
+        {% endif %}
+      </div>
+      <div style="font-size: {{ '1.05em' if item.is_headline else '0.9em' }}; font-weight: 800; color: #f8fafc; line-height: 1.35;">
+        {{ item.headline }}
+      </div>
+      {% if item.subtext %}
+      <div style="font-size: 0.79em; color: #cbd5e1; margin-top: 3px; line-height: 1.45;">
+        {{ item.subtext }}
+      </div>
+      {% endif %}
+      {% if item.club_id or item.player_id %}
+      <div style="margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap; font-size: 0.74em;">
+        {% if item.club_id %}
+        <span class="team-profile-trigger" onclick="if (typeof openTeamProfileModal === 'function') openTeamProfileModal({{ item.club_id }}, {{ campaign.id }});" style="color: #7dd3fc; font-weight: 700; cursor: pointer;">
+          🛡️ Xem {{ item.club_code or 'CLB' }} →
+        </span>
+        {% endif %}
+        {% if item.player_id %}
+        <button type="button" onclick="if (typeof openPlayerProfileModal === 'function') openPlayerProfileModal({{ item.player_id }}, {{ campaign.id }});" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#fde68a;font-weight:700;font-size:inherit;cursor:pointer;">
+          🎮 Hồ sơ {{ item.player_ign or 'Tuyển thủ' }} →
+        </button>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}

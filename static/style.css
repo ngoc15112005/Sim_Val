@@ -3393,8 +3393,8 @@ li a:hover { text-decoration: underline; }
 }
 
 #manualScoreModal .btn-picker.selected {
-    background: rgba(255, 70, 85, 0.14) !important;
-    border-color: var(--accent, #ff4655) !important;
+    background: rgba(34, 197, 94, 0.15) !important;
+    border-color: var(--green, #22c55e) !important;
 }
 
 #manualScoreModal .score-preset-btn {

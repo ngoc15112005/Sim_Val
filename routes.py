@@ -1264,6 +1264,8 @@ def register_routes(app):
             for r in ['pacific', 'americas', 'emea', 'china']
         }
         season_hosts = get_season_hosts(campaign.id, req_year)
+        from engine.news_feed import build_international_tournament_news
+        tournament_news = build_international_tournament_news(campaign_id, 'master', req_year)
 
         return render_template(
             'campaign/master.html',
@@ -1274,6 +1276,7 @@ def register_routes(app):
             major_data=master_data,
             cp_leaderboards=cp_leaderboards,
             season_hosts=season_hosts,
+            tournament_news=tournament_news,
             cfg=Config,
         )
 
@@ -1799,6 +1802,8 @@ def register_routes(app):
             for r in ['pacific', 'americas', 'emea', 'china']
         }
         season_hosts = get_season_hosts(campaign.id, req_year)
+        from engine.news_feed import build_international_tournament_news
+        tournament_news = build_international_tournament_news(campaign_id, 'gauntlet', req_year)
 
         return render_template(
             'campaign/gauntlet.html',
@@ -1809,6 +1814,7 @@ def register_routes(app):
             ewc_data=ewc_data,
             cp_leaderboards=cp_leaderboards,
             season_hosts=season_hosts,
+            tournament_news=tournament_news,
             cfg=Config,
         )
 
@@ -1907,6 +1913,8 @@ def register_routes(app):
             for r in ['pacific', 'americas', 'emea', 'china']
         }
         season_hosts = get_season_hosts(campaign.id, req_year)
+        from engine.news_feed import build_international_tournament_news
+        tournament_news = build_international_tournament_news(campaign_id, 'ewc', req_year)
 
         return render_template(
             'campaign/ewc.html',
@@ -1916,6 +1924,7 @@ def register_routes(app):
             ewc_data=ewc_data,
             cp_leaderboards=cp_leaderboards,
             season_hosts=season_hosts,
+            tournament_news=tournament_news,
             cfg=Config,
         )
 
@@ -2276,6 +2285,8 @@ def register_routes(app):
         stage = get_stage_record(campaign_id, 'champion', year=req_year)
         champion_data = get_champion_data(campaign_id, year=req_year)
         season_hosts = get_season_hosts(campaign.id, req_year)
+        from engine.news_feed import build_international_tournament_news
+        tournament_news = build_international_tournament_news(campaign_id, 'champion', req_year)
         return render_template(
             'campaign/champion.html',
             campaign=campaign,
@@ -2283,6 +2294,7 @@ def register_routes(app):
             req_year=req_year,
             champion_data=champion_data,
             season_hosts=season_hosts,
+            tournament_news=tournament_news,
             cfg=Config,
         )
 
@@ -2372,13 +2384,55 @@ def register_routes(app):
         req_year = request.args.get('year', type=int)
         summary_data = get_season_summary_data(campaign_id, year=req_year)
         partnership_cycle = get_partnership_cycle_status(campaign_id, year=summary_data.get('year', campaign.current_year))
+        from engine.records_book import compute_campaign_records_book
+        from engine.news_feed import build_season_summary_news
+        records_book = compute_campaign_records_book(campaign_id, limit=10)
+        season_news = build_season_summary_news(summary_data, campaign_id)
         return render_template(
             'campaign/season_summary.html',
             campaign=campaign,
             summary_data=summary_data,
             partnership_cycle=partnership_cycle,
+            records_book=records_book,
+            season_news=season_news,
+            tournament_news=season_news,
             cfg=Config,
         )
+
+    @app.route('/campaign/<int:campaign_id>/records-book')
+    def campaign_records_book_view(campaign_id):
+        campaign = get_campaign(campaign_id)
+        if not campaign:
+            return "Campaign not found", 404
+        from engine.records_book import compute_campaign_records_book
+        records = compute_campaign_records_book(campaign_id, limit=10)
+        return render_template(
+            'campaign/records_book.html',
+            campaign=campaign,
+            records=records,
+            cfg=Config,
+        )
+
+    @app.route('/api/campaign/<int:campaign_id>/records-book')
+    def api_campaign_records_book(campaign_id):
+        campaign = get_campaign(campaign_id)
+        if not campaign:
+            return jsonify({'error': 'Campaign not found'}), 404
+        limit = max(3, min(20, request.args.get('limit', type=int) or 10))
+        from engine.records_book import compute_campaign_records_book
+        return jsonify({'success': True, 'records': compute_campaign_records_book(campaign_id, limit=limit)})
+
+    @app.route('/api/campaign/<int:campaign_id>/news/<stage_key>')
+    def api_campaign_news(campaign_id, stage_key):
+        campaign = get_campaign(campaign_id)
+        if not campaign:
+            return jsonify({'error': 'Campaign not found'}), 404
+        year = request.args.get('year', type=int) or campaign.current_year
+        from engine.news_feed import build_international_tournament_news, build_season_summary_news
+        if stage_key == 'season_summary':
+            sdata = get_season_summary_data(campaign_id, year=year)
+            return jsonify({'success': True, 'news': build_season_summary_news(sdata, campaign_id)})
+        return jsonify({'success': True, 'news': build_international_tournament_news(campaign_id, stage_key, year)})
 
     @app.route('/api/campaign/<int:campaign_id>/hosts')
     def api_campaign_hosts_get(campaign_id):
@@ -2459,6 +2513,9 @@ def register_routes(app):
                 region_slug=region,
                 highlight_club_id=highlight_club_id,
             )
+            if stage_key in ('master', 'major', 'gauntlet', 'ewc', 'champion'):
+                from engine.news_feed import build_international_tournament_news
+                replay['tournament_news'] = build_international_tournament_news(campaign_id, stage_key, year)
             return jsonify({'success': True, 'replay': replay})
         except Exception as e:
             return jsonify({'error': str(e)}), 400

@@ -1,0 +1,444 @@
+<!-- Shared Unified Manual Match Score Modal (EWC Qualifier UI Standard) -->
+<div id="manualScoreModal" class="modal-overlay" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 1000; align-items: center; justify-content: center;">
+  <div class="card modal-content" style="max-width: 520px; width: 90%; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 22px; position: relative;">
+    <div class="vct-modal-head" style="margin-bottom: 12px;">
+      <div>
+        <h2 id="modalMatchTitle" style="margin: 0 0 3px; font-size: 1.2em; color: #fff;">Nhập Tỷ Số Trận Đấu</h2>
+        <div id="modalMatchSubtitle" style="font-size: 0.84em; color: var(--dim);"></div>
+      </div>
+      <button type="button" onclick="window.closeUnifiedManualModal()" class="vct-modal-close">&times;</button>
+    </div>
+
+    <form id="manualScoreForm" onsubmit="window.submitUnifiedManualScore(event)">
+      <input type="hidden" id="modalMatchId" value="">
+      <input type="hidden" id="modalWinnerId" value="">
+
+      <!-- Roll Random in Modal -->
+      <div style="margin-bottom: 14px;">
+        <button type="button" id="btnModalRollUnified" onclick="window.rollUnifiedManualMatch()" class="vct-modal-roll-btn" style="margin-bottom: 0;">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44c-.16.12-.36.18-.57.18-.21 0-.41-.06-.57-.18l-7.9-4.44A.99.99 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44c.16-.12.36-.18.57-.18.21 0 .41.06.57.18l7.9 4.44c.32.17.53.5.53.88v9zM12 4.15L6.04 7.4 12 10.65l5.96-3.25L12 4.15zM5 8.79v6.86l5 2.81V11.6L5 8.79zm7 9.67l5-2.81V8.79l-5 2.81v6.86z"/></svg>
+          🎲 Roll ngẫu nhiên kết quả trận này
+        </button>
+      </div>
+
+      <!-- Quick Winner Picker -->
+      <div style="margin-bottom: 14px;">
+        <label style="display: block; font-size: 0.8em; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px; color: var(--dim);">
+          Chọn Đội Thắng:
+        </label>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <button type="button" id="btnPickWinnerA" class="btn-picker" onclick="window.selectUnifiedWinnerTeam('a')" style="padding: 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; text-align: center;">
+            <div id="modalTeamAName" style="font-weight: bold; color: #fff;"></div>
+            <div style="font-size: 0.75em; color: var(--dim);">Thắng trận</div>
+          </button>
+          <button type="button" id="btnPickWinnerB" class="btn-picker" onclick="window.selectUnifiedWinnerTeam('b')" style="padding: 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; text-align: center;">
+            <div id="modalTeamBName" style="font-weight: bold; color: #fff;"></div>
+            <div style="font-size: 0.75em; color: var(--dim);">Thắng trận</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick Score Presets -->
+      <div id="scorePresetsContainer" style="margin-bottom: 14px;">
+        <label style="display: block; font-size: 0.8em; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px; color: var(--dim);">
+          Chọn Nhanh Tỷ Số Bản Đồ (Series Score):
+        </label>
+        <div id="scorePresetsButtons" style="display: flex; gap: 8px; flex-wrap: wrap;"></div>
+      </div>
+
+      <!-- Detailed Per-Map Round Inputs -->
+      <div style="margin-bottom: 14px; border-top: 1px dashed var(--border); padding-top: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px;">
+          <span style="font-size: 0.8em; color: var(--dim); font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">
+            Hoặc tự nhập điểm số chi tiết từng map:
+          </span>
+          <span id="unified-live-series-badge" style="font-size: 0.78em; font-weight: 800; color: #94a3b8;"></span>
+        </div>
+        <div id="unified-modal-maps-container" style="display: flex; flex-direction: column; gap: 6px; max-height: 215px; overflow-y: auto;"></div>
+      </div>
+
+      <div class="vct-modal-footer" style="margin-top: 12px;">
+        <button type="button" onclick="window.closeUnifiedManualModal()" class="btn-sm btn-manual vct-btn-cancel" style="padding: 8px 16px; border-radius: 6px;">
+          Hủy bỏ
+        </button>
+        <button type="submit" id="btnSubmitScore" class="btn-sm btn-start vct-btn-save" style="padding: 8px 20px; font-weight: 800; border-radius: 6px;">
+          💾 Lưu Tỷ Số
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function () {
+  if (window.__unifiedManualModalLoaded) return;
+  window.__unifiedManualModalLoaded = true;
+
+  const ROLL_BTN_HTML =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44c-.16.12-.36.18-.57.18-.21 0-.41-.06-.57-.18l-7.9-4.44A.99.99 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44c.16-.12.36-.18.57-.18.21 0 .41.06.57.18l7.9 4.44c.32.17.53.5.53.88v9zM12 4.15L6.04 7.4 12 10.65l5.96-3.25L12 4.15zM5 8.79v6.86l5 2.81V11.6L5 8.79zm7 9.67l5-2.81V8.79l-5 2.81v6.86z"/></svg>' +
+    ' 🎲 Roll ngẫu nhiên kết quả trận này';
+
+  let activeCfg = null;
+  let currentMaps = [];
+
+  function esc(s) {
+    return String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function targetWinsForBo(bo) {
+    if (bo === 1) return 1;
+    if (bo === 5) return 3;
+    return 2;
+  }
+
+  function presetsForBo(bo) {
+    if (bo === 1) return ['1-0', '0-1'];
+    if (bo === 5) return ['3-0', '3-1', '3-2', '2-3', '1-3', '0-3'];
+    return ['2-0', '2-1', '1-2', '0-2'];
+  }
+
+  function clearMapInputs() {
+    if (!activeCfg) return;
+    for (let i = 1; i <= activeCfg.bo; i++) {
+      const aEl = document.getElementById(`inp-unified-map-${i}-a`);
+      const bEl = document.getElementById(`inp-unified-map-${i}-b`);
+      if (aEl) aEl.value = '';
+      if (bEl) bEl.value = '';
+    }
+    currentMaps = [];
+    const badge = document.getElementById('unified-live-series-badge');
+    if (badge) badge.textContent = '';
+    document.querySelectorAll('#scorePresetsButtons .score-preset-btn').forEach(b => b.classList.remove('active'));
+  }
+
+  window.openUnifiedManualModal = function (cfg) {
+    const bo = Number(cfg.bo || 3);
+    const cleanLabel = String(cfg.label || 'Trận đấu').replace(/\s*\(BO\d+\)\s*$/i, '').trim();
+    activeCfg = {
+      matchId: cfg.matchId,
+      label: cleanLabel,
+      bo: bo,
+      teamAId: cfg.teamAId,
+      teamACode: cfg.teamACode || '',
+      teamAName: cfg.teamAName || cfg.teamACode || 'Team A',
+      teamBId: cfg.teamBId,
+      teamBCode: cfg.teamBCode || '',
+      teamBName: cfg.teamBName || cfg.teamBCode || 'Team B',
+      rollUrl: cfg.rollUrl || '',
+      rollPayload: cfg.rollPayload || {},
+      saveUrl: cfg.saveUrl || '',
+      savePayload: cfg.savePayload || {},
+      onSuccess: typeof cfg.onSuccess === 'function' ? cfg.onSuccess : () => window.location.reload(),
+    };
+    currentMaps = [];
+
+    document.getElementById('modalMatchId').value = activeCfg.matchId || '';
+    document.getElementById('modalMatchTitle').textContent = activeCfg.label;
+    document.getElementById('modalMatchSubtitle').textContent = `Thể thức BO${bo} • ${activeCfg.teamAName} vs ${activeCfg.teamBName}`;
+    document.getElementById('modalTeamAName').textContent = activeCfg.teamAName;
+    document.getElementById('modalTeamBName').textContent = activeCfg.teamBName;
+    document.getElementById('modalWinnerId').value = '';
+    document.querySelectorAll('#manualScoreModal .btn-picker').forEach(el => el.classList.remove('selected'));
+
+    const rollBtn = document.getElementById('btnModalRollUnified');
+    if (rollBtn) {
+      rollBtn.disabled = false;
+      rollBtn.innerHTML = ROLL_BTN_HTML;
+    }
+    const saveBtn = document.getElementById('btnSubmitScore');
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = '💾 Lưu Tỷ Số';
+    }
+
+    const presetsContainer = document.getElementById('scorePresetsButtons');
+    presetsContainer.innerHTML = '';
+    presetsForBo(bo).forEach(scoreStr => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'score-preset-btn';
+      btn.textContent = scoreStr;
+      btn.onclick = () => window.selectUnifiedScorePreset(scoreStr);
+      presetsContainer.appendChild(btn);
+    });
+
+    const mapsContainer = document.getElementById('unified-modal-maps-container');
+    const codeA = esc(activeCfg.teamACode || activeCfg.teamAName);
+    const codeB = esc(activeCfg.teamBCode || activeCfg.teamBName);
+    let mapsHtml = '';
+    for (let i = 1; i <= bo; i++) {
+      mapsHtml += `
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--bg); border: 1px solid var(--border); padding: 6px 10px; border-radius: 6px;">
+          <span style="font-weight: 700; font-size: 0.85em; color: var(--dim); min-width: 52px;">Ván ${i}:</span>
+          <div style="display: flex; align-items: center; gap: 7px;">
+            <span style="font-size: 0.78em; font-weight: 700; color: #94a3b8; min-width: 42px; text-align: right;">${codeA}</span>
+            <input type="number" id="inp-unified-map-${i}-a" min="0" max="99" placeholder="13" oninput="window.syncUnifiedMapInputs()" style="width: 54px; height: 32px; text-align: center; padding: 3px; border: 1px solid var(--border); background: var(--surface); color: #fff; border-radius: 4px; font-size: 0.95em; font-weight: 800;">
+            <span style="color: var(--dim); font-weight: 800;">-</span>
+            <input type="number" id="inp-unified-map-${i}-b" min="0" max="99" placeholder="9" oninput="window.syncUnifiedMapInputs()" style="width: 54px; height: 32px; text-align: center; padding: 3px; border: 1px solid var(--border); background: var(--surface); color: #fff; border-radius: 4px; font-size: 0.95em; font-weight: 800;">
+            <span style="font-size: 0.78em; font-weight: 700; color: #94a3b8; min-width: 42px; text-align: left;">${codeB}</span>
+          </div>
+        </div>
+      `;
+    }
+    mapsContainer.innerHTML = mapsHtml;
+    const badge = document.getElementById('unified-live-series-badge');
+    if (badge) badge.textContent = '';
+
+    document.getElementById('manualScoreModal').style.display = 'flex';
+  };
+
+  window.closeUnifiedManualModal = function () {
+    const modal = document.getElementById('manualScoreModal');
+    if (modal) modal.style.display = 'none';
+    activeCfg = null;
+    currentMaps = [];
+  };
+
+  window.selectUnifiedWinnerTeam = function (side, fromMaps) {
+    if (!activeCfg) return;
+    document.querySelectorAll('#manualScoreModal .btn-picker').forEach(el => el.classList.remove('selected'));
+    const nextWinnerId = side === 'a' ? activeCfg.teamAId : activeCfg.teamBId;
+    const btnEl = document.getElementById(side === 'a' ? 'btnPickWinnerA' : 'btnPickWinnerB');
+    if (btnEl) btnEl.classList.add('selected');
+    document.getElementById('modalWinnerId').value = String(nextWinnerId);
+
+    // If user manually switches winner after filling opposite-side maps, clear maps so UI & payload never conflict
+    if (!fromMaps && currentMaps.length > 0) {
+      let winsA = 0, winsB = 0;
+      currentMaps.forEach(m => { if (m.team_a_score > m.team_b_score) winsA++; else winsB++; });
+      const mapsSide = winsA > winsB ? 'a' : (winsB > winsA ? 'b' : '');
+      if (mapsSide && mapsSide !== side) {
+        clearMapInputs();
+      }
+    }
+  };
+
+  window.syncUnifiedMapInputs = function () {
+    if (!activeCfg) return;
+    const maxMaps = activeCfg.bo || 3;
+    let winsA = 0, winsB = 0;
+    const built = [];
+
+    for (let i = 1; i <= maxMaps; i++) {
+      const aEl = document.getElementById(`inp-unified-map-${i}-a`);
+      const bEl = document.getElementById(`inp-unified-map-${i}-b`);
+      if (!aEl || !bEl) continue;
+      const va = aEl.value.trim();
+      const vb = bEl.value.trim();
+      if (va === '' || vb === '') continue;
+      const sa = parseInt(va, 10);
+      const sb = parseInt(vb, 10);
+      if (isNaN(sa) || isNaN(sb) || sa < 0 || sb < 0 || sa === sb) continue;
+      const winA = sa > sb;
+      if (winA) winsA++; else winsB++;
+      built.push({
+        map_number: i,
+        team_a_score: sa,
+        team_b_score: sb,
+        winner: winA ? (activeCfg.teamACode || activeCfg.teamAName) : (activeCfg.teamBCode || activeCfg.teamBName),
+        winner_id: winA ? activeCfg.teamAId : activeCfg.teamBId,
+      });
+    }
+
+    currentMaps = built;
+    const badge = document.getElementById('unified-live-series-badge');
+    if (built.length > 0) {
+      const codeA = activeCfg.teamACode || 'A';
+      const codeB = activeCfg.teamBCode || 'B';
+      if (badge) badge.textContent = `${codeA} ${winsA} - ${winsB} ${codeB}`;
+      const seriesStr = `${winsA}-${winsB}`;
+      document.querySelectorAll('#scorePresetsButtons .score-preset-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.textContent === seriesStr);
+      });
+      if (winsA > winsB) window.selectUnifiedWinnerTeam('a', true);
+      else if (winsB > winsA) window.selectUnifiedWinnerTeam('b', true);
+      else {
+        document.querySelectorAll('#manualScoreModal .btn-picker').forEach(el => el.classList.remove('selected'));
+        document.getElementById('modalWinnerId').value = '';
+      }
+    } else {
+      if (badge) badge.textContent = '';
+      document.querySelectorAll('#scorePresetsButtons .score-preset-btn').forEach(btn => btn.classList.remove('active'));
+    }
+  };
+
+  window.selectUnifiedScorePreset = function (scoreStr) {
+    if (!activeCfg) return;
+    const [aWins, bWins] = scoreStr.split('-').map(Number);
+    const maxMaps = activeCfg.bo || 3;
+    document.querySelectorAll('#scorePresetsButtons .score-preset-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.textContent === scoreStr);
+    });
+    window.selectUnifiedWinnerTeam(aWins > bWins ? 'a' : 'b', true);
+
+    const winPattern = [];
+    for (let i = 0; i < Math.min(aWins, bWins); i++) winPattern.push('a', 'b');
+    if (aWins > bWins) {
+      for (let i = bWins; i < aWins; i++) winPattern.push('a');
+    } else {
+      for (let i = aWins; i < bWins; i++) winPattern.push('b');
+    }
+
+    currentMaps = [];
+    for (let i = 1; i <= maxMaps; i++) {
+      const aEl = document.getElementById(`inp-unified-map-${i}-a`);
+      const bEl = document.getElementById(`inp-unified-map-${i}-b`);
+      if (i <= winPattern.length) {
+        const sideWin = winPattern[i - 1] === 'a';
+        const sa = sideWin ? 13 : 9;
+        const sb = sideWin ? 9 : 13;
+        if (aEl) aEl.value = String(sa);
+        if (bEl) bEl.value = String(sb);
+        currentMaps.push({
+          map_number: i,
+          team_a_score: sa,
+          team_b_score: sb,
+          winner: sideWin ? (activeCfg.teamACode || activeCfg.teamAName) : (activeCfg.teamBCode || activeCfg.teamBName),
+          winner_id: sideWin ? activeCfg.teamAId : activeCfg.teamBId,
+        });
+      } else {
+        if (aEl) aEl.value = '';
+        if (bEl) bEl.value = '';
+      }
+    }
+    const badge = document.getElementById('unified-live-series-badge');
+    if (badge) {
+      badge.textContent = `${activeCfg.teamACode || 'A'} ${aWins} - ${bWins} ${activeCfg.teamBCode || 'B'}`;
+    }
+  };
+
+  window.rollUnifiedManualMatch = async function () {
+    if (!activeCfg || !activeCfg.rollUrl) return;
+    const rollBtn = document.getElementById('btnModalRollUnified');
+    if (rollBtn) {
+      rollBtn.disabled = true;
+      rollBtn.innerHTML = '⏳ Đang roll kết quả...';
+    }
+    try {
+      const res = await API.post(activeCfg.rollUrl, activeCfg.rollPayload);
+      if (res && !res.error && res.success !== false) {
+        activeCfg.onSuccess(res);
+      } else {
+        alert('Lỗi: ' + ((res && res.error) || 'Không thể mô phỏng trận đấu'));
+        if (rollBtn) {
+          rollBtn.disabled = false;
+          rollBtn.innerHTML = ROLL_BTN_HTML;
+        }
+      }
+    } catch (err) {
+      alert('Lỗi kết nối: ' + err.message);
+      if (rollBtn) {
+        rollBtn.disabled = false;
+        rollBtn.innerHTML = ROLL_BTN_HTML;
+      }
+    }
+  };
+
+  window.submitUnifiedManualScore = async function (e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (!activeCfg || !activeCfg.saveUrl) return;
+
+    const maxMaps = activeCfg.bo || 3;
+    const targetWins = targetWinsForBo(maxMaps);
+    const customMaps = [];
+    let winsA = 0, winsB = 0;
+
+    for (let i = 1; i <= maxMaps; i++) {
+      const va = (document.getElementById(`inp-unified-map-${i}-a`)?.value || '').trim();
+      const vb = (document.getElementById(`inp-unified-map-${i}-b`)?.value || '').trim();
+      if (va === '' && vb === '') continue;
+      if (va === '' || vb === '') {
+        alert(`Vui lòng nhập đầy đủ điểm của cả 2 đội ở Ván ${i}.`);
+        return;
+      }
+      const sa = parseInt(va, 10);
+      const sb = parseInt(vb, 10);
+      if (isNaN(sa) || isNaN(sb) || sa < 0 || sb < 0) {
+        alert(`Điểm số Ván ${i} không hợp lệ.`);
+        return;
+      }
+      if (sa === sb) {
+        alert(`Ván ${i} không được hòa (${sa}-${sb}). Valorant phải có đội thắng!`);
+        return;
+      }
+      const winA = sa > sb;
+      if (winA) winsA++; else winsB++;
+      customMaps.push({
+        map_number: customMaps.length + 1,
+        team_a_score: sa,
+        team_b_score: sb,
+        winner: winA ? (activeCfg.teamACode || activeCfg.teamAName) : (activeCfg.teamBCode || activeCfg.teamBName),
+        winner_id: winA ? activeCfg.teamAId : activeCfg.teamBId,
+      });
+      if (winsA >= targetWins || winsB >= targetWins) break;
+    }
+
+    let winnerId = document.getElementById('modalWinnerId').value;
+    let mapsPayload = currentMaps;
+    if (customMaps.length > 0) {
+      if (winsA === winsB) {
+        alert(`Tỉ số hiện tại đang hòa ${winsA}-${winsB}. Vui lòng nhập thêm ván để phân thắng bại.`);
+        return;
+      }
+      winnerId = winsA > winsB ? String(activeCfg.teamAId) : String(activeCfg.teamBId);
+      mapsPayload = customMaps;
+    }
+
+    if (!winnerId) {
+      alert('Vui lòng chọn đội thắng trận, chọn tỷ số mẫu hoặc tự nhập điểm chi tiết từng map.');
+      return;
+    }
+
+    const submitBtn = document.getElementById('btnSubmitScore');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = '⏳ Đang lưu...';
+    }
+
+    try {
+      const payload = Object.assign({}, activeCfg.savePayload || {}, {
+        match_id: activeCfg.matchId,
+        winner_id: Number(winnerId),
+        maps: mapsPayload,
+      });
+      const res = await API.post(activeCfg.saveUrl, payload);
+      if (res && !res.error && res.success !== false) {
+        activeCfg.onSuccess(res);
+      } else {
+        alert('Lỗi: ' + ((res && res.error) || 'Không thể lưu tỷ số'));
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = '💾 Lưu Tỷ Số';
+        }
+      }
+    } catch (err) {
+      alert('Lỗi kết nối: ' + err.message);
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '💾 Lưu Tỷ Số';
+      }
+    }
+  };
+
+  const backdrop = document.getElementById('manualScoreModal');
+  if (backdrop) {
+    backdrop.addEventListener('click', function (ev) {
+      if (ev.target === backdrop) window.closeUnifiedManualModal();
+    });
+  }
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape') return;
+    const fullH2h = document.getElementById('h2h-full-history-modal');
+    if (fullH2h && fullH2h.style.display && fullH2h.style.display !== 'none') return;
+    const m = document.getElementById('manualScoreModal');
+    if (m && m.style.display && m.style.display !== 'none') {
+      window.closeUnifiedManualModal();
+    }
+  });
+})();
+</script>

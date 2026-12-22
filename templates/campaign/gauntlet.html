@@ -48,6 +48,7 @@
 
 {% set prg_stage_key = 'gauntlet' %}
 {% include 'campaign/_participants_roster_grid.html' %}
+{% include 'campaign/_tournament_news_card.html' %}
 
 {% if res %}
 <!-- Action Bar -->
@@ -359,41 +360,10 @@
 {% endif %}
 {% endif %}
 
-<!-- Manual Modal -->
-<div id="gauntlet-manual-modal" class="modal-backdrop vct-modal-backdrop" style="display: none;">
-  <div class="card vct-modal-card" style="width: 490px; max-width: 95vw;">
-    <div class="vct-modal-head">
-      <h3 style="margin: 0; font-size: 1.15em; color: #fff;">✏️ Nhập kết quả VCT Gauntlet</h3>
-      <button type="button" onclick="closeGauntletManualModal()" class="vct-modal-close">&times;</button>
-    </div>
-    <div style="font-size: 0.84em; color: var(--dim); margin-bottom: 10px;" id="gauntlet-modal-match-label">Trận đấu</div>
-    <div class="vct-modal-vs-box">
-      <span id="gauntlet-modal-team-a" style="font-weight: 800; color: #fff; text-align: left;">Đội A</span>
-      <span style="color: var(--accent); font-weight: 900; font-size: 0.9em;">VS</span>
-      <span id="gauntlet-modal-team-b" style="font-weight: 800; color: #fff; text-align: right;">Đội B</span>
-    </div>
-    <button type="button" onclick="rollGauntletMatch(gModalMatchId)" class="vct-modal-roll-btn">
-      <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44c-.16.12-.36.18-.57.18-.21 0-.41-.06-.57-.18l-7.9-4.44A.99.99 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44c.16-.12.36-.18.57-.18.21 0 .41.06.57.18l7.9 4.44c.32.17.53.5.53.88v9zM12 4.15L6.04 7.4 12 10.65l5.96-3.25L12 4.15zM5 8.79v6.86l5 2.81V11.6L5 8.79zm7 9.67l5-2.81V8.79l-5 2.81v6.86z"/></svg>
-      Roll ngẫu nhiên kết quả trận này
-    </button>
-    <div style="font-size: 0.78em; color: var(--dim); font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 8px;">Chọn nhanh tỷ số:</div>
-    <div id="gauntlet-modal-quick-buttons" class="vct-preset-grid" style="margin-bottom: 14px;"></div>
-    <div style="font-size: 0.78em; color: var(--dim); font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 8px;">Chi tiết tỷ số từng map:</div>
-    <div id="gauntlet-modal-maps-container" style="display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow-y: auto; margin-bottom: 4px;"></div>
-    <div class="vct-modal-footer">
-      <button type="button" onclick="closeGauntletManualModal()" class="vct-btn-cancel">Hủy</button>
-      <button type="button" id="btn-save-gauntlet-manual" onclick="submitGauntletCustomScore()" class="vct-btn-save">💾 Lưu Tỉ Số</button>
-    </div>
-  </div>
-</div>
-
 {% set h2h_campaign_id = campaign.id %}
-{% include 'campaign/_match_h2h_panel.html' %}
 {% include 'campaign/_tournament_history_modal.html' %}
 
 <script>
-let gModalMatchId = null, gModalTeamAId = null, gModalTeamBId = null, gModalBo = 3;
-
 async function rollGauntletMatch(matchId) {
   const res = await API.post('/api/campaign/{{ campaign.id }}/gauntlet/match/sim', { match_id: matchId });
   if (res.error) { alert(res.error); return; }
@@ -418,65 +388,26 @@ async function simGauntletTournament() {
 }
 
 function openGauntletManualModal(matchId, label, taId, taCode, taName, tbId, tbCode, tbName, bo) {
-  gModalMatchId = matchId; gModalTeamAId = taId; gModalTeamBId = tbId; gModalBo = bo || 3;
-  document.getElementById('gauntlet-modal-match-label').textContent = `${label} (BO${gModalBo})`;
-  document.getElementById('gauntlet-modal-team-a').textContent = `${taName} (${taCode})`;
-  document.getElementById('gauntlet-modal-team-b').textContent = `${tbName} (${tbCode})`;
-
-  const qEl = document.getElementById('gauntlet-modal-quick-buttons');
-  qEl.innerHTML = gModalBo === 5 ? `
-    <button type="button" class="vct-preset-btn" onclick="sendGauntletManual(${taId}, [{'map_number':1,'winner_id':${taId},'team_a_score':13,'team_b_score':8},{'map_number':2,'winner_id':${taId},'team_a_score':13,'team_b_score':9},{'map_number':3,'winner_id':${taId},'team_a_score':13,'team_b_score':7}])">${taCode} 3-0</button>
-    <button type="button" class="vct-preset-btn" onclick="sendGauntletManual(${tbId}, [{'map_number':1,'winner_id':${tbId},'team_a_score':8,'team_b_score':13},{'map_number':2,'winner_id':${tbId},'team_a_score':9,'team_b_score':13},{'map_number':3,'winner_id':${tbId},'team_a_score':7,'team_b_score':13}])">${tbCode} 3-0</button>
-    <button type="button" class="vct-preset-btn" onclick="sendGauntletManual(${taId}, [{'map_number':1,'winner_id':${taId},'team_a_score':13,'team_b_score':8},{'map_number':2,'winner_id':${tbId},'team_a_score':9,'team_b_score':13},{'map_number':3,'winner_id':${taId},'team_a_score':13,'team_b_score':7},{'map_number':4,'winner_id':${taId},'team_a_score':13,'team_b_score':10}])">${taCode} 3-1</button>
-    <button type="button" class="vct-preset-btn" onclick="sendGauntletManual(${tbId}, [{'map_number':1,'winner_id':${tbId},'team_a_score':8,'team_b_score':13},{'map_number':2,'winner_id':${taId},'team_a_score':13,'team_b_score':9},{'map_number':3,'winner_id':${tbId},'team_a_score':7,'team_b_score':13},{'map_number':4,'winner_id':${tbId},'team_a_score':10,'team_b_score':13}])">${tbCode} 3-1</button>
-    <button type="button" class="vct-preset-btn" onclick="sendGauntletManual(${taId}, [{'map_number':1,'winner_id':${taId},'team_a_score':13,'team_b_score':9},{'map_number':2,'winner_id':${tbId},'team_a_score':9,'team_b_score':13},{'map_number':3,'winner_id':${taId},'team_a_score':13,'team_b_score':10},{'map_number':4,'winner_id':${tbId},'team_a_score':10,'team_b_score':13},{'map_number':5,'winner_id':${taId},'team_a_score':13,'team_b_score':8}])">${taCode} 3-2</button>
-    <button type="button" class="vct-preset-btn" onclick="sendGauntletManual(${tbId}, [{'map_number':1,'winner_id':${tbId},'team_a_score':9,'team_b_score':13},{'map_number':2,'winner_id':${taId},'team_a_score':13,'team_b_score':9},{'map_number':3,'winner_id':${tbId},'team_a_score':10,'team_b_score':13},{'map_number':4,'winner_id':${taId},'team_a_score':13,'team_b_score':10},{'map_number':5,'winner_id':${tbId},'team_a_score':8,'team_b_score':13}])">${tbCode} 3-2</button>
-  ` : `
-    <button type="button" class="vct-preset-btn" onclick="sendGauntletManual(${taId}, [{'map_number':1,'winner_id':${taId},'team_a_score':13,'team_b_score':8},{'map_number':2,'winner_id':${taId},'team_a_score':13,'team_b_score':9}])">${taCode} 2-0</button>
-    <button type="button" class="vct-preset-btn" onclick="sendGauntletManual(${tbId}, [{'map_number':1,'winner_id':${tbId},'team_a_score':8,'team_b_score':13},{'map_number':2,'winner_id':${tbId},'team_a_score':9,'team_b_score':13}])">${tbCode} 2-0</button>
-    <button type="button" class="vct-preset-btn" onclick="sendGauntletManual(${taId}, [{'map_number':1,'winner_id':${taId},'team_a_score':13,'team_b_score':9},{'map_number':2,'winner_id':${tbId},'team_a_score':8,'team_b_score':13},{'map_number':3,'winner_id':${taId},'team_a_score':13,'team_b_score':7}])">${taCode} 2-1</button>
-    <button type="button" class="vct-preset-btn" onclick="sendGauntletManual(${tbId}, [{'map_number':1,'winner_id':${tbId},'team_a_score':9,'team_b_score':13},{'map_number':2,'winner_id':${taId},'team_a_score':13,'team_b_score':8},{'map_number':3,'winner_id':${tbId},'team_a_score':7,'team_b_score':13}])">${tbCode} 2-1</button>
-  `;
-
-  const mc = document.getElementById('gauntlet-modal-maps-container');
-  mc.innerHTML = '';
-  for (let i = 1; i <= gModalBo; i++) {
-    mc.innerHTML += `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;">
-      <span style="font-size:0.85em;font-weight:700;color:#cbd5e1;">Map ${i}</span>
-      <div style="display:flex;align-items:center;gap:6px;">
-        <input type="number" id="g-map-${i}-a" min="0" max="99" placeholder="13" style="width:56px;height:34px;text-align:center;font-weight:800;">
-        <span style="color:var(--dim);font-weight:800;">:</span>
-        <input type="number" id="g-map-${i}-b" min="0" max="99" placeholder="9" style="width:56px;height:34px;text-align:center;font-weight:800;">
-      </div>
-    </div>`;
-  }
-  document.getElementById('gauntlet-manual-modal').style.display = 'flex';
-}
-
-function closeGauntletManualModal() { document.getElementById('gauntlet-manual-modal').style.display = 'none'; }
-
-async function submitGauntletCustomScore() {
-  const maps = [];
-  let wa = 0, wb = 0;
-  for (let i = 1; i <= gModalBo; i++) {
-    const aVal = document.getElementById(`g-map-${i}-a`).value.trim();
-    const bVal = document.getElementById(`g-map-${i}-b`).value.trim();
-    if (!aVal && !bVal) continue;
-    const sa = parseInt(aVal || '0', 10), sb = parseInt(bVal || '0', 10);
-    if (sa === sb) { alert(`Map ${i} không thể hòa.`); return; }
-    if (sa > sb) wa++; else wb++;
-    maps.push({ map_number: i, team_a_score: sa, team_b_score: sb, winner_id: sa > sb ? gModalTeamAId : gModalTeamBId });
-  }
-  if (!maps.length) { alert('Nhập ít nhất 1 map hoặc dùng nút chọn nhanh.'); return; }
-  await sendGauntletManual(wa > wb ? gModalTeamAId : gModalTeamBId, maps);
-}
-
-async function sendGauntletManual(winnerId, maps) {
-  const res = await API.post('/api/campaign/{{ campaign.id }}/gauntlet/match/manual', {
-    match_id: gModalMatchId, winner_id: winnerId, maps: maps,
+  window.openUnifiedManualModal({
+    matchId,
+    label,
+    bo: bo || 3,
+    teamAId: taId,
+    teamACode: taCode,
+    teamAName: taName,
+    teamBId: tbId,
+    teamBCode: tbCode,
+    teamBName: tbName,
+    rollUrl: '/api/campaign/{{ campaign.id }}/gauntlet/match/sim',
+    rollPayload: { match_id: matchId },
+    saveUrl: '/api/campaign/{{ campaign.id }}/gauntlet/match/manual',
+    savePayload: {},
+    onSuccess: () => window.location.reload(),
   });
-  if (res.error) { alert(res.error); return; }
-  window.location.reload();
+}
+
+function closeGauntletManualModal() {
+  window.closeUnifiedManualModal();
 }
 </script>
 {% endblock %}

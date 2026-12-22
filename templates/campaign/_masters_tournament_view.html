@@ -45,6 +45,7 @@
 
 {% set prg_stage_key = m_stage_key %}
 {% include 'campaign/_participants_roster_grid.html' %}
+{% include 'campaign/_tournament_news_card.html' %}
 
 <!-- Simulation Control Bar -->
 <div class="card" style="margin-bottom: 24px;">
@@ -414,94 +415,24 @@
 </div>
 {% endif %}
 
-<!-- Modal Nhập tay kết quả trận đấu VCT Masters -->
-<div id="master-manual-modal" class="modal-backdrop" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.8); z-index: 9999; justify-content: center; align-items: center;">
-  <div class="card" style="width: 500px; max-width: 95vw; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 20px;">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-      <h3 id="master-modal-title" style="margin: 0; font-size: 1.15em; color: #fff;">✏️ Nhập kết quả trận đấu</h3>
-      <button type="button" onclick="closeMasterManualModal()" style="background: none; border: none; color: var(--dim); font-size: 1.3em; cursor: pointer;">&times;</button>
-    </div>
-
-    <div style="background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 12px; margin-bottom: 16px; text-align: center;">
-      <div style="font-size: 0.85em; color: var(--dim); margin-bottom: 4px;" id="master-modal-match-label">Trận đấu</div>
-      <div style="font-size: 1.2em; font-weight: bold; color: #fff; display: flex; justify-content: center; align-items: center; gap: 12px;">
-        <span id="master-modal-team-a">Đội A</span>
-        <span style="color: var(--yellow); font-size: 0.85em;">VS</span>
-        <span id="master-modal-team-b">Đội B</span>
-      </div>
-    </div>
-
-    <div style="margin-bottom: 16px;">
-      <button type="button" id="btn-modal-roll-master" onclick="rollMasterMatch(currentModalMatchId)" style="width: 100%; padding: 11px; background: linear-gradient(135deg, #ff4655 0%, #d83a47 100%); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; color: #fff; font-weight: bold; font-size: 0.95em; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 14px rgba(255, 70, 85, 0.35); transition: all 0.15s ease;">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44c-.16.12-.36.18-.57.18-.21 0-.41-.06-.57-.18l-7.9-4.44A.99.99 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44c.16-.12.36-.18.57-.18.21 0 .41.06.57.18l7.9 4.44c.32.17.53.5.53.88v9zM12 4.15L6.04 7.4 12 10.65l5.96-3.25L12 4.15zM5 8.79v6.86l5 2.81V11.6L5 8.79zm7 9.67l5-2.81V8.79l-5 2.81v6.86z"/></svg>
-        🎲 Roll ngẫu nhiên kết quả trận này
-      </button>
-    </div>
-
-    <div style="margin-bottom: 16px;">
-      <label style="font-size: 0.85em; color: var(--dim); display: block; margin-bottom: 6px; font-weight: bold;">
-        ⚡ Chọn nhanh tỷ số trận đấu:
-      </label>
-      <div id="master-modal-quick-buttons" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;"></div>
-    </div>
-
-    <div style="margin-bottom: 20px;">
-      <label style="font-size: 0.85em; color: var(--dim); display: block; margin-bottom: 6px; font-weight: bold;">
-        🎯 Tùy chỉnh chi tiết round từng map (tùy chọn):
-      </label>
-      <div id="master-modal-maps-container" style="display: flex; flex-direction: column; gap: 8px; max-height: 180px; overflow-y: auto;"></div>
-    </div>
-
-    <div style="display: flex; justify-content: flex-end; gap: 10px;">
-      <button type="button" class="btn-sm btn-manual" onclick="closeMasterManualModal()" style="padding: 8px 16px; border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 6px; cursor: pointer;">
-        Hủy bỏ
-      </button>
-      <button type="button" id="btn-save-master-manual-score" class="btn-start" onclick="submitMasterCustomScore()" style="padding: 8px 18px; font-weight: bold; background: var(--accent); color: #fff; border: none; border-radius: 6px; cursor: pointer;">
-        💾 Lưu kết quả trận đấu
-      </button>
-    </div>
-  </div>
-</div>
-
 <script>
 const MASTERS_API_PREFIX = {{ m_api_prefix|tojson }};
 const MASTERS_SIM_ALL_ENDPOINT = {{ m_sim_all_endpoint|tojson }};
 const MASTERS_DISPLAY_NAME = {{ ((('VCT Masters ' ~ m_num) if m_num else 'VCT Masters') ~ ' ' ~ city_name)|tojson }};
 
-let currentModalMatchId = null;
-let currentModalTeamAId = null;
-let currentModalTeamBId = null;
-let currentModalBo = 3;
-
 async function rollMasterMatch(matchId) {
-  const targetId = matchId || currentModalMatchId;
-  if (!targetId) return;
-
-  const modalBtn = document.getElementById('btn-modal-roll-master');
-  if (modalBtn) {
-    modalBtn.disabled = true;
-    modalBtn.innerHTML = '⏳ Đang roll kết quả...';
-  }
-
+  if (!matchId) return;
   try {
     const res = await API.post(`/api/campaign/{{ campaign.id }}/${MASTERS_API_PREFIX}/match/sim`, {
-      match_id: targetId
+      match_id: matchId
     });
     if (res.success) {
       window.location.reload();
     } else {
       alert("Lỗi: " + (res.error || "Không thể mô phỏng trận đấu"));
-      if (modalBtn) {
-        modalBtn.disabled = false;
-        modalBtn.innerHTML = '🎲 Roll ngẫu nhiên kết quả trận này';
-      }
     }
   } catch (err) {
     alert("Lỗi kết nối: " + err.message);
-    if (modalBtn) {
-      modalBtn.disabled = false;
-      modalBtn.innerHTML = '🎲 Roll ngẫu nhiên kết quả trận này';
-    }
   }
 }
 
@@ -565,146 +496,26 @@ async function simMasterTournament() {
 }
 
 function openMasterManualModal(matchId, label, teamAId, teamACode, teamAName, teamBId, teamBCode, teamBName, bo) {
-  currentModalMatchId = matchId;
-  currentModalTeamAId = teamAId;
-  currentModalTeamBId = teamBId;
-  currentModalBo = bo || 3;
-
-  document.getElementById('master-modal-match-label').textContent = `${label} (BO${currentModalBo})`;
-  document.getElementById('master-modal-team-a').textContent = `${teamAName} (${teamACode})`;
-  document.getElementById('master-modal-team-b').textContent = `${teamBName} (${teamBCode})`;
-
-  const quickContainer = document.getElementById('master-modal-quick-buttons');
-  if (currentModalBo === 5) {
-    quickContainer.innerHTML = `
-      <button type="button" class="btn-start" onclick="submitMasterQuickScore(${teamAId}, 3, 0)" style="padding: 8px; background: rgba(59, 130, 246, 0.2); border: 1px solid #3b82f6; color: #fff; cursor: pointer; border-radius: 6px; font-size: 0.9em;">${teamACode} Thắng 3 - 0</button>
-      <button type="button" class="btn-start" onclick="submitMasterQuickScore(${teamAId}, 3, 1)" style="padding: 8px; background: rgba(59, 130, 246, 0.2); border: 1px solid #3b82f6; color: #fff; cursor: pointer; border-radius: 6px; font-size: 0.9em;">${teamACode} Thắng 3 - 1</button>
-      <button type="button" class="btn-start" onclick="submitMasterQuickScore(${teamAId}, 3, 2)" style="padding: 8px; background: rgba(59, 130, 246, 0.2); border: 1px solid #3b82f6; color: #fff; cursor: pointer; border-radius: 6px; font-size: 0.9em;">${teamACode} Thắng 3 - 2</button>
-      <button type="button" class="btn-start" onclick="submitMasterQuickScore(${teamBId}, 0, 3)" style="padding: 8px; background: rgba(239, 68, 68, 0.2); border: 1px solid #ef4444; color: #fff; cursor: pointer; border-radius: 6px; font-size: 0.9em;">${teamBCode} Thắng 3 - 0</button>
-      <button type="button" class="btn-start" onclick="submitMasterQuickScore(${teamBId}, 1, 3)" style="padding: 8px; background: rgba(239, 68, 68, 0.2); border: 1px solid #ef4444; color: #fff; cursor: pointer; border-radius: 6px; font-size: 0.9em;">${teamBCode} Thắng 3 - 1</button>
-      <button type="button" class="btn-start" onclick="submitMasterQuickScore(${teamBId}, 2, 3)" style="padding: 8px; background: rgba(239, 68, 68, 0.2); border: 1px solid #ef4444; color: #fff; cursor: pointer; border-radius: 6px; font-size: 0.9em;">${teamBCode} Thắng 3 - 2</button>
-    `;
-  } else {
-    quickContainer.innerHTML = `
-      <button type="button" class="btn-start" onclick="submitMasterQuickScore(${teamAId}, 2, 0)" style="padding: 8px; background: rgba(59, 130, 246, 0.2); border: 1px solid #3b82f6; color: #fff; cursor: pointer; border-radius: 6px; font-size: 0.9em;">${teamACode} Thắng 2 - 0</button>
-      <button type="button" class="btn-start" onclick="submitMasterQuickScore(${teamAId}, 2, 1)" style="padding: 8px; background: rgba(59, 130, 246, 0.2); border: 1px solid #3b82f6; color: #fff; cursor: pointer; border-radius: 6px; font-size: 0.9em;">${teamACode} Thắng 2 - 1</button>
-      <button type="button" class="btn-start" onclick="submitMasterQuickScore(${teamBId}, 0, 2)" style="padding: 8px; background: rgba(239, 68, 68, 0.2); border: 1px solid #ef4444; color: #fff; cursor: pointer; border-radius: 6px; font-size: 0.9em;">${teamBCode} Thắng 2 - 0</button>
-      <button type="button" class="btn-start" onclick="submitMasterQuickScore(${teamBId}, 1, 2)" style="padding: 8px; background: rgba(239, 68, 68, 0.2); border: 1px solid #ef4444; color: #fff; cursor: pointer; border-radius: 6px; font-size: 0.9em;">${teamBCode} Thắng 2 - 1</button>
-    `;
-  }
-
-  const mapsContainer = document.getElementById('master-modal-maps-container');
-  const maxMaps = currentModalBo;
-  let mapsHtml = '';
-  for (let i = 1; i <= maxMaps; i++) {
-    mapsHtml += `
-      <div style="display: flex; align-items: center; justify-content: space-between; background: var(--surface); padding: 6px 12px; border-radius: 6px;">
-        <span style="font-weight: bold; font-size: 0.9em; color: var(--dim);">Ván ${i}:</span>
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <input type="number" id="inp-master-map-${i}-a" min="0" max="99" placeholder="13" style="width: 55px; text-align: center; padding: 4px; border: 1px solid var(--border); background: var(--bg); color: #fff; border-radius: 4px; font-size: 1em; font-weight: bold;">
-          <span style="color: var(--dim);">-</span>
-          <input type="number" id="inp-master-map-${i}-b" min="0" max="99" placeholder="9" style="width: 55px; text-align: center; padding: 4px; border: 1px solid var(--border); background: var(--bg); color: #fff; border-radius: 4px; font-size: 1em; font-weight: bold;">
-        </div>
-      </div>
-    `;
-  }
-  mapsContainer.innerHTML = mapsHtml;
-  document.getElementById('master-manual-modal').style.display = 'flex';
+  window.openUnifiedManualModal({
+    matchId,
+    label,
+    bo: bo || 3,
+    teamAId,
+    teamACode,
+    teamAName,
+    teamBId,
+    teamBCode,
+    teamBName,
+    rollUrl: `/api/campaign/{{ campaign.id }}/${MASTERS_API_PREFIX}/match/sim`,
+    rollPayload: { match_id: matchId },
+    saveUrl: `/api/campaign/{{ campaign.id }}/${MASTERS_API_PREFIX}/match/manual`,
+    savePayload: {},
+    onSuccess: () => window.location.reload(),
+  });
 }
 
 function closeMasterManualModal() {
-  document.getElementById('master-manual-modal').style.display = 'none';
-  currentModalMatchId = null;
-}
-
-async function submitMasterQuickScore(winnerId, winsA, winsB) {
-  const maps = [];
-  let mapNum = 1;
-  for (let i = 0; i < winsA; i++) {
-    maps.push({ map_number: mapNum++, team_a_score: 13, team_b_score: 9, winner_id: currentModalTeamAId });
-  }
-  for (let i = 0; i < winsB; i++) {
-    maps.push({ map_number: mapNum++, team_a_score: 9, team_b_score: 13, winner_id: currentModalTeamBId });
-  }
-  await sendMasterManualRequest(winnerId, maps);
-}
-
-async function submitMasterCustomScore() {
-  const maxMaps = currentModalBo;
-  const targetWins = currentModalBo === 5 ? 3 : 2;
-  const maps = [];
-  let winsA = 0;
-  let winsB = 0;
-
-  for (let i = 1; i <= maxMaps; i++) {
-    const valA = document.getElementById(`inp-master-map-${i}-a`).value.trim();
-    const valB = document.getElementById(`inp-master-map-${i}-b`).value.trim();
-
-    if (valA === '' || valB === '') {
-      if (maps.length >= targetWins && (winsA >= targetWins || winsB >= targetWins)) break;
-      if (maps.length === 0) {
-        alert("Vui lòng nhập điểm số hoặc chọn nhanh đội thắng.");
-        return;
-      }
-      break;
-    }
-
-    const a = parseInt(valA);
-    const b = parseInt(valB);
-    if (isNaN(a) || isNaN(b) || a < 0 || b < 0) {
-      alert(`Điểm số Ván ${i} không hợp lệ.`);
-      return;
-    }
-    if (a === b) {
-      alert(`Ván ${i} không được có điểm hòa (${a}-${b}). Valorant phải có đội thắng!`);
-      return;
-    }
-
-    const wId = a > b ? currentModalTeamAId : currentModalTeamBId;
-    if (a > b) winsA++; else winsB++;
-    maps.push({ map_number: i, team_a_score: a, team_b_score: b, winner_id: wId });
-
-    if (winsA >= targetWins || winsB >= targetWins) break;
-  }
-
-  if (winsA === winsB || (winsA < targetWins && winsB < targetWins)) {
-    alert(`Chưa đủ số ván thắng (Cần ${targetWins} ván thắng để phân định trận BO${currentModalBo})!`);
-    return;
-  }
-
-  const winnerId = winsA > winsB ? currentModalTeamAId : currentModalTeamBId;
-  await sendMasterManualRequest(winnerId, maps);
-}
-
-async function sendMasterManualRequest(winnerId, maps) {
-  const btn = document.getElementById('btn-save-master-manual-score');
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = '⏳ Đang lưu...';
-  }
-
-  try {
-    const res = await API.post(`/api/campaign/{{ campaign.id }}/${MASTERS_API_PREFIX}/match/manual`, {
-      match_id: currentModalMatchId,
-      winner_id: winnerId,
-      maps: maps
-    });
-    if (res.success) {
-      window.location.reload();
-    } else {
-      alert("Lỗi: " + (res.error || "Không thể lưu kết quả"));
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = '💾 Lưu kết quả trận đấu';
-      }
-    }
-  } catch (err) {
-    alert("Lỗi kết nối: " + err.message);
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = '💾 Lưu kết quả trận đấu';
-    }
-  }
+  window.closeUnifiedManualModal();
 }
 </script>
 {% include "campaign/_tournament_history_modal.html" %}

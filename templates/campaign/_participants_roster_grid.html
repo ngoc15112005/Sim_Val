@@ -139,7 +139,7 @@ if (!window.LP_ROSTERS_HELPER_LOADED) {
             ${(!compact && pl.is_igl) ? '<span style="font-size:0.74em;padding:0 3px;border-radius:3px;background:rgba(192,132,252,0.2);color:#d8b4fe;font-weight:800;">IGL</span>' : ''}
           </div>
           <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
-            ${pl.is_world_champ ? `<span title="Đã từng vô địch VALORANT Champions (${Number(pl.champions_count || 1)}×)" style="font-size:0.92em;filter:drop-shadow(0 0 2px rgba(251,191,36,0.5));">🏆</span>` : ''}
+            ${pl.is_stage_champ ? `<span title="Đã từng vô địch ${_lpEsc(pl.stage_title_label || 'giải đấu này')} (${Number(pl.stage_title_count || 1)}×)" style="font-size:0.92em;filter:drop-shadow(0 0 2px rgba(251,191,36,0.5));">🏆</span>` : ''}
             ${!compact ? `<span style="font-size:0.78em;font-weight:800;color:${pl.bonus_rating >= 3 ? '#fbbf24' : '#4ade80'};">+${Number(pl.bonus_rating || 0)}</span>` : ''}
           </div>
         </div>`).join('');

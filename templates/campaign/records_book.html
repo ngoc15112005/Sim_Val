@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block title %}Sổ Kỷ Lục Lịch Sử (Top 10) - {{ campaign.name }}{% endblock %}
+{% block content %}
+
+<div class="campaign-header card" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 20px;">
+  <div>
+    <div style="font-size: 0.85em; color: var(--yellow); text-transform: uppercase; font-weight: bold; letter-spacing: 0.5px;">
+      {{ campaign.name }} • All-Time Records Book
+    </div>
+    <h1 style="font-size: 1.85em; margin: 4px 0; display: flex; align-items: center; gap: 10px;">
+      <span>🏅</span> Sổ Kỷ Lục Lịch Sử VCT (Top 10)
+    </h1>
+    <div style="font-size: 0.9em; color: var(--dim);">
+      Tổng hợp <strong>{{ records.total_categories }}</strong> hạng mục kỷ lục Câu Lạc Bộ, Tuyển Thủ và Cặp Đấu Kinh Điển từ <strong>{{ records.total_matches_indexed }}</strong> trận đấu chính thức đã ghi nhận.
+    </div>
+  </div>
+  <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+    <a href="/campaign/{{ campaign.id }}/hall-of-fame" class="btn-sm" style="text-decoration: none; padding: 9px 15px; background: rgba(234, 179, 8, 0.16); color: #fbbf24; border: 1px solid rgba(234, 179, 8, 0.45); border-radius: 6px; font-weight: 700;">
+      🏛️ Bảng Vàng Hall of Fame
+    </a>
+    <a href="/campaign/{{ campaign.id }}" class="btn-sm btn-manual" style="text-decoration: none; padding: 9px 15px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px;">
+      ⬅️ Về Hub Mùa giải
+    </a>
+  </div>
+</div>
+
+<!-- Group Filter Bar -->
+<div class="card" style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 16px;">
+  <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+    <button type="button" class="rb-filter-btn active" data-grp="all" onclick="rbFilterGroup('all', this)">🌟 Tất cả ({{ records.total_categories }})</button>
+    {% for grp in records.groups %}
+    <button type="button" class="rb-filter-btn" data-grp="{{ grp.key }}" onclick="rbFilterGroup('{{ grp.key }}', this)">{{ grp.icon }} {{ grp.title }} ({{ grp.categories|length }})</button>
+    {% endfor %}
+  </div>
+  <div style="font-size: 0.78em; color: var(--dim);">
+    Hiển thị đầy đủ <strong>Top {{ records.limit }}</strong> • Bấm vào tên đội hoặc tuyển thủ để xem hồ sơ
+  </div>
+</div>
+
+{% if not records.has_data %}
+<div class="card" style="text-align: center; padding: 48px 20px; color: var(--dim);">
+  <div style="font-size: 2.2em; margin-bottom: 10px;">📭</div>
+  <div style="font-size: 1.05em; font-weight: 700; color: #fff;">Chưa có đủ dữ liệu kỷ lục</div>
+  <div style="font-size: 0.88em; margin-top: 4px;">Hãy mô phỏng các giải đấu trong chiến dịch để Sổ Kỷ Lục tự động cập nhật!</div>
+</div>
+{% else %}
+  {% for grp in records.groups %}
+  <section class="rb-group-section" data-grp="{{ grp.key }}" style="margin-bottom: 28px;">
+    <h2 style="margin: 0 0 14px; font-size: 1.25em; color: #fff; display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.1);">
+      <span>{{ grp.icon }}</span> {{ grp.title }}
+    </h2>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(390px, 1fr)); gap: 16px;">
+      {% for cat in grp.categories %}
+      <div id="rec-{{ cat.key }}" class="card" style="padding: 16px; border-top: 3px solid {{ cat.color }};">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px;">
+          <div>
+            <h3 style="margin: 0; font-size: 1.04em; color: {{ cat.color }}; display: flex; align-items: center; gap: 6px;">
+              <span>{{ cat.icon }}</span> {{ cat.title }}
+            </h3>
+            <div style="font-size: 0.78em; color: var(--dim); margin-top: 2px;">{{ cat.subtitle }}</div>
+          </div>
+          <span style="font-size: 0.72em; padding: 2px 8px; border-radius: 99px; background: rgba(255,255,255,0.06); color: #cbd5e1; font-weight: 700; white-space: nowrap;">
+            Top {{ cat.entries|length }}
+          </span>
+        </div>
+
+        {% if not cat.has_data %}
+        <div style="padding: 18px 10px; text-align: center; color: var(--dim); font-size: 0.84em; font-style: italic;">
+          Chưa có dữ liệu cho hạng mục này.
+        </div>
+        {% else %}
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          {% for row in cat.entries %}
+          {% set rk_color = '#fde047' if row.rank == 1 else ('#e2e8f0' if row.rank == 2 else ('#fb923c' if row.rank == 3 else '#94a3b8')) %}
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 7px; background: {{ 'rgba(234,179,8,0.10)' if row.rank == 1 else 'rgba(15,23,42,0.72)' }}; border: 1px solid {{ 'rgba(234,179,8,0.32)' if row.rank == 1 else 'rgba(255,255,255,0.06)' }};">
+            <div style="display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1;">
+              <span style="width: 26px; text-align: center; font-weight: 900; font-size: 0.88em; color: {{ rk_color }}; flex-shrink: 0;">
+                {{ '🥇' if row.rank == 1 else ('🥈' if row.rank == 2 else ('🥉' if row.rank == 3 else '#' ~ row.rank)) }}
+              </span>
+              {% if cat.entity_type == 'club' %}
+                {% if row.logo_url %}<img src="{{ row.logo_url }}" alt="" style="width: 22px; height: 22px; object-fit: contain; flex-shrink: 0;" onerror="this.style.display='none'">{% endif %}
+                <div style="min-width: 0;">
+                  <div style="font-weight: 800; font-size: 0.9em; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    <span class="team-profile-trigger" onclick="if (typeof openTeamProfileModal === 'function' && {{ row.club_id or 'null' }}) openTeamProfileModal({{ row.club_id or 'null' }}, {{ campaign.id }});">{{ row.name }}</span>
+                    <span style="font-size: 0.8em; color: var(--dim); font-weight: 600;">({{ row.short_code }})</span>
+                  </div>
+                  <div style="font-size: 0.74em; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ row.detail }}</div>
+                </div>
+              {% elif cat.entity_type == 'player' %}
+                <div style="min-width: 0;">
+                  <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+                    <button type="button" onclick="if (typeof openPlayerProfileModal === 'function' && {{ row.player_id or 'null' }}) openPlayerProfileModal({{ row.player_id or 'null' }}, {{ campaign.id }});" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#fff;font-weight:800;font-size:0.9em;cursor:pointer;">{{ row.ign }}</button>
+                    {% if row.club_code %}
+                    <span style="font-size: 0.72em; padding: 1px 5px; border-radius: 4px; background: rgba(255,255,255,0.07); color: #cbd5e1; font-weight: 700;">{{ row.club_code }}</span>
+                    {% endif %}
+                    {% if row.is_igl %}<span style="font-size: 0.68em; padding: 1px 4px; border-radius: 3px; background: rgba(192,132,252,0.2); color: #d8b4fe; font-weight: 800;">IGL</span>{% endif %}
+                  </div>
+                  <div style="font-size: 0.74em; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ row.detail }}</div>
+                </div>
+              {% else %}
+                <div style="min-width: 0;">
+                  <div style="display: flex; align-items: center; gap: 5px; font-weight: 800; font-size: 0.88em; color: #fff; flex-wrap: wrap;">
+                    {% if row.logo_url %}<img src="{{ row.logo_url }}" alt="" style="width: 18px; height: 18px; object-fit: contain;" onerror="this.style.display='none'">{% endif %}
+                    <span class="team-profile-trigger" onclick="if (typeof openTeamProfileModal === 'function') openTeamProfileModal({{ row.pair_low.club_id }}, {{ campaign.id }});">{{ row.pair_low.short_code }}</span>
+                    <span style="color: var(--dim); font-weight: 600;">vs</span>
+                    {% if row.opponent_logo_url %}<img src="{{ row.opponent_logo_url }}" alt="" style="width: 18px; height: 18px; object-fit: contain;" onerror="this.style.display='none'">{% endif %}
+                    <span class="team-profile-trigger" onclick="if (typeof openTeamProfileModal === 'function') openTeamProfileModal({{ row.pair_high.club_id }}, {{ campaign.id }});">{{ row.pair_high.short_code }}</span>
+                  </div>
+                  <div style="font-size: 0.74em; color: var(--dim);">{{ row.detail }}</div>
+                </div>
+              {% endif %}
+            </div>
+            <div style="text-align: right; font-weight: 900; font-size: 0.88em; color: {{ cat.color }}; white-space: nowrap; flex-shrink: 0;">
+              {{ row.value_display }}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+{% endif %}
+
+{% include 'campaign/_team_profile_modal.html' %}
+{% include 'campaign/_player_profile_modal.html' %}
+
+<style>
+.rb-filter-btn {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 7px 14px;
+  border-radius: 7px;
+  font-size: 0.84em;
+  font-weight: 700;
+  cursor: pointer;
+}
+.rb-filter-btn.active {
+  background: #fbbf24;
+  color: #000;
+  border-color: #fbbf24;
+}
+</style>
+
+<script>
+function rbFilterGroup(grpKey, btn) {
+  document.querySelectorAll('.rb-filter-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  document.querySelectorAll('.rb-group-section').forEach(sec => {
+    sec.style.display = (grpKey === 'all' || sec.getAttribute('data-grp') === grpKey) ? '' : 'none';
+  });
+}
+if (window.location.hash && window.location.hash.startsWith('#rec-')) {
+  window.addEventListener('load', () => {
+    const el = document.querySelector(window.location.hash);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+}
+</script>
+{% endblock %}

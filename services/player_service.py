@@ -4714,6 +4714,38 @@ _QUAL_SOURCE_LABEL_MAP = {
     "ewc_qualifier": "{reg} EWC Qual.",
 }
 
+_STAGE_TITLE_LABEL_MAP = {
+    "champion": "VALORANT Champions",
+    "master": "VCT Masters",
+    "major": "VCT Masters",
+    "gauntlet": "VCT Gauntlet",
+    "ewc": "Esports World Cup",
+    "kickoff": "VCT Kickoff",
+    "stage1": "VCT Stage 1",
+    "stage2": "VCT Stage 2",
+    "open_qualifier": "Open Qualifier",
+    "oq_stage1": "OQ Stage 1",
+    "oq_stage2": "OQ Stage 2",
+    "ewc_qualifier": "EWC Qualifier",
+}
+
+
+def _resolve_stage_trophy_spec(stage_key: str, region_slug: Optional[str]) -> Dict[str, Any]:
+    """Xác định đúng loại cúp cần hiển thị trên lưới Participants theo từng giải đấu."""
+    sk = (stage_key or "").strip().lower()
+    if sk == "champion":
+        return {"stage_keys": ("champion",), "rl_key": "champions_titles", "label": "VALORANT Champions", "region_slug": None}
+    if sk in ("master", "major"):
+        return {"stage_keys": ("master", "major"), "rl_key": "masters_titles", "label": "VCT Masters", "region_slug": None}
+    if sk == "gauntlet":
+        return {"stage_keys": ("gauntlet",), "rl_key": None, "label": "VCT Gauntlet", "region_slug": None}
+    if sk == "ewc":
+        return {"stage_keys": ("ewc",), "rl_key": None, "label": "Esports World Cup", "region_slug": None}
+    base_lbl = _STAGE_TITLE_LABEL_MAP.get(sk, sk.replace("_", " ").title() or "Giải đấu")
+    if region_slug:
+        base_lbl = f"{base_lbl} {region_slug.upper()}"
+    return {"stage_keys": (sk,), "rl_key": None, "label": base_lbl, "region_slug": region_slug}
+
 
 def _collect_stage_club_entries(
     campaign_id: int,
@@ -4817,7 +4849,7 @@ def get_stage_participants_rosters(
     - Tầng 1: Snapshot chính xác từ CampaignPlayerPlacement (đúng CLB, Main/Subs, bonus_snapshot tại giải đó)
     - Tầng 2: Tái tạo từ CampaignPlayerTeamStint nếu giải thuộc năm cũ nhưng thiếu snapshot
     - Tầng 3: Đội hình active hiện tại cho giải đang diễn ra trong năm hiện tại
-    Kèm biểu tượng vô địch Champions trước thời điểm giải đấu!
+    Kèm biểu tượng vô địch đúng với giải đấu đang xem trước thời điểm diễn ra!
     """
     camp = db.session.get(Campaign, campaign_id)
     if not camp:
@@ -4862,7 +4894,7 @@ def get_stage_participants_rosters(
         if row.club_id:
             cpp_by_club.setdefault(row.club_id, []).append(row)
 
-    # Prior Champions titles BEFORE this tournament year (for authentic Liquipedia trophy icon)
+    # Prior Champions titles BEFORE this tournament year (retained for compatibility)
     prior_champ_counts: Dict[int, int] = {}
     for pid_c, cnt_c in (
         db.session.query(CampaignPlayerPlacement.player_id, db.func.count(CampaignPlayerPlacement.id))
@@ -4877,6 +4909,27 @@ def get_stage_participants_rosters(
         .all()
     ):
         prior_champ_counts[int(pid_c)] = int(cnt_c or 0)
+
+    # Prior titles for THIS SPECIFIC tournament series (and region if regional stage)
+    trophy_spec = _resolve_stage_trophy_spec(stage_key, eff_region)
+    prior_stage_counts: Dict[int, int] = {}
+    if set(trophy_spec["stage_keys"]) == {"champion"} and not trophy_spec["region_slug"]:
+        prior_stage_counts = prior_champ_counts
+    else:
+        st_q = (
+            db.session.query(CampaignPlayerPlacement.player_id, db.func.count(CampaignPlayerPlacement.id))
+            .filter(
+                CampaignPlayerPlacement.campaign_id == campaign_id,
+                CampaignPlayerPlacement.stage_key.in_(trophy_spec["stage_keys"]),
+                CampaignPlayerPlacement.rank == 1,
+                CampaignPlayerPlacement.roster_slot == "starter",
+                CampaignPlayerPlacement.year < target_year,
+            )
+        )
+        if trophy_spec["region_slug"]:
+            st_q = st_q.filter(CampaignPlayerPlacement.region_slug == trophy_spec["region_slug"])
+        for pid_s, cnt_s in st_q.group_by(CampaignPlayerPlacement.player_id).all():
+            prior_stage_counts[int(pid_s)] = int(cnt_s or 0)
 
     # Preload campaign players referenced by placements / stints / active clubs
     club_ids_list = [e["club_id"] for e in club_entries]
@@ -4927,6 +4980,9 @@ def get_stage_participants_rosters(
         meta = SUBREGION_METADATA.get(pl.nationality, {})
         rl = get_real_life_accolades(pl.ign) if pl.is_real_life else get_real_life_accolades(None)
         champs_at_time = int(rl["champions_titles"]) + prior_champ_counts.get(pl.id, 0)
+        rl_stage_key = trophy_spec["rl_key"]
+        rl_stage_titles = int(rl.get(rl_stage_key, 0)) if rl_stage_key else 0
+        stage_titles_at_time = rl_stage_titles + prior_stage_counts.get(pl.id, 0)
         b_val = clamp_bonus(bonus_override if bonus_override is not None else pl.bonus_rating)
         return {
             "player_id": pl.id,
@@ -4940,6 +4996,9 @@ def get_stage_participants_rosters(
             "bonus_rating": b_val,
             "is_world_champ": champs_at_time > 0,
             "champions_count": champs_at_time,
+            "is_stage_champ": stage_titles_at_time > 0,
+            "stage_title_count": stage_titles_at_time,
+            "stage_title_label": trophy_spec["label"],
         }
 
     qual_tpl = _QUAL_SOURCE_LABEL_MAP.get(stage_key, "{reg} VCT")

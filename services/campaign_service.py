@@ -5031,6 +5031,8 @@ def _strip_summary_for_storage(summary_data: Dict[str, Any]) -> Dict[str, Any]:
         'global_elo_standings',
         'stage_placements',
         'available_years',
+        'records_book',
+        'season_news',
     }
     return {k: v for k, v in summary_data.items() if k not in redundant_keys}
 
