@@ -114,6 +114,25 @@ def build_campaign_accolades_map(
         if bkt is not None:
             bkt["mvp_count"] += int(cnt or 0)
 
+    # Count in-campaign International Grand Final MVPs as tournament_mvps (Finals MVP)
+    intl_gf_q = (
+        db.session.query(CampaignMatchRecord.mvp_player_id, db.func.count(CampaignMatchRecord.id))
+        .filter(
+            CampaignMatchRecord.campaign_id == campaign_id,
+            CampaignMatchRecord.mvp_player_id.isnot(None),
+            CampaignMatchRecord.stage_key.in_(intl_rank2_keys),
+            CampaignMatchRecord.round_name.ilike("%grand_final%"),
+            ~CampaignMatchRecord.round_name.ilike("%third%"),
+            ~CampaignMatchRecord.round_name.ilike("%lower_final%"),
+        )
+    )
+    if len(p_ids) <= 120:
+        intl_gf_q = intl_gf_q.filter(CampaignMatchRecord.mvp_player_id.in_(p_ids))
+    for pid_raw, cnt in intl_gf_q.group_by(CampaignMatchRecord.mvp_player_id).all():
+        bkt = acc_map.get(int(pid_raw))
+        if bkt is not None:
+            bkt["tournament_mvps"] += int(cnt or 0)
+
     svp_q = (
         db.session.query(CampaignMatchRecord.svp_player_id, db.func.count(CampaignMatchRecord.id))
         .filter(CampaignMatchRecord.campaign_id == campaign_id, CampaignMatchRecord.svp_player_id.isnot(None))
@@ -979,7 +998,7 @@ def update_club_roster_bulk(
             deterministic=True,
         )
         sal = int(t_ovr["salary"]) if t_ovr.get("salary") is not None else int(offer["salary"])
-        sal = max(25 if target_slot == "bench" else 40, min(950, sal))
+        sal = max(25 if target_slot == "bench" else 40, min(900 if target_slot == "bench" else 1800, sal))
         buyout = int(t_ovr["buyout_fee"]) if t_ovr.get("buyout_fee") is not None else calculate_buyout_fee(
             sal, req_yrs, p.bonus_rating, target_slot, bool(cs.is_partner),
             accolade_bonus_pct=int(offer.get("accolade_bonus_pct") or 0),
@@ -1783,8 +1802,15 @@ def _fill_club_roster_to_valid(
         open_slots = max(0, MAX_STARTERS - len(starters))
         return _current_payroll() + open_slots * 60
 
-    # Nếu vượt trần quỹ lương dự kiến, nhả bớt Bench trước rồi tới Starter đắt nhất để đủ quỹ ký thay thế $60K
-    while _projected_min_payroll() > salary_cap and bench:
+    # Nếu vượt trần quỹ lương dự kiến, đội giàu / đại gia (Bird Rights & Luxury Tax) được giữ vượt trần bằng tiền mặt
+    reserve_k = int(cs.cash_reserve or 0)
+    luxury_buffer = min(2200, max(0, int(reserve_k * 0.40))) if (reserve_k >= 1600 or int(cs.owner_tier or 2) >= 4) else 0
+    if int(cs.owner_tier or 2) >= 4 and reserve_k >= 800:
+        luxury_buffer = max(luxury_buffer, 900)
+    effective_retain_cap = salary_cap + luxury_buffer
+
+    # Nếu vượt trần (+ Luxury Tax buffer), nhả bớt Bench trước rồi tới Starter đắt nhất để đủ quỹ ký thay thế $60K
+    while _projected_min_payroll() > effective_retain_cap and bench:
         priciest_b = max(bench, key=lambda p: p.salary)
         bench.remove(priciest_b)
         priciest_b.club_id = None
@@ -1813,7 +1839,7 @@ def _fill_club_roster_to_valid(
             stage_key="preseason", club=club,
         )
 
-    while _projected_min_payroll() > salary_cap and starters:
+    while _projected_min_payroll() > effective_retain_cap and starters:
         # Nhả người lương cao nhất mà sau đó có thể bù bằng cầu thủ rẻ +0 (+60K)
         priciest_s = max(starters, key=lambda p: p.salary)
         starters.remove(priciest_s)
@@ -2544,9 +2570,14 @@ def commit_preseason_personnel_decisions(
                 cur_stint.contract_end_year = p.contract_end_year
                 cur_stint.contract_type = p.contract_type
                 cur_stint.buyout_fee = p.buyout_fee
+            ev_title = (
+                f"Tái đàm phán tăng lương ({new_yrs} năm) với {club_obj.short_code}"
+                if c_item.get("is_renegotiation")
+                else f"Gia hạn hợp đồng {new_yrs} năm với {club_obj.short_code}"
+            )
             _log_player_event(
                 campaign_id, p.id, eff_year, "contract",
-                f"Gia hạn hợp đồng {new_yrs} năm với {club_obj.short_code}",
+                ev_title,
                 f"${old_sal}K → ${new_sal}K/năm ({eff_year}–{p.contract_end_year}) · Tổng {format_usd_k_short(new_sal * new_yrs)} · Buyout {format_usd_k_short(p.buyout_fee)}.",
                 stage_key="preseason", club=club_obj,
             )

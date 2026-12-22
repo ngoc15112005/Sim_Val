@@ -5632,6 +5632,7 @@ def advance_campaign_to_next_year(
             stars_count=stars_cnt,
             mvp_count=mvp_by_club.get(cs.club_id, 0),
             market_norm=float(c_info.get('market_norm', 1.0)),
+            salary_cap_k=int(cs.salary_cap or 0),
         )
         cs.cash_reserve = settled['new_reserve_k']
         cs.media_rating = settled['new_media_rating']

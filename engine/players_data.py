@@ -39,38 +39,38 @@ CONTRACT_TERM_MULTIPLIER: Dict[int, float] = {
     3: 0.93,
 }
 
-# Hệ số mặt bằng lương thực tế theo từng Quốc gia / Tiểu khu vực VCT
+# Mặt bằng lương đồng nhất toàn cầu (1.00 cho mọi khu vực/quốc gia — cùng đẳng cấp & danh hiệu = cùng giá trị thị trường).
 COUNTRY_SALARY_MULTIPLIER: Dict[str, float] = {
-    # AMERICAS (NA trả lương cao nhất thế giới VALORANT)
-    "NA_WEST": 1.16,
-    "NA_EAST": 1.15,
-    "NA_NORTH": 1.10,
-    "BR": 0.92,
-    "LATAM": 0.85,
+    # AMERICAS
+    "NA_WEST": 1.00,
+    "NA_EAST": 1.00,
+    "NA_NORTH": 1.00,
+    "BR": 1.00,
+    "LATAM": 1.00,
     # PACIFIC
-    "KR": 1.07,
-    "JP": 1.04,
-    "SG_MY": 0.92,
-    "TH": 0.86,
-    "ID": 0.84,
-    "PH": 0.84,
-    "VN": 0.84,
-    "SA": 0.82,
+    "KR": 1.00,
+    "JP": 1.00,
+    "SG_MY": 1.00,
+    "TH": 1.00,
+    "ID": 1.00,
+    "PH": 1.00,
+    "VN": 1.00,
+    "SA": 1.00,
     # EMEA
-    "FR": 1.03,
-    "EU_WEST": 1.04,
-    "UK_NORD": 1.03,
-    "ES": 0.98,
-    "DACH": 0.99,
-    "TR": 0.93,
-    "CIS_MENA": 0.92,
+    "FR": 1.00,
+    "EU_WEST": 1.00,
+    "UK_NORD": 1.00,
+    "ES": 1.00,
+    "DACH": 1.00,
+    "TR": 1.00,
+    "CIS_MENA": 1.00,
     # CHINA
-    "CN_SH": 1.08,
-    "CN_BJ": 1.07,
-    "CN_SZ": 1.03,
-    "CN_HZ": 1.02,
-    "CN_CS": 0.94,
-    "CN_CD": 0.93,
+    "CN_SH": 1.00,
+    "CN_BJ": 1.00,
+    "CN_SZ": 1.00,
+    "CN_HZ": 1.00,
+    "CN_CS": 1.00,
+    "CN_CD": 1.00,
 }
 
 CONTRACT_TYPES_META: Dict[str, Dict[str, str]] = {

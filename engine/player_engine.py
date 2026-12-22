@@ -243,8 +243,8 @@ def calculate_buyout_fee(
         mult = 0.78 if is_partner else 0.65
     else:
         mult = 0.52
-    prestige_mult = 1.0 + min(0.25, max(0, int(accolade_bonus_pct or 0)) * 0.005)
-    return _round_k5(sal * yrs * mult * prestige_mult, minimum=20, maximum=3000)
+    prestige_mult = 1.0 + min(0.45, max(0, int(accolade_bonus_pct or 0)) * 0.005)
+    return _round_k5(sal * yrs * mult * prestige_mult, minimum=20, maximum=6000)
 
 
 def calculate_accolade_salary_breakdown(
@@ -288,15 +288,15 @@ def calculate_accolade_salary_breakdown(
     reasons: List[str] = []
 
     if ch > 0:
-        ch_add = min(0.27, 0.11 + (ch - 1) * 0.08)
+        ch_add = min(0.45, 0.16 + (ch - 1) * 0.11)
         bonus += ch_add
         reasons.append(f"{ch}× Champions (+{round(ch_add * 100)}%)")
     if mas > 0:
-        mas_add = min(0.20, mas * 0.065)
+        mas_add = min(0.28, mas * 0.085 if mas <= 2 else 0.17 + (mas - 2) * 0.045)
         bonus += mas_add
         reasons.append(f"{mas}× Masters (+{round(mas_add * 100, 1):g}%)")
     if eg > 0:
-        eg_add = min(0.12, eg * 0.04)
+        eg_add = min(0.16, eg * 0.04)
         bonus += eg_add
         reasons.append(f"{eg}× EWC/Gnt (+{round(eg_add * 100)}%)")
     if ru > 0:
@@ -304,40 +304,40 @@ def calculate_accolade_salary_breakdown(
         bonus += ru_add
         reasons.append(f"{ru}× Á quân QT (+{round(ru_add * 100)}%)")
     if reg > 0:
-        reg_add = min(0.08, reg * 0.02)
+        reg_add = min(0.10, reg * 0.015)
         bonus += reg_add
-        reasons.append(f"{reg}× VĐ Khu vực (+{round(reg_add * 100)}%)")
+        reasons.append(f"{reg}× VĐ Khu vực (+{round(reg_add * 100, 1):g}%)")
     if tmvp > 0:
-        tm_add = min(0.18, tmvp * 0.07)
+        tm_add = min(0.26, 0.08 + (tmvp - 1) * 0.03)
         bonus += tm_add
         reasons.append(f"{tmvp}× Finals MVP (+{round(tm_add * 100)}%)")
     if poty > 0 or top3 > 0 or top10 > 0:
-        w_add = min(0.24, poty * 0.14 + top3 * 0.10 + top10 * 0.05)
+        w_add = min(0.36, poty * 0.15 + top3 * 0.09 + top10 * 0.045)
         bonus += w_add
         if poty > 0:
-            reasons.append(f"{poty}× #1 Thế Giới (+{round(poty * 14)}%)")
+            reasons.append(f"{poty}× #1 Thế Giới (+{round(poty * 15)}%)")
         if top3 > 0:
-            reasons.append(f"{top3}× Top 3 TG (+{round(top3 * 10)}%)")
+            reasons.append(f"{top3}× Top 3 TG (+{round(top3 * 9)}%)")
         if top10 > 0:
-            reasons.append(f"{top10}× Top 10 TG (+{round(top10 * 5)}%)")
+            reasons.append(f"{top10}× Top 10 TG (+{round(top10 * 4.5, 1):g}%)")
     if r1 > 0:
-        r1_add = min(0.12, r1 * 0.05)
+        r1_add = min(0.12, r1 * 0.045)
         bonus += r1_add
-        reasons.append(f"{r1}× #1 Role KV (+{round(r1_add * 100)}%)")
+        reasons.append(f"{r1}× #1 Role KV (+{round(r1_add * 100, 1):g}%)")
     if r3 > 0:
-        r3_add = min(0.06, r3 * 0.02)
+        r3_add = min(0.05, r3 * 0.015)
         bonus += r3_add
-        reasons.append(f"{r3}× Top 3 Role KV (+{round(r3_add * 100)}%)")
+        reasons.append(f"{r3}× Top 3 Role KV (+{round(r3_add * 100, 1):g}%)")
     if mvps > 0:
-        mvp_add = min(0.14, mvps * 0.012)
+        mvp_add = min(0.20, min(mvps, 20) * 0.006 + max(0, mvps - 20) * 0.0015)
         bonus += mvp_add
         reasons.append(f"{mvps}× Match MVP (+{round(mvp_add * 100, 1):g}%)")
     if svps > 0:
-        svp_add = min(0.05, svps * 0.006)
+        svp_add = min(0.05, svps * 0.004)
         bonus += svp_add
         reasons.append(f"{svps}× SVP (+{round(svp_add * 100, 1):g}%)")
 
-    bonus = min(0.68, bonus)
+    bonus = min(1.25, bonus)
     pct = int(round(bonus * 100))
 
     if poty >= 1 or ch >= 2 or pct >= 30 or (ch >= 1 and (tmvp >= 1 or mas >= 1)):
@@ -404,8 +404,19 @@ def calculate_dynamic_contract_offer(
         yrs = 0
 
     base = float(SALARY_BY_BONUS.get(b, 60))
-    # 1. Cá tính / sức hút thương hiệu riêng từng tuyển thủ
+    # 1. Cá tính / sức hút thương hiệu riêng (tự động nâng sàn theo đẳng cấp & danh hiệu — kiểu Faker/donk)
     s_fac = max(0.78, min(1.36, float(salary_factor or 1.0)))
+    ch_n = max(0, int(champions_titles or 0))
+    ms_n = max(0, int(masters_titles or 0))
+    poty_n = max(0, int(world_poty_count or 0))
+    top3_n = max(0, int(world_top3_count or 0))
+    top10_n = max(0, int(world_top10_count or 0))
+    if b >= 5 or poty_n >= 1 or ch_n >= 2:
+        s_fac = max(s_fac, 1.10)
+    elif b == 4 or ch_n >= 1 or top3_n >= 1:
+        s_fac = max(s_fac, 1.02)
+    elif b == 3 or ms_n >= 1 or top10_n >= 1:
+        s_fac = max(s_fac, 0.95)
     sal = base * s_fac
 
     # 2. Vai trò đặc thù (Flex, IGL, Ngoại binh liên khu vực)
@@ -417,23 +428,22 @@ def calculate_dynamic_contract_offer(
     if is_cross_imp and roster_slot != "free_agent":
         sal *= IMPORT_SALARY_MULTIPLIER
 
-    # 3. Mặt bằng khu vực (NA > KR/CN_SH > EU > TR/BR/SG > SEA/LATAM)
-    market_key = club_country_code or nationality
-    sal *= float(COUNTRY_SALARY_MULTIPLIER.get(market_key, 1.0))
+    # 3. Mặt bằng toàn cầu công bằng: không giảm lương theo khu vực/quốc gia (cùng đẳng cấp = cùng giá trị thị trường)
 
-    # 4. Đẳng cấp tài chính CLB (Partner đại gia trả premium, Challenger nhỏ trả tiết kiệm)
+    # 4. Đẳng cấp tài chính CLB (Partner / Đại gia kiểu Falcons sẵn sàng trả premium để hút siêu sao)
     if roster_slot != "free_agent":
         o_tier = max(1, min(4, int(owner_tier or 2)))
         if is_partner:
-            sal *= {4: 1.08, 3: 1.04, 2: 1.00, 1: 0.96}.get(o_tier, 1.00)
+            sal *= {4: 1.10, 3: 1.04, 2: 1.00, 1: 0.96}.get(o_tier, 1.00)
         else:
-            sal *= {4: 1.02, 3: 0.95, 2: 0.89, 1: 0.84}.get(o_tier, 0.90)
+            sal *= {4: 1.04, 3: 0.96, 2: 0.90, 1: 0.85}.get(o_tier, 0.90)
 
-    # 5. Độ tuổi (Wonderkid chưa lĩnh đủ đỉnh giá; Prime đắt; Veteran giảm nhẹ nếu không phải IGL)
+    # 5. Độ tuổi (Miễn phạt tuổi trẻ nếu đã chứng minh đẳng cấp vô địch / POTY / +4+ như donk!)
+    proven_star = (ch_n >= 1 or ms_n >= 1 or poty_n >= 1 or b >= 4)
     if age <= 18:
-        sal *= 0.87
+        sal *= 1.00 if proven_star else 0.87
     elif age == 19:
-        sal *= 0.93
+        sal *= 1.00 if proven_star else 0.93
     elif 20 <= age <= 25:
         sal *= 1.02
     elif 26 <= age <= 28:
@@ -475,9 +485,9 @@ def calculate_dynamic_contract_offer(
     # Bench deal = 50% lương starter ước tính
     if roster_slot == "bench":
         sal *= BENCH_SALARY_MULTIPLIER
-        final_sal = _round_k5(sal, minimum=25, maximum=475)
+        final_sal = _round_k5(sal, minimum=25, maximum=900)
     else:
-        final_sal = _round_k5(sal, minimum=40, maximum=950)
+        final_sal = _round_k5(sal, minimum=40, maximum=1800)
 
     # Determine Contract Type Flavor
     acc_pct = int(acc_info["bonus_pct"])
@@ -506,9 +516,9 @@ def calculate_dynamic_contract_offer(
         accolade_bonus_pct=acc_pct,
     ) if roster_slot in ("starter", "bench") else 0
     if roster_slot in ("starter", "bench") and yrs >= 2 and b >= 2:
-        signing_bonus = _round_k5(final_sal * (0.12 if b >= 4 else 0.07) * yrs, minimum=10, maximum=300)
+        signing_bonus = _round_k5(final_sal * (0.12 if b >= 4 else 0.07) * yrs, minimum=10, maximum=600)
     elif roster_slot in ("starter", "bench") and b >= 3:
-        signing_bonus = _round_k5(final_sal * 0.08, minimum=10, maximum=120)
+        signing_bonus = _round_k5(final_sal * 0.08, minimum=10, maximum=250)
     else:
         signing_bonus = 0
 
@@ -1176,8 +1186,9 @@ def evaluate_offseason_player_events(
         if p.get("status") != "active" or not p.get("club_id"):
             continue
         c_end = p.get("contract_end_year")
-        if c_end is None or int(c_end) >= next_year:
+        if c_end is None:
             continue
+        is_expiring = int(c_end) < next_year
 
         cid = int(p["club_id"])
         c_ctx = c_ctx_map.get(cid, {})
@@ -1202,19 +1213,65 @@ def evaluate_offseason_player_events(
         s_factor = float(p.get("salary_factor") or 1.0)
         acc = acc_map.get(int(pid), {})
 
+        # Siêu sao đang bị khóa HĐ giá rẻ đột biến (như rookie ký 3n rồi bứt phá +4/+5 / VĐ TG):
+        # Cho phép mở tái đàm phán tăng lương tương xứng thay vì để ngôi sao lớn lãnh lương bèo!
+        is_renegotiation = False
+        if not is_expiring:
+            if slot != "starter":
+                continue
+            has_super_accolade = (
+                eff_bonus >= 4
+                or int(acc.get("champions_titles", 0)) >= 1
+                or int(acc.get("masters_titles", 0)) >= 1
+                or int(acc.get("world_poty_count", 0)) >= 1
+                or int(acc.get("world_top10_count", 0)) >= 1
+                or int(acc.get("world_top3_count", 0)) >= 1
+            )
+            if not has_super_accolade:
+                continue
+            mkt_probe = calculate_dynamic_contract_offer(
+                bonus_rating=eff_bonus, age=age_next, is_flex=eff_flex, is_igl=is_igl,
+                nationality=p.get("nationality", c_cc), club_region_slug=reg_slug,
+                club_country_code=c_cc, is_partner=is_part, owner_tier=o_tier,
+                roster_slot=slot, contract_years=2, salary_factor=s_factor,
+                champions_titles=int(acc.get("champions_titles", 0)),
+                masters_titles=int(acc.get("masters_titles", 0)),
+                ewc_gauntlet_titles=int(acc.get("ewc_gauntlet_titles", 0)),
+                intl_runners_up=int(acc.get("intl_runners_up", 0)),
+                regional_titles=int(acc.get("regional_titles", 0)),
+                tournament_mvps=int(acc.get("tournament_mvps", 0)),
+                mvp_count=int(acc.get("mvp_count", 0)),
+                svp_count=int(acc.get("svp_count", 0)),
+                world_poty_count=int(acc.get("world_poty_count", 0)),
+                world_top3_count=int(acc.get("world_top3_count", 0)),
+                world_top10_count=int(acc.get("world_top10_count", 0)),
+                regional_role_1st=int(acc.get("regional_role_1st", 0)),
+                regional_role_top3=int(acc.get("regional_role_top3", 0)),
+                intl_titles=int(acc.get("intl_titles", 0)),
+                deterministic=True,
+            )
+            probe_sal = int(mkt_probe["salary"])
+            if old_sal <= probe_sal * 0.62 and (probe_sal - old_sal) >= 180:
+                is_renegotiation = True
+            else:
+                continue
+
         # Decide whether club offers renewal or lets player test FA
         force_let_walk = ("SC_FIRE_SALE" in sc_set and eff_bonus >= 3)
-        want_renew_prob = 0.85 if eff_bonus >= 3 else (0.72 if eff_bonus == 2 else (0.58 if eff_bonus == 1 else 0.44))
-        if t_success >= 0.75:
-            want_renew_prob += 0.10
-        if age_next >= 28 and not is_igl:
-            want_renew_prob -= 0.25
-        if slot == "bench" and eff_bonus <= 1:
-            want_renew_prob -= 0.22
-        if force_let_walk:
-            want_renew_prob = 0.18
-
-        is_loyalty = (seasons_p >= 2 and t_success >= 0.45 and r.random() < 0.45)
+        if is_renegotiation:
+            want_renew_prob = 0.96
+            is_loyalty = False
+        else:
+            want_renew_prob = 0.85 if eff_bonus >= 3 else (0.72 if eff_bonus == 2 else (0.58 if eff_bonus == 1 else 0.44))
+            if t_success >= 0.75:
+                want_renew_prob += 0.10
+            if age_next >= 28 and not is_igl:
+                want_renew_prob -= 0.25
+            if slot == "bench" and eff_bonus <= 1:
+                want_renew_prob -= 0.22
+            if force_let_walk:
+                want_renew_prob = 0.18
+            is_loyalty = (seasons_p >= 2 and t_success >= 0.45 and r.random() < 0.45)
         prop_yrs = choose_contract_years(
             eff_bonus, age_next, is_partner=is_part, is_igl=is_igl, is_rookie=False, staggered_initial=False, rng=r
         )
@@ -1256,7 +1313,10 @@ def evaluate_offseason_player_events(
 
         if action == "renew":
             end_yr = next_year + prop_yrs - 1
-            if int(offer.get("accolade_bonus_pct") or 0) >= 15 and delta >= 20:
+            if is_renegotiation:
+                pct_old = int(round((old_sal / max(1, new_sal)) * 100))
+                reason = f"🔥 Siêu sao đòi tái đàm phán tăng lương tương xứng (HĐ cũ chỉ bằng {pct_old}% giá trị thị trường)"
+            elif int(offer.get("accolade_bonus_pct") or 0) >= 15 and delta >= 20:
                 acc_txt = " · ".join(offer.get("accolade_reasons", [])[:2])
                 reason = f"Đòi tăng lương nhờ danh hiệu/MVP ({acc_txt})"
             elif delta >= 40:
@@ -1303,6 +1363,7 @@ def evaluate_offseason_player_events(
             "salary_delta": delta,
             "salary_delta_pct": delta_pct,
             "reason": reason,
+            "is_renegotiation": is_renegotiation,
             "approved": (action == "renew"),
         })
 

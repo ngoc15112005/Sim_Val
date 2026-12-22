@@ -999,8 +999,9 @@ def evaluate_club_partnership(
     prize_factor = min(24.0, (prize_money_24m / 35_000.0) * 3.0)
     if has_player_telemetry:
         cap_ratio = payroll / max(1, salary_cap)
+        solvent_luxury = (cash_reserve_val >= 1800 or owner_tier_val >= 4)
         if payroll > salary_cap:
-            payroll_eff = -14.0
+            payroll_eff = -3.0 if solvent_luxury else -14.0
         elif cap_ratio >= 0.45:
             payroll_eff = 7.0
         else:
@@ -1023,7 +1024,8 @@ def evaluate_club_partnership(
     if has_player_telemetry:
         c2_base = 86.0
         if payroll > salary_cap:
-            c2_base -= 32.0
+            solvent_luxury = (cash_reserve_val >= 1800 or owner_tier_val >= 4)
+            c2_base -= (8.0 if solvent_luxury else 32.0)
         if starters_count != 5 or not roles_ok:
             c2_base -= 22.0
         if imports_count > 2:

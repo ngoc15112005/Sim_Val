@@ -464,15 +464,70 @@ class TestContractsAndSalaries(unittest.TestCase):
         self.assertTrue(any("Finals MVP" in rs for rs in decorated["accolade_reasons"]))
         self.assertTrue(any("Match MVP" in rs for rs in decorated["accolade_reasons"]))
 
-        # Verify cap on prestige multiplier (never explodes past +68%)
+        # Verify cap on prestige multiplier (never explodes past +125%)
         maxed = calculate_accolade_salary_breakdown(
             champions_titles=10, masters_titles=10, ewc_gauntlet_titles=10,
             intl_runners_up=10, regional_titles=10, tournament_mvps=10,
             mvp_count=50, svp_count=50,
             world_poty_count=3, regional_role_1st=3,
         )
-        self.assertLessEqual(maxed["mult"], 1.68)
-        self.assertEqual(maxed["bonus_pct"], 68)
+        self.assertLessEqual(maxed["mult"], 2.25)
+        self.assertEqual(maxed["bonus_pct"], 125)
+
+        # Verify regional equality: identical player/stats/club tier => IDENTICAL market salary across VN, KR, NA_WEST, LATAM
+        eq_kw = dict(
+            bonus_rating=4, age=22, is_flex=True, is_igl=False,
+            is_partner=True, owner_tier=3, roster_slot="starter",
+            contract_years=2, salary_factor=1.05,
+            champions_titles=1, masters_titles=1, tournament_mvps=1,
+            world_poty_count=1, mvp_count=20, deterministic=True,
+        )
+        s_vn = calculate_dynamic_contract_offer(nationality="VN", club_region_slug="pacific", club_country_code="VN", **eq_kw)
+        s_na = calculate_dynamic_contract_offer(nationality="NA_WEST", club_region_slug="americas", club_country_code="NA_WEST", **eq_kw)
+        s_kr = calculate_dynamic_contract_offer(nationality="KR", club_region_slug="pacific", club_country_code="KR", **eq_kw)
+        s_latam = calculate_dynamic_contract_offer(nationality="LATAM", club_region_slug="americas", club_country_code="LATAM", **eq_kw)
+        self.assertEqual(s_vn["salary"], s_na["salary"])
+        self.assertEqual(s_vn["salary"], s_kr["salary"])
+        self.assertEqual(s_vn["salary"], s_latam["salary"])
+
+        # Verify progressive Luxury Tax brackets
+        from engine.finance import compute_luxury_tax_k
+        self.assertEqual(compute_luxury_tax_k(1800, 2000), 0)
+        self.assertEqual(compute_luxury_tax_k(2000, 2000), 0)
+        self.assertEqual(compute_luxury_tax_k(2600, 2000), 210)   # 600 * 0.35
+        self.assertEqual(compute_luxury_tax_k(3200, 2000), 600)   # 210 + 600 * 0.65
+        self.assertEqual(compute_luxury_tax_k(3500, 2000), 900)   # 600 + 300 * 1.00
+
+        # Verify proven teenage world champ gets no age<=18 rookie discount
+        teen_champ = calculate_dynamic_contract_offer(
+            bonus_rating=5, age=18, is_flex=True, is_igl=False,
+            nationality="VN", club_region_slug="pacific", club_country_code="VN",
+            is_partner=True, owner_tier=3, roster_slot="starter",
+            contract_years=2, salary_factor=0.80,
+            champions_titles=2, masters_titles=2, tournament_mvps=4,
+            world_poty_count=2, mvp_count=50, deterministic=True,
+        )
+        self.assertGreaterEqual(teen_champ["salary"], 1200)
+        self.assertGreaterEqual(teen_champ["salary_factor"], 1.10)
+
+        # Verify locked mid-contract superstar severely underpaid triggers renegotiation
+        underpaid_star = {
+            "id": 999001, "ign": "FakerTest", "status": "active", "club_id": 1,
+            "club": {"short_code": "T1", "region_slug": "pacific"},
+            "age": 22, "bonus_rating": 5, "primary_role": "Duelist", "is_flex": True,
+            "is_igl": False, "nationality": "KR", "region_slug": "pacific",
+            "roster_slot": "starter", "salary": 120, "contract_years": 3,
+            "contract_end_year": 2030, "seasons_played": 2, "salary_factor": 1.0,
+        }
+        ev_reneg = evaluate_offseason_player_events(
+            [underpaid_star], next_year=2029,
+            player_accolades={999001: {"champions_titles": 1, "world_top10_count": 1}},
+            rng=random.Random(7),
+        )
+        self.assertEqual(len(ev_reneg["contracts"]), 1)
+        self.assertTrue(ev_reneg["contracts"][0]["is_renegotiation"])
+        self.assertEqual(ev_reneg["contracts"][0]["action"], "renew")
+        self.assertGreater(ev_reneg["contracts"][0]["proposed_salary"], 700)
 
         # 2. Seeded real-life champions carry prestige immediately on Day 1
         camp = create_campaign(name="Test Accolades Live", start_year=2027)
@@ -500,7 +555,7 @@ class TestContractsAndSalaries(unittest.TestCase):
             db.session.commit()
 
         before_mkt = regen.to_dict(current_year=2027)["market_salary"]
-        # Award 1 Champions title + 6 Match MVPs + 3 SVPs in campaign
+        # Award 1 Champions title + 1 Grand Final MVP + 5 regular Match MVPs + 3 SVPs in campaign
         db.session.add(CampaignPlayerPlacement(
             campaign_id=camp.id, player_id=regen.id, club_id=regen.club_id,
             year=2027, stage_key="champion", tournament_name="VCT Champions 2027",
@@ -511,7 +566,7 @@ class TestContractsAndSalaries(unittest.TestCase):
             db.session.add(CampaignMatchRecord(
                 campaign_id=camp.id, stage_key="champion", year=2027,
                 stage_name="VCT Champions 2027", region_slug="global",
-                match_key=f"champ_m{i}", round_name=f"M{i}", match_order=i,
+                match_key=f"champ_m{i}", round_name=("grand_final" if i == 5 else f"M{i}"), match_order=i,
                 pair_low_id=regen.club_id, pair_high_id=regen.club_id,
                 team_a_id=regen.club_id, team_b_id=regen.club_id,
                 winner_id=regen.club_id, score_a=2, score_b=0,
@@ -532,6 +587,7 @@ class TestContractsAndSalaries(unittest.TestCase):
         acc_map = build_campaign_accolades_map(camp.id, [regen])
         after_d = regen.to_dict(current_year=2027, accolades=acc_map.get(regen.id))
         self.assertEqual(after_d["accolades_summary"]["champions_titles"], 1)
+        self.assertEqual(after_d["accolades_summary"]["tournament_mvps"], 1)
         self.assertEqual(after_d["accolades_summary"]["mvp_count"], 6)
         self.assertEqual(after_d["accolades_summary"]["svp_count"], 3)
         self.assertGreater(after_d["market_salary"], before_mkt * 1.15)

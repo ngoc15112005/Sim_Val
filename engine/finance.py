@@ -309,8 +309,31 @@ def compute_dynamic_salary_cap(
 
     raw_cap = base_cap + reserve_bonus + media_bonus - financial_drag + int(scenario_cap_delta or 0)
     min_floor = 750 if is_partner else 450
-    clamped = max(min_floor, min(2400, int(round(raw_cap / 10.0) * 10)))
+    clamped = max(min_floor, min(3200, int(round(raw_cap / 10.0) * 10)))
     return clamped
+
+
+def compute_luxury_tax_k(payroll_k: int, salary_cap_k: int) -> int:
+    """Tính Thuế Xa Xỉ (Luxury Tax, $K) lũy tiến khi CLB vượt trần quỹ lương để giữ siêu đội hình:
+    - <= 100% cap: miễn thuế ($0K)
+    - 100%..130% cap: 0.35x phần vượt
+    - 130%..160% cap: 0.65x phần vượt
+    - > 160% cap: 1.00x phần vượt
+    """
+    cap = max(1, int(salary_cap_k or 0))
+    pay = max(0, int(payroll_k or 0))
+    if pay <= cap:
+        return 0
+    b1_top = int(round(cap * 1.30))
+    b2_top = int(round(cap * 1.60))
+    tax = 0.0
+    if pay > cap:
+        tax += (min(pay, b1_top) - cap) * 0.35
+    if pay > b1_top:
+        tax += (min(pay, b2_top) - b1_top) * 0.65
+    if pay > b2_top:
+        tax += (pay - b2_top) * 1.00
+    return int(round(tax))
 
 
 def settle_season_finances(
@@ -328,6 +351,7 @@ def settle_season_finances(
     stars_count: int = 0,
     mvp_count: int = 0,
     market_norm: float = 1.0,
+    salary_cap_k: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Tổng kết dòng tiền 1 mùa giải của CLB & cập nhật Quỹ Dự Trữ, Media Rating, Salary Cap mới."""
     tier = max(1, min(4, int(owner_tier or 2)))
@@ -367,7 +391,8 @@ def settle_season_finances(
         + intl_appearances * 42
         + cur_media * 1.1
     ))
-    total_expense_k = payroll + ops_cost_k
+    luxury_tax_k = compute_luxury_tax_k(payroll, salary_cap_k) if (salary_cap_k and salary_cap_k > 0) else 0
+    total_expense_k = payroll + ops_cost_k + luxury_tax_k
 
     pre_bailout_rev_k = league_stipend_k + media_marketing_k + prize_club_share_k + owner_base_k
     pre_bailout_net_k = pre_bailout_rev_k - total_expense_k
@@ -430,6 +455,7 @@ def settle_season_finances(
         "owner_bailout_k": owner_bailout_k,
         "payroll_k": payroll,
         "ops_cost_k": ops_cost_k,
+        "luxury_tax_k": luxury_tax_k,
         "total_revenue_k": total_revenue_k,
         "total_expense_k": total_expense_k,
         "net_k": net_k,
