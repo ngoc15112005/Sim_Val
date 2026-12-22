@@ -1,0 +1,233 @@
+<!-- Liquipedia-Style Tournament Participants & Historical Rosters Panel -->
+<div id="prg-section-{{ prg_stage_key }}" class="card" style="margin-bottom: 20px; border: 1px solid rgba(56, 189, 248, 0.35); background: rgba(15, 23, 42, 0.92);">
+  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <h3 style="margin: 0; font-size: 1.08em; color: #fff; display: flex; align-items: center; gap: 7px;">
+        <span>👥</span> Đội Hình Tham Dự (Participants)
+      </h3>
+      <span id="prg-badge-{{ prg_stage_key }}" style="font-size: 0.74em; padding: 2px 8px; border-radius: 99px; background: rgba(56,189,248,0.14); color: #7dd3fc; font-weight: 700;">Nhấn để xem đội hình đúng thời điểm giải đấu</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <label id="prg-compact-wrap-{{ prg_stage_key }}" style="display: none; align-items: center; gap: 5px; font-size: 0.78em; color: #cbd5e1; cursor: pointer;">
+        <input type="checkbox" id="prg-compact-{{ prg_stage_key }}" onchange="window.prgRender('{{ prg_stage_key }}')" style="accent-color: #fbbf24;">
+        <span>Xem gọn</span>
+      </label>
+      <button type="button" id="prg-toggle-btn-{{ prg_stage_key }}" onclick="window.prgToggle('{{ prg_stage_key }}', {{ campaign.id }})" style="padding: 6px 13px; border-radius: 6px; background: rgba(56,189,248,0.16); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.45); font-size: 0.8em; font-weight: 800; cursor: pointer;">
+        👁️ Hiện đội hình (Show rosters)
+      </button>
+    </div>
+  </div>
+  <div id="prg-body-{{ prg_stage_key }}" style="display: none; margin-top: 14px;"></div>
+</div>
+
+<style>
+.lp-rosters-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
+  gap: 10px;
+}
+.lp-rosters-grid.compact {
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 7px;
+}
+.lp-team-card {
+  background: #141a29;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 7px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.lp-team-card.highlight {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 1px rgba(56,189,248,0.35);
+}
+.lp-team-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  background: rgba(30, 41, 59, 0.72);
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.lp-team-qual {
+  font-size: 0.69em;
+  font-weight: 800;
+  padding: 3px 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.lp-team-tabs {
+  display: flex;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  background: rgba(15, 23, 42, 0.65);
+}
+.lp-team-tab {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 0.7em;
+  font-weight: 800;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+.lp-team-tab.active {
+  color: #fff;
+  background: rgba(56, 189, 248, 0.16);
+  border-bottom: 2px solid #38bdf8;
+}
+.lp-player-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  font-size: 0.79em;
+}
+.lp-player-row:last-child { border-bottom: none; }
+.lp-rosters-grid.compact .lp-player-row {
+  padding: 3px 7px;
+  font-size: 0.73em;
+}
+</style>
+
+<script>
+if (!window.LP_ROSTERS_HELPER_LOADED) {
+  window.LP_ROSTERS_HELPER_LOADED = true;
+  window.PRG_STORE = {};
+
+  const _lpEsc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const _lpRegColor = (reg) => {
+    const r = String(reg || '').toLowerCase();
+    if (r === 'pacific') return { fg: '#38bdf8', bg: 'rgba(56,189,248,0.12)' };
+    if (r === 'americas') return { fg: '#fb923c', bg: 'rgba(251,146,60,0.12)' };
+    if (r === 'emea') return { fg: '#a3e635', bg: 'rgba(163,230,53,0.12)' };
+    if (r === 'china') return { fg: '#f472b6', bg: 'rgba(244,114,182,0.12)' };
+    return { fg: '#cbd5e1', bg: 'rgba(148,163,184,0.1)' };
+  };
+
+  window.lpBuildParticipantsGridHtml = function(rostersData, campaignId, opts = {}) {
+    const teams = (rostersData && rostersData.teams) || [];
+    if (teams.length === 0) {
+      return `<div style="padding:26px;text-align:center;color:var(--dim);border:1px dashed var(--border);border-radius:8px;font-size:0.86em;">Chưa có dữ liệu đội hình cho giải đấu này.</div>`;
+    }
+    const compact = Boolean(opts.compact);
+    const hideRosters = Boolean(opts.hideRosters);
+    const highlightClubId = opts.highlightClubId ? Number(opts.highlightClubId) : null;
+    const prefix = opts.prefix || 'lp';
+
+    const snapNote = rostersData.is_historical_snapshot
+      ? `<span style="font-size:0.74em;color:#4ade80;font-weight:700;">📸 Ảnh chụp đội hình đúng thời điểm giải đấu</span>`
+      : `<span style="font-size:0.74em;color:#fbbf24;font-weight:700;">🔄 Đội hình hiện tại / tái tạo theo hợp đồng</span>`;
+
+    const cards = teams.map((t, idx) => {
+      const rc = _lpRegColor(t.region_slug);
+      const isHl = highlightClubId && Number(t.club_id) === highlightClubId;
+      const hasSubs = Array.isArray(t.subs_roster) && t.subs_roster.length > 0;
+      const mainRows = (t.main_roster || []).map(pl => `
+        <div class="lp-player-row">
+          <div style="display:flex;align-items:center;gap:5px;min-width:0;">
+            <span style="flex-shrink:0;" title="${_lpEsc(pl.nationality_name || pl.nationality)}">${_lpEsc(pl.nationality_flag || '🏳️')}</span>
+            <button type="button" onclick="openPlayerProfileModal(${Number(pl.player_id)}, ${Number(campaignId)})" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#7dd3fc;font-weight:700;font-size:inherit;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_lpEsc(pl.ign)}</button>
+            ${(!compact && pl.is_igl) ? '<span style="font-size:0.74em;padding:0 3px;border-radius:3px;background:rgba(192,132,252,0.2);color:#d8b4fe;font-weight:800;">IGL</span>' : ''}
+          </div>
+          <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+            ${pl.is_world_champ ? `<span title="Đã từng vô địch VALORANT Champions (${Number(pl.champions_count || 1)}×)" style="font-size:0.92em;filter:drop-shadow(0 0 2px rgba(251,191,36,0.5));">🏆</span>` : ''}
+            ${!compact ? `<span style="font-size:0.78em;font-weight:800;color:${pl.bonus_rating >= 3 ? '#fbbf24' : '#4ade80'};">+${Number(pl.bonus_rating || 0)}</span>` : ''}
+          </div>
+        </div>`).join('');
+      const subsRows = (t.subs_roster || []).map(pl => `
+        <div class="lp-player-row">
+          <div style="display:flex;align-items:center;gap:5px;min-width:0;">
+            <span>${_lpEsc(pl.nationality_flag || '🏳️')}</span>
+            <button type="button" onclick="openPlayerProfileModal(${Number(pl.player_id)}, ${Number(campaignId)})" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#cbd5e1;font-weight:600;font-size:inherit;text-align:left;">${_lpEsc(pl.ign)}</button>
+          </div>
+          <span style="font-size:0.74em;color:#94a3b8;">SUB +${Number(pl.bonus_rating || 0)}</span>
+        </div>`).join('');
+      return `
+        <div class="lp-team-card ${isHl ? 'highlight' : ''}">
+          <div class="lp-team-head">
+            <div style="display:flex;align-items:center;gap:6px;min-width:0;cursor:pointer;" onclick="if(typeof closeTournamentReplayModal==='function') closeTournamentReplayModal(); openTeamProfileModal(${Number(t.club_id)}, ${Number(campaignId)});">
+              ${t.logo_url ? `<img src="${_lpEsc(t.logo_url)}" style="width:20px;height:20px;object-fit:contain;flex-shrink:0;" alt="">` : ''}
+              <strong class="team-profile-trigger" style="color:#fff;font-size:0.84em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${_lpEsc(t.name)}">${_lpEsc(t.name)}</strong>
+            </div>
+            <span style="font-size:0.65em;padding:1px 5px;border-radius:4px;background:${t.rank === 1 ? 'rgba(234,179,8,0.22)' : 'rgba(255,255,255,0.08)'};color:${t.rank === 1 ? '#fde047' : '#cbd5e1'};font-weight:800;white-space:nowrap;">${_lpEsc(t.badge_label || 'Qualified')}</span>
+          </div>
+          ${!compact ? `<div class="lp-team-qual" style="background:${rc.bg};color:${rc.fg};"><span>${_lpEsc(t.qual_label || (t.region_slug || '').toUpperCase())}</span></div>` : ''}
+          ${!hideRosters ? `
+            <div class="lp-team-tabs">
+              <button type="button" class="lp-team-tab active" onclick="window.lpSwitchTeamSubTab('${prefix}-${idx}', 'main', this)">Main (${(t.main_roster || []).length})</button>
+              ${hasSubs ? `<button type="button" class="lp-team-tab" onclick="window.lpSwitchTeamSubTab('${prefix}-${idx}', 'subs', this)">Subs (${t.subs_roster.length})</button>` : ''}
+            </div>
+            <div id="${prefix}-${idx}-main">${mainRows || '<div class="lp-player-row" style="color:#64748b;">Chưa có dữ liệu</div>'}</div>
+            ${hasSubs ? `<div id="${prefix}-${idx}-subs" style="display:none;">${subsRows}</div>` : ''}
+          ` : ''}
+        </div>`;
+    }).join('');
+
+    return `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <span style="font-size:0.78em;color:#94a3b8;"><strong>${teams.length}</strong> đội tham dự · Năm ${Number(rostersData.year || 2027)}</span>
+        ${snapNote}
+      </div>
+      <div class="lp-rosters-grid ${compact ? 'compact' : ''}">${cards}</div>`;
+  };
+
+  window.lpSwitchTeamSubTab = function(cardKey, which, btnEl) {
+    const mainEl = document.getElementById(`${cardKey}-main`);
+    const subsEl = document.getElementById(`${cardKey}-subs`);
+    if (mainEl) mainEl.style.display = which === 'main' ? 'block' : 'none';
+    if (subsEl) subsEl.style.display = which === 'subs' ? 'block' : 'none';
+    const bar = btnEl?.parentElement;
+    if (bar) bar.querySelectorAll('.lp-team-tab').forEach(b => b.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+  };
+
+  window.prgToggle = async function(stageKey, campaignId) {
+    const body = document.getElementById(`prg-body-${stageKey}`);
+    const btn = document.getElementById(`prg-toggle-btn-${stageKey}`);
+    const cmpWrap = document.getElementById(`prg-compact-wrap-${stageKey}`);
+    if (!body || !btn) return;
+    const isOpen = body.style.display !== 'none';
+    if (isOpen) {
+      body.style.display = 'none';
+      if (cmpWrap) cmpWrap.style.display = 'none';
+      btn.textContent = '👁️ Hiện đội hình (Show rosters)';
+      return;
+    }
+    body.style.display = 'block';
+    if (cmpWrap) cmpWrap.style.display = 'flex';
+    btn.textContent = '🙈 Ẩn đội hình';
+    if (!window.PRG_STORE[stageKey]) {
+      body.innerHTML = `<div style="padding:20px;text-align:center;color:var(--dim);font-size:0.84em;">⏳ Đang nạp đội hình lịch sử giải đấu...</div>`;
+      const yr = new URLSearchParams(window.location.search).get('year') || '';
+      const qs = yr ? `?year=${encodeURIComponent(yr)}` : '';
+      const res = await fetch(`/api/campaign/${campaignId}/stage-rosters/${stageKey}${qs}`);
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        body.innerHTML = `<div style="padding:16px;color:#f87171;">Không tải được đội hình: ${_lpEsc(json.error || 'Lỗi')}</div>`;
+        return;
+      }
+      window.PRG_STORE[stageKey] = { data: json.data, campaignId };
+      const badge = document.getElementById(`prg-badge-${stageKey}`);
+      if (badge) badge.textContent = `${json.data.total_teams} đội · ${json.data.is_historical_snapshot ? 'Snapshot lịch sử' : 'Đội hình giải đấu'}`;
+    }
+    window.prgRender(stageKey);
+  };
+
+  window.prgRender = function(stageKey) {
+    const entry = window.PRG_STORE[stageKey];
+    const body = document.getElementById(`prg-body-${stageKey}`);
+    if (!entry || !body) return;
+    const compact = Boolean(document.getElementById(`prg-compact-${stageKey}`)?.checked);
+    body.innerHTML = window.lpBuildParticipantsGridHtml(entry.data, entry.campaignId, { compact, prefix: `prg-${stageKey}` });
+  };
+}
+</script>

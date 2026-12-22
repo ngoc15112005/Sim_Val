@@ -414,7 +414,7 @@ def get_season_hosts(campaign_id: int, year: int) -> Dict[str, Dict[str, Any]]:
     Business Rules:
     - 4 distinct cities across 4 distinct regions (Pacific, EMEA, Americas, China)
     - Genuinely random per save & permanently persistent throughout the season in Campaign.season_hosts
-    - Follows 5-Year Per-Tournament Cooldown Rule (cities cannot host the same tournament within 5 years)
+    - Follows 3-Year Global City Cooldown Rule (cities cannot host ANY international tournament for 3 years)
     - Strictly enforces 4 distinct regions: Pacific, EMEA, Americas, China
     """
     from engine.host_cities import pick_season_hosts
@@ -447,7 +447,7 @@ def get_season_hosts(campaign_id: int, year: int) -> Dict[str, Dict[str, Any]]:
     if year_str in saved_hosts_map and is_valid_hosts_set(saved_hosts_map[year_str]):
         return _enrich_season_hosts_with_meta(campaign_id, year, saved_hosts_map)
 
-    # Generate genuinely random hosts for this season, respecting 5-year cooldown and 4-region distribution
+    # Generate genuinely random hosts for this season, respecting 3-year global city cooldown and 4-region distribution
     hosts = pick_season_hosts(year, seed=None, history_hosts=saved_hosts_map)
 
     # Sync and heal hosts into CampaignStage records and campaign.season_hosts
@@ -684,12 +684,10 @@ def get_host_picker_payload(campaign_id: int, year: Optional[int] = None) -> Dic
 
     catalog = []
     for c in get_all_host_cities():
-        cd_map = {}
-        for tk in tournaments:
-            on_cd, last_y = is_city_on_cooldown(c["id"], tk, target_year, saved_hosts_map)
-            if on_cd:
-                cd_map[tk] = last_y
+        on_cd, last_y = is_city_on_cooldown(c["id"], None, target_year, saved_hosts_map)
+        cd_map = {tk: last_y for tk in tournaments} if on_cd else {}
         item = dict(c)
+        item["cooldown_year"] = last_y if on_cd else None
         item["cooldown_years"] = cd_map
         catalog.append(item)
 
@@ -5682,7 +5680,7 @@ def advance_campaign_to_next_year(
 
     init_campaign_open_qualifier(campaign.id)
 
-    # 4b. Draw and persist new year's host cities with 5-year cooldown
+    # 4b. Draw and persist new year's host cities with 3-year global city cooldown
     from engine.host_cities import pick_season_hosts
     saved_hosts_map = {}
     if getattr(campaign, 'season_hosts', None):
@@ -7837,6 +7835,18 @@ def get_stage_replay_data(
     prize_pool = get_stage_total_prize_pool(stage_key)
     reg_param = f"&region={eff_region}" if eff_region else ""
 
+    from services.player_service import get_stage_participants_rosters
+    try:
+        participants_rosters = get_stage_participants_rosters(
+            campaign_id=campaign_id,
+            stage_key=stage_key,
+            year=target_year,
+            region_slug=eff_region,
+            stage_data_dict=data,
+        )
+    except Exception:
+        participants_rosters = {"teams": [], "total_teams": 0, "is_historical_snapshot": False}
+
     return {
         'campaign_id': campaign_id,
         'stage_key': stage_key,
@@ -7854,6 +7864,7 @@ def get_stage_replay_data(
         'completed_matches': total_completed_matches,
         'standings': standings,
         'sections': sections,
+        'participants_rosters': participants_rosters,
     }
 
 

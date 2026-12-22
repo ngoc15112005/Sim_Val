@@ -46,6 +46,9 @@
 {% set all_completed_advance_url = '/campaign/' ~ campaign.id ~ '/stage/ewc' %}
 {% include 'campaign/_stage_confirmation_bar.html' %}
 
+{% set prg_stage_key = 'gauntlet' %}
+{% include 'campaign/_participants_roster_grid.html' %}
+
 {% if res %}
 <!-- Action Bar -->
 <div class="card" style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">

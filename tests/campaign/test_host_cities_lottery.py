@@ -239,15 +239,13 @@ class TestHostCitiesAndTournamentLegitimacy(unittest.TestCase):
         distinct_draws = len({keys_a, keys_b, keys_c})
         self.assertGreater(distinct_draws, 1, "Separate campaigns should roll distinct host cities combinations")
 
-    def test_five_year_per_tournament_cooldown_rule(self):
-        """Test the 5-Year Per-Tournament Cooldown Rule:
-        If City X hosts tournament T in year Y:
-        - City X CANNOT host tournament T in years [Y+1, Y+5].
-        - City X CAN host other tournaments in those 5 years.
-        - After 5 years (year Y+6), City X can host tournament T again.
+    def test_three_year_global_city_cooldown_rule(self):
+        """Test the 3-Year Global City Cooldown Rule:
+        If City X hosts ANY tournament in year Y:
+        - City X CANNOT host ANY tournament in years [Y+1, Y+3].
+        - Starting from year Y+4, City X is eligible to appear again.
         """
         history = {}
-        # Fixed 2027 hosts: force major=tokyo, master=madrid, ewc=los_angeles, champion=shanghai
         tokyo = get_city_by_id('tokyo')
         madrid = get_city_by_id('madrid')
         la = get_city_by_id('los_angeles')
@@ -260,40 +258,25 @@ class TestHostCitiesAndTournamentLegitimacy(unittest.TestCase):
             "champion": shanghai,
         }
 
-        # In years 2028-2032 (5 years cooldown):
-        # Madrid CANNOT host 'master'
-        for y in range(2028, 2033):
-            # Run multiple lottery draws for year y using history
-            for seed_val in range(10):
+        # In years 2028-2030 (3-year global cooldown): NONE of those 4 cities can host ANY tournament!
+        banned_2027 = {'tokyo', 'madrid', 'los_angeles', 'shanghai'}
+        for y in range(2028, 2031):
+            for seed_val in range(25):
                 draw = pick_season_hosts(y, seed=seed_val, history_hosts=history)
-                # Madrid cannot be 'master' in these 5 years
-                self.assertNotEqual(draw['master']['id'], 'madrid',
-                                    f"Madrid cannot host Masters in year {y} due to 5-year cooldown!")
+                for tk, city in draw.items():
+                    self.assertNotIn(
+                        city['id'], banned_2027,
+                        f"{city['id']} cannot host {tk} in year {y} due to 3-year global cooldown!",
+                    )
 
-        # However, Madrid CAN host Major/EWC/Champions if EMEA is picked for them
-        # Let's verify pick_season_hosts does NOT ban Madrid from other tournaments
-        # We simulate 100 draws for year 2028 to verify Madrid is eligible for other tournaments
-        madrid_other_count = 0
-        for s in range(100):
-            d = pick_season_hosts(2028, seed=s, history_hosts=history)
-            if d['master']['id'] == 'madrid' or d['ewc']['id'] == 'madrid' or d['champion']['id'] == 'madrid':
-                madrid_other_count += 1
-        self.assertGreater(madrid_other_count, 0, "Madrid should still be eligible for other tournaments during Masters cooldown")
-
-        # After 5 years (Year 2033 = 2027 + 6):
-        # Madrid is eligible again to host Masters!
-        # Fill history up to 2032 with other cities
-        for y in range(2028, 2033):
-            history[str(y)] = pick_season_hosts(y, seed=y * 11, history_hosts=history)
-
-        # In 2033, Madrid can be chosen for Masters
-        can_be_master_2033 = False
-        for s in range(200):
-            d = pick_season_hosts(2033, seed=s, history_hosts=history)
-            if d['master']['id'] == 'madrid':
-                can_be_master_2033 = True
+        # In year 2031 (2027 + 4), Madrid is eligible again!
+        can_reappear_2031 = False
+        for s in range(250):
+            d = pick_season_hosts(2031, seed=s, history_hosts=history)
+            if any(c['id'] == 'madrid' for c in d.values()):
+                can_reappear_2031 = True
                 break
-        self.assertTrue(can_be_master_2033, "Madrid should be eligible to host Masters again after 5-year cooldown (Year 2033)")
+        self.assertTrue(can_reappear_2031, "Madrid should be eligible again after 3-year global cooldown (Year 2031)")
 
     def test_season_reveal_poster_rendering(self):
         """Verify the Season Reveal Poster modal and trigger buttons render correctly."""
@@ -316,12 +299,12 @@ class TestHostCitiesAndTournamentLegitimacy(unittest.TestCase):
         # 3. Strict Regional Consistency: Every card's region badge must match its city's region
         import html as html_lib
         import re
-        p1 = html.find('id="season-reveal-poster-modal"')
-        p2 = html.find('Rule & Cooldown Note', p1)
+        p1 = html.find('id="srp-cards-grid"')
+        p2 = html.find('id="srp-picker-panel"', p1)
         modal_fragment = html[p1:p2]
 
         cities_rendered = [html_lib.unescape(c.strip()) for c in re.findall(r'<h3[^>]*>(.*?)</h3>', modal_fragment, re.DOTALL)]
-        regions_rendered = [r.strip() for r in re.findall(r'<span style="font-size: 0.75em; color:[^>]*>(.*?)</span>', modal_fragment, re.DOTALL)]
+        regions_rendered = [r.strip() for r in re.findall(r'<span style="font-size: 0\.72em; color:[^>]*>(PACIFIC|EMEA|AMERICAS|CHINA)</span>', modal_fragment)]
 
         self.assertEqual(len(cities_rendered), 4)
         self.assertEqual(len(regions_rendered), 4)
@@ -366,15 +349,17 @@ class TestHostCitiesAndTournamentLegitimacy(unittest.TestCase):
             # Verify China tournament only picks from China cities
             for tourney, city in draw.items():
                 if city['region_slug'] == 'china':
-                    self.assertIn(city['country'], ['China', 'Hong Kong'])
+                    self.assertIn(city['country'], ['China', 'Hong Kong', 'Macau'])
                 elif city['region_slug'] == 'pacific':
-                    self.assertNotIn(city['country'], ['China', 'Hong Kong'])
+                    self.assertNotIn(city['country'], ['China', 'Hong Kong', 'Macau'])
                 elif city['region_slug'] == 'emea':
                     self.assertIn(city['country'], ['Saudi Arabia', 'Germany', 'Spain', 'France', 'United Kingdom',
                                                     'Denmark', 'Iceland', 'Turkey', 'Poland', 'Sweden',
-                                                    'Netherlands', 'Portugal', 'Austria', 'United Arab Emirates'])
+                                                    'Netherlands', 'Portugal', 'Austria', 'United Arab Emirates',
+                                                    'Egypt', 'Italy', 'Belgium', 'Qatar'])
                 elif city['region_slug'] == 'americas':
-                    self.assertIn(city['country'], ['United States', 'Brazil', 'Canada', 'Mexico', 'Argentina', 'Chile'])
+                    self.assertIn(city['country'], ['United States', 'Brazil', 'Canada', 'Mexico', 'Argentina', 'Chile',
+                                                    'Colombia', 'Peru'])
 
 
 if __name__ == '__main__':

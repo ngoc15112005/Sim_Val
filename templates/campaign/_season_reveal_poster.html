@@ -105,7 +105,7 @@
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 10px; padding: 13px 18px;">
       <div style="font-size: 0.82em; color: var(--dim); line-height: 1.45;">
         <span style="color: #fbbf24; font-weight: bold;">⚖️ Quy chế đăng cai VCT:</span>
-        4 giải quốc tế diễn ra tại 4 khu vực riêng biệt (Pacific, EMEA, Americas, China). Thành phố đã đăng cai một giải sẽ hồi chiêu <strong>5 năm</strong> trước khi đăng cai lại chính giải đó.
+        4 giải quốc tế diễn ra tại 4 khu vực riêng biệt (Pacific, EMEA, Americas, China). Thành phố đã đăng cai <strong>bất kỳ giải quốc tế nào</strong> sẽ hồi chiêu <strong>3 năm</strong> trước khi có thể xuất hiện trở lại.
       </div>
       <div style="display: flex; gap: 8px; align-items: center;">
         <button type="button" id="srp-btn-reload" onclick="window.location.reload()" style="display: none; padding: 10px 16px; border-radius: 8px; background: rgba(56,189,248,0.18); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.45); font-weight: 800; cursor: pointer;">↻ Đồng bộ trang</button>
@@ -209,7 +209,7 @@ function srpRenderPicker(payload) {
     const cands = candsMap[m.tk] || [];
     const groupedOpts = regions.map(reg => {
       const opts = cities.filter(c => c.region_slug === reg).map(c => {
-        const cdYear = c.cooldown_years && c.cooldown_years[m.tk];
+        const cdYear = c.cooldown_year || (c.cooldown_years && c.cooldown_years[m.tk]);
         const cdTag = cdYear ? ` [CD ${cdYear}]` : '';
         return `<option value="${srpEsc(c.id)}" ${c.id === curCity.id ? 'selected' : ''}>${srpEsc(c.flag)} ${srpEsc(c.city_name)} — ${(c.capacity / 1000).toFixed(1)}K${cdTag}</option>`;
       }).join('');

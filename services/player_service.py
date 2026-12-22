@@ -50,6 +50,7 @@ from engine.player_engine import (
     evaluate_offseason_player_events,
     pick_ai_replacement_player,
     generate_rostermania_plan,
+    pick_igl_successor,
     POSTURE_LABELS,
     get_growth_threshold,
     get_warning_threshold,
@@ -490,7 +491,117 @@ def initialize_campaign_players(campaign_id: int, start_year: int = 2027) -> int
     for cp_obj, club_obj in created_players:
         _seed_initial_player_history(campaign_id, cp_obj, club_obj, start_year)
     db.session.flush()
+    ensure_all_clubs_have_igl(campaign_id, eff_year=start_year, stage_key="preseason", log_event=False)
+    db.session.flush()
     return created_count
+
+
+def ensure_club_has_igl(
+    campaign_id: int,
+    club_id: int,
+    eff_year: Optional[int] = None,
+    stage_key: str = "preseason",
+    log_event: bool = True,
+) -> Optional[CampaignPlayer]:
+    """Đảm bảo 1 CLB có ít nhất 1 IGL trong đội hình chính (5 starters).
+    Nếu chưa có ai giữ vai trò IGL, tự động đôn 1 tuyển thủ phù hợp nhất (ưu tiên role hỗ trợ + tuổi/kinh nghiệm + thâm niên).
+    Không ghi đè lương hợp đồng đang khóa; lương mới có phụ phí IGL sẽ áp dụng ở kỳ gia hạn/chuyển nhượng tiếp theo.
+    """
+    starters = CampaignPlayer.query.filter_by(
+        campaign_id=campaign_id,
+        club_id=club_id,
+        status="active",
+        roster_slot="starter",
+    ).all()
+    if not starters or any(bool(p.is_igl) for p in starters):
+        return None
+
+    camp = db.session.get(Campaign, campaign_id)
+    cur_yr = int(eff_year or (camp.current_year if camp else 2027))
+    club = db.session.get(Club, club_id)
+
+    st_ids = [p.id for p in starters]
+    tenure_map: Dict[int, int] = {}
+    if st_ids:
+        for sr in CampaignPlayerTeamStint.query.filter(
+            CampaignPlayerTeamStint.campaign_id == campaign_id,
+            CampaignPlayerTeamStint.club_id == club_id,
+            CampaignPlayerTeamStint.player_id.in_(st_ids),
+            CampaignPlayerTeamStint.is_current == True,
+        ).all():
+            tenure_map[sr.player_id] = max(0, cur_yr - int(sr.joined_year or cur_yr))
+
+    s_dicts = [
+        {
+            "id": p.id,
+            "ign": p.ign,
+            "age": p.age,
+            "primary_role": p.primary_role,
+            "secondary_role": p.secondary_role,
+            "is_flex": bool(p.is_flex or p.primary_role == "Flex"),
+            "is_igl": bool(p.is_igl),
+            "bonus_rating": p.bonus_rating,
+            "seasons_played": p.seasons_played or 0,
+        }
+        for p in starters
+    ]
+    chosen_d, why = pick_igl_successor(s_dicts, club_tenure_map=tenure_map)
+    if not chosen_d:
+        return None
+    chosen = next((p for p in starters if p.id == chosen_d["id"]), None)
+    if not chosen:
+        return None
+
+    chosen.is_igl = True
+    if log_event and club:
+        title = f"Nhận băng đội trưởng IGL tại {club.short_code}"
+        exists = CampaignPlayerEvent.query.filter_by(
+            campaign_id=campaign_id, player_id=chosen.id, year=cur_yr, title=title
+        ).first()
+        if not exists:
+            _log_player_event(
+                campaign_id, chosen.id, cur_yr, "role_evolution",
+                title,
+                f"Được đôn lên làm Chỉ huy (IGL) sau khi đội hình thiếu IGL ({why}).",
+                stage_key=stage_key, club=club,
+            )
+    return chosen
+
+
+def ensure_all_clubs_have_igl(
+    campaign_id: int,
+    eff_year: Optional[int] = None,
+    stage_key: str = "preseason",
+    log_event: bool = True,
+) -> List[Dict[str, Any]]:
+    """Quét toàn bộ CLB đang thi đấu trong chiến dịch, đảm bảo 100% đội có ít nhất 1 IGL trong đội hình chính."""
+    camp = db.session.get(Campaign, campaign_id)
+    cur_yr = int(eff_year or (camp.current_year if camp else 2027))
+    active_cids = [
+        r[0] for r in db.session.query(CampaignPlayer.club_id)
+        .filter(
+            CampaignPlayer.campaign_id == campaign_id,
+            CampaignPlayer.status == "active",
+            CampaignPlayer.roster_slot == "starter",
+            CampaignPlayer.club_id.isnot(None),
+        )
+        .distinct()
+        .all()
+    ]
+    promoted: List[Dict[str, Any]] = []
+    for cid in active_cids:
+        chosen = ensure_club_has_igl(campaign_id, cid, eff_year=cur_yr, stage_key=stage_key, log_event=log_event)
+        if chosen:
+            cl = db.session.get(Club, cid)
+            promoted.append({
+                "club_id": cid,
+                "club_code": cl.short_code if cl else str(cid),
+                "player_id": chosen.id,
+                "ign": chosen.ign,
+                "age": chosen.age,
+                "primary_role": chosen.primary_role,
+            })
+    return promoted
 
 
 def sync_club_player_bonus(campaign_id: int, club_id: int) -> int:
@@ -987,6 +1098,7 @@ def update_club_roster_bulk(
                 )
 
     cs.player_bonus = metrics["player_bonus"]
+    ensure_club_has_igl(campaign_id, club_id, eff_year=cur_year, stage_key=cur_stage, log_event=True)
     db.session.commit()
     return get_club_roster_details(campaign_id, club_id)
 
@@ -2603,6 +2715,9 @@ def commit_preseason_personnel_decisions(
     else:
         sync_all_club_player_bonuses_and_caps(campaign_id)
 
+    db.session.flush()
+    promoted_igls = ensure_all_clubs_have_igl(campaign_id, eff_year=eff_year, stage_key="preseason", log_event=True)
+
     db.session.commit()
     return {
         "success": True,
@@ -2613,6 +2728,7 @@ def commit_preseason_personnel_decisions(
         "approved_renewals": approved_renewals,
         "expired_releases": expired_releases,
         "approved_rookies": approved_rookies,
+        "promoted_igls": promoted_igls,
         "rostermania_moves_count": transfer_logs_count,
         "ai_signings_count": len(ai_transfers) + transfer_logs_count,
         "ai_signings_preview": ai_transfers[:20],
@@ -4053,6 +4169,7 @@ def run_midseason_mini_shuffle(campaign_id: int, year: int) -> int:
             is_featured=True,
         ))
         cs.player_bonus = calculate_roster_bonus([{"bonus_rating": p.bonus_rating} for p in (remaining_starters + [chosen_obj])])
+        ensure_club_has_igl(campaign_id, club.id, eff_year=year, stage_key="stage2", log_event=True)
         changes += 1
 
     if changes > 0:
@@ -4556,3 +4673,332 @@ def record_year_end_player_award_events(
             created += 1
 
     return created
+
+
+_ROLE_SORT_ORDER = {"Duelist": 0, "Initiator": 1, "Controller": 2, "Sentinel": 3, "Flex": 4}
+
+_QUAL_SOURCE_LABEL_MAP = {
+    "champion": "{reg} Stage 2 / Points",
+    "master": "{reg} Kickoff",
+    "major": "{reg} Kickoff",
+    "gauntlet": "{reg} Stage 1",
+    "ewc": "{reg} EWC Qual.",
+    "kickoff": "{reg} VCT Kickoff",
+    "stage1": "{reg} VCT Stage 1",
+    "stage2": "{reg} VCT Stage 2",
+    "open_qualifier": "{reg} Open Qual.",
+    "oq_stage1": "{reg} OQ Stage 1",
+    "oq_stage2": "{reg} OQ Stage 2",
+    "ewc_qualifier": "{reg} EWC Qual.",
+}
+
+
+def _collect_stage_club_entries(
+    campaign_id: int,
+    stage_key: str,
+    year: int,
+    region_slug: Optional[str],
+    stage_data: Dict[str, Any],
+    clubs_by_id: Dict[int, Club],
+) -> List[Dict[str, Any]]:
+    """Thu thập danh sách đội tham dự giải đấu theo thứ tự hạng hoặc hạt giống."""
+    pl_q = CampaignStagePlacement.query.filter_by(campaign_id=campaign_id, year=year, stage_key=stage_key)
+    if region_slug:
+        pl_q = pl_q.filter_by(region_slug=region_slug)
+    placements = pl_q.order_by(CampaignStagePlacement.rank.asc(), CampaignStagePlacement.matches_won.desc()).all()
+
+    seen: set[int] = set()
+    entries: List[Dict[str, Any]] = []
+    for pl in placements:
+        if pl.club_id and pl.club_id not in seen and pl.club_id in clubs_by_id:
+            seen.add(pl.club_id)
+            entries.append({
+                "club_id": pl.club_id,
+                "rank": int(pl.rank or 0),
+                "rank_display": pl.rank_display or f"#{pl.rank}",
+                "region_slug": pl.region_slug or (clubs_by_id[pl.club_id].region.slug if clubs_by_id[pl.club_id].region else ""),
+            })
+    if entries:
+        return entries
+
+    # Fallback: read participating clubs from stage_data JSON (for in-progress / unconfirmed stages)
+    if not isinstance(stage_data, dict):
+        return []
+
+    def _push(raw_item: Any, fallback_reg: str = ""):
+        cid = None
+        if isinstance(raw_item, int):
+            cid = raw_item
+        elif isinstance(raw_item, dict):
+            cid = raw_item.get("club_id") or raw_item.get("id")
+            if cid is None and isinstance(raw_item.get("team"), dict):
+                cid = raw_item["team"].get("id") or raw_item["team"].get("club_id")
+        try:
+            cid = int(cid) if cid is not None else None
+        except (TypeError, ValueError):
+            cid = None
+        if cid and cid not in seen and cid in clubs_by_id:
+            seen.add(cid)
+            cl = clubs_by_id[cid]
+            entries.append({
+                "club_id": cid,
+                "rank": 0,
+                "rank_display": "Qualified",
+                "region_slug": fallback_reg or (cl.region.slug if cl.region else ""),
+            })
+
+    if region_slug:
+        reg_src = (stage_data.get("regional_results") or stage_data.get("regions") or {}).get(region_slug, {})
+        for key in ("standings", "swiss_standings", "teams", "roster", "qualified_teams", "participants"):
+            for item in (reg_src.get(key) or []):
+                _push(item, region_slug)
+        for m in (reg_src.get("playoff_matches") or reg_src.get("swiss_matches") or reg_src.get("matches") or []):
+            if isinstance(m, dict):
+                _push(m.get("team_a_id") or m.get("team_a"), region_slug)
+                _push(m.get("team_b_id") or m.get("team_b"), region_slug)
+    else:
+        res_obj = stage_data.get("result") or {}
+        for key in ("final_standings", "standings", "teams", "participants"):
+            for item in (res_obj.get(key) or stage_data.get(key) or []):
+                _push(item)
+        for item in (stage_data.get("roster") or []):
+            _push(item)
+        # Scan bracket / swiss matches as final fallback
+        for bucket in (res_obj, stage_data):
+            for mkey in ("swiss_matches", "playoff_matches", "group_matches", "matches"):
+                for m in (bucket.get(mkey) or []):
+                    if isinstance(m, dict):
+                        _push(m.get("team_a_id") or m.get("team_a"))
+                        _push(m.get("team_b_id") or m.get("team_b"))
+            for grp in (bucket.get("groups") or {}).values() if isinstance(bucket.get("groups"), dict) else []:
+                if isinstance(grp, dict):
+                    for item in (grp.get("teams") or grp.get("standings") or []):
+                        _push(item)
+            for rk, rlist in (bucket.get("playoffs") or {}).items() if isinstance(bucket.get("playoffs"), dict) else []:
+                if isinstance(rlist, list):
+                    for m in rlist:
+                        if isinstance(m, dict):
+                            _push(m.get("team_a_id") or m.get("team_a"))
+                            _push(m.get("team_b_id") or m.get("team_b"))
+    return entries
+
+
+def get_stage_participants_rosters(
+    campaign_id: int,
+    stage_key: str,
+    year: Optional[int] = None,
+    region_slug: Optional[str] = None,
+    stage_data_dict: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Trả về lưới Đội hình tham dự từng giải (kiểu Liquipedia Participants / Show rosters)
+    cho cả giải đấu quá khứ lẫn hiện tại:
+    - Tầng 1: Snapshot chính xác từ CampaignPlayerPlacement (đúng CLB, Main/Subs, bonus_snapshot tại giải đó)
+    - Tầng 2: Tái tạo từ CampaignPlayerTeamStint nếu giải thuộc năm cũ nhưng thiếu snapshot
+    - Tầng 3: Đội hình active hiện tại cho giải đang diễn ra trong năm hiện tại
+    Kèm biểu tượng vô địch Champions trước thời điểm giải đấu!
+    """
+    camp = db.session.get(Campaign, campaign_id)
+    if not camp:
+        raise ValueError("Campaign not found")
+    target_year = int(year or camp.current_year)
+    regional_keys = {"open_qualifier", "kickoff", "oq_stage1", "stage1", "ewc_qualifier", "oq_stage2", "stage2"}
+    eff_region = region_slug.lower() if (region_slug and stage_key in regional_keys) else None
+
+    clubs_by_id = {c.id: c for c in Club.query.options(joinedload(Club.region)).all()}
+
+    if stage_data_dict is None:
+        st_rec = CampaignStage.query.filter_by(campaign_id=campaign_id, year=target_year, stage_key=stage_key).first()
+        stage_data: Dict[str, Any] = {}
+        if st_rec and st_rec.stage_data:
+            try:
+                stage_data = json.loads(st_rec.stage_data)
+            except Exception:
+                stage_data = {}
+    else:
+        stage_data = stage_data_dict
+
+    club_entries = _collect_stage_club_entries(campaign_id, stage_key, target_year, eff_region, stage_data, clubs_by_id)
+    if not club_entries:
+        return {
+            "campaign_id": campaign_id,
+            "stage_key": stage_key,
+            "year": target_year,
+            "region_slug": eff_region,
+            "total_teams": 0,
+            "is_historical_snapshot": False,
+            "teams": [],
+        }
+
+    # Tier 1: Exact tournament snapshots from CampaignPlayerPlacement
+    cpp_rows = (
+        CampaignPlayerPlacement.query
+        .filter_by(campaign_id=campaign_id, year=target_year, stage_key=stage_key)
+        .all()
+    )
+    cpp_by_club: Dict[int, List[CampaignPlayerPlacement]] = {}
+    for row in cpp_rows:
+        if row.club_id:
+            cpp_by_club.setdefault(row.club_id, []).append(row)
+
+    # Prior Champions titles BEFORE this tournament year (for authentic Liquipedia trophy icon)
+    prior_champ_counts: Dict[int, int] = {}
+    for pid_c, cnt_c in (
+        db.session.query(CampaignPlayerPlacement.player_id, db.func.count(CampaignPlayerPlacement.id))
+        .filter(
+            CampaignPlayerPlacement.campaign_id == campaign_id,
+            CampaignPlayerPlacement.stage_key == "champion",
+            CampaignPlayerPlacement.rank == 1,
+            CampaignPlayerPlacement.roster_slot == "starter",
+            CampaignPlayerPlacement.year < target_year,
+        )
+        .group_by(CampaignPlayerPlacement.player_id)
+        .all()
+    ):
+        prior_champ_counts[int(pid_c)] = int(cnt_c or 0)
+
+    # Preload campaign players referenced by placements / stints / active clubs
+    club_ids_list = [e["club_id"] for e in club_entries]
+    all_needed_pids: set[int] = {r.player_id for r in cpp_rows if r.club_id in club_ids_list}
+
+    stints_by_club: Dict[int, List[CampaignPlayerTeamStint]] = {}
+    live_by_club: Dict[int, List[CampaignPlayer]] = {}
+    missing_cids = [cid for cid in club_ids_list if cid not in cpp_by_club]
+    if missing_cids:
+        if target_year < camp.current_year:
+            st_rows = (
+                CampaignPlayerTeamStint.query
+                .filter(
+                    CampaignPlayerTeamStint.campaign_id == campaign_id,
+                    CampaignPlayerTeamStint.club_id.in_(missing_cids),
+                    CampaignPlayerTeamStint.joined_year <= target_year,
+                    (CampaignPlayerTeamStint.left_year.is_(None)) | (CampaignPlayerTeamStint.left_year >= target_year),
+                )
+                .all()
+            )
+            for sr in st_rows:
+                stints_by_club.setdefault(sr.club_id, []).append(sr)
+                all_needed_pids.add(sr.player_id)
+        still_missing = [cid for cid in missing_cids if cid not in stints_by_club]
+        if still_missing:
+            act_rows = (
+                CampaignPlayer.query
+                .filter(
+                    CampaignPlayer.campaign_id == campaign_id,
+                    CampaignPlayer.status == "active",
+                    CampaignPlayer.club_id.in_(still_missing),
+                )
+                .all()
+            )
+            for ap in act_rows:
+                live_by_club.setdefault(ap.club_id, []).append(ap)
+                all_needed_pids.add(ap.id)
+
+    players_by_id: Dict[int, CampaignPlayer] = {}
+    if all_needed_pids:
+        for pl in CampaignPlayer.query.filter(
+            CampaignPlayer.campaign_id == campaign_id,
+            CampaignPlayer.id.in_(list(all_needed_pids)),
+        ).all():
+            players_by_id[pl.id] = pl
+
+    def _fmt_player(pl: CampaignPlayer, bonus_override: Optional[int] = None) -> Dict[str, Any]:
+        meta = SUBREGION_METADATA.get(pl.nationality, {})
+        rl = get_real_life_accolades(pl.ign) if pl.is_real_life else get_real_life_accolades(None)
+        champs_at_time = int(rl["champions_titles"]) + prior_champ_counts.get(pl.id, 0)
+        b_val = clamp_bonus(bonus_override if bonus_override is not None else pl.bonus_rating)
+        return {
+            "player_id": pl.id,
+            "ign": pl.ign,
+            "nationality": pl.nationality,
+            "nationality_flag": meta.get("flag", "🏳️"),
+            "nationality_name": meta.get("short_name", meta.get("name", pl.nationality)),
+            "primary_role": pl.primary_role,
+            "is_flex": bool(pl.is_flex or pl.primary_role == "Flex"),
+            "is_igl": bool(pl.is_igl),
+            "bonus_rating": b_val,
+            "is_world_champ": champs_at_time > 0,
+            "champions_count": champs_at_time,
+        }
+
+    qual_tpl = _QUAL_SOURCE_LABEL_MAP.get(stage_key, "{reg} VCT")
+    teams_out: List[Dict[str, Any]] = []
+    used_snapshot = False
+    for entry in club_entries:
+        cid = entry["club_id"]
+        club = clubs_by_id.get(cid)
+        if not club:
+            continue
+        reg_s = entry.get("region_slug") or (club.region.slug if club.region else "")
+        main_list: List[Dict[str, Any]] = []
+        subs_list: List[Dict[str, Any]] = []
+        snap_src = "live"
+
+        if cid in cpp_by_club:
+            used_snapshot = True
+            snap_src = "placement"
+            for row in cpp_by_club[cid]:
+                pl = players_by_id.get(row.player_id)
+                if not pl:
+                    continue
+                pd = _fmt_player(pl, bonus_override=row.bonus_snapshot)
+                if row.roster_slot == "bench":
+                    subs_list.append(pd)
+                else:
+                    main_list.append(pd)
+        elif cid in stints_by_club:
+            snap_src = "stint"
+            seen_spids: set[int] = set()
+            for sr in stints_by_club[cid]:
+                if sr.player_id in seen_spids:
+                    continue
+                pl = players_by_id.get(sr.player_id)
+                if not pl:
+                    continue
+                seen_spids.add(sr.player_id)
+                pd = _fmt_player(pl)
+                if sr.roster_slot == "bench":
+                    subs_list.append(pd)
+                else:
+                    main_list.append(pd)
+        elif cid in live_by_club:
+            snap_src = "live"
+            for pl in live_by_club[cid]:
+                pd = _fmt_player(pl)
+                if pl.roster_slot == "bench":
+                    subs_list.append(pd)
+                else:
+                    main_list.append(pd)
+
+        main_list.sort(key=lambda x: (_ROLE_SORT_ORDER.get(x["primary_role"], 9), -x["bonus_rating"], x["ign"]))
+        subs_list.sort(key=lambda x: (-x["bonus_rating"], x["ign"]))
+
+        rk = int(entry.get("rank") or 0)
+        badge_lbl = (
+            "🥇 1st" if rk == 1 else
+            ("🥈 2nd" if rk == 2 else
+             ("🥉 3rd" if rk == 3 else (entry.get("rank_display") if rk > 0 else "Qualified")))
+        )
+        teams_out.append({
+            "club_id": club.id,
+            "name": club.name,
+            "short_code": club.short_code,
+            "logo_url": club.logo_url,
+            "region_slug": reg_s,
+            "rank": rk,
+            "rank_display": entry.get("rank_display") or "Qualified",
+            "badge_label": badge_lbl,
+            "qual_label": qual_tpl.format(reg=(reg_s or "VCT").capitalize()),
+            "snapshot_source": snap_src,
+            "main_roster": main_list,
+            "subs_roster": subs_list,
+        })
+
+    return {
+        "campaign_id": campaign_id,
+        "stage_key": stage_key,
+        "year": target_year,
+        "region_slug": eff_region,
+        "total_teams": len(teams_out),
+        "is_historical_snapshot": used_snapshot,
+        "teams": teams_out,
+    }

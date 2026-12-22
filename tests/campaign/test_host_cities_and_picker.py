@@ -54,9 +54,12 @@ class TestHostCitiesAndPicker(unittest.TestCase):
         self.assertEqual(get_city_by_id("seoul")["venue"], "KSPO Dome")
         self.assertEqual(get_city_by_id("incheon")["venue"], "Inspire Arena")
 
-        # Verify bidding candidates return 3 distinct options avoiding cooldown
+        # Verify 3-year global city cooldown: Tokyo hosted Champions 2027 -> blocked for ANY tournament in 2028-2030, free in 2031
         hist = {"2027": {"champion": get_city_by_id("tokyo")}}
         self.assertTrue(is_city_on_cooldown("tokyo", "champion", 2028, hist)[0])
+        self.assertTrue(is_city_on_cooldown("tokyo", "master", 2029, hist)[0])
+        self.assertTrue(is_city_on_cooldown("tokyo", "ewc", 2030, hist)[0])
+        self.assertFalse(is_city_on_cooldown("tokyo", "champion", 2031, hist)[0])
         cands = pick_bidding_candidates(2028, "champion", "pacific", history_hosts=hist, count=3, seed=42)
         self.assertEqual(len(cands), 3)
         self.assertEqual(len({c["id"] for c in cands}), 3)

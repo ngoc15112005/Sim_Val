@@ -20,12 +20,21 @@
 
     <!-- Controls Toolbar -->
     <div style="padding: 10px 22px; background: #131d35; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-      <div style="display: flex; gap: 8px; align-items: center;">
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
         <button type="button" class="trm-tab-btn active" onclick="trmSwitchTab('matches', this)">⚔️ Diễn Biến Trận Đấu (<span id="trm-matches-cnt">0</span>)</button>
         <button type="button" class="trm-tab-btn" onclick="trmSwitchTab('standings', this)">🏆 Xếp Hạng &amp; Tiền Thưởng (<span id="trm-standings-cnt">0</span>)</button>
+        <button type="button" class="trm-tab-btn" onclick="trmSwitchTab('rosters', this)">👥 Đội Hình (<span id="trm-rosters-cnt">0</span>)</button>
       </div>
 
       <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+        <label id="trm-roster-compact-wrap" style="display: none; align-items: center; gap: 5px; font-size: 0.8em; color: #fbbf24; cursor: pointer;">
+          <input type="checkbox" id="trm-roster-compact-chk" onchange="trmRenderBody()" style="accent-color: #fbbf24;">
+          <span>Xem gọn</span>
+        </label>
+        <label id="trm-roster-show-wrap" style="display: none; align-items: center; gap: 5px; font-size: 0.8em; color: #38bdf8; cursor: pointer;">
+          <input type="checkbox" id="trm-roster-show-chk" checked onchange="trmRenderBody()" style="accent-color: #38bdf8;">
+          <span>Hiện đội hình</span>
+        </label>
         <label id="trm-only-club-wrap" style="display: none; align-items: center; gap: 6px; font-size: 0.82em; color: #38bdf8; cursor: pointer;">
           <input type="checkbox" id="trm-only-club-chk" onchange="trmRenderBody()" style="accent-color: #38bdf8;">
           <span>⭐ Chỉ hiện trận của đội đang xem</span>
@@ -166,6 +175,8 @@ async function trmLoadData() {
 
   document.getElementById('trm-matches-cnt').textContent = rp.total_matches || 0;
   document.getElementById('trm-standings-cnt').textContent = (rp.standings || []).length;
+  const rCntEl = document.getElementById('trm-rosters-cnt');
+  if (rCntEl) rCntEl.textContent = (rp.participants_rosters && rp.participants_rosters.total_teams) || 0;
 
   const fullLink = document.getElementById('trm-full-bracket-link');
   if (fullLink && rp.full_bracket_url) fullLink.href = rp.full_bracket_url;
@@ -190,6 +201,87 @@ function trmRenderBody() {
   const rp = TRM_STATE.replay;
   const bodyEl = document.getElementById('trm-body');
   if (!rp || !bodyEl) return;
+
+  const onlyClubWrap = document.getElementById('trm-only-club-wrap');
+  if (onlyClubWrap) {
+    onlyClubWrap.style.display = (TRM_STATE.highlightClubId && TRM_STATE.tab === 'matches') ? 'flex' : 'none';
+  }
+  const rCmpWrap = document.getElementById('trm-roster-compact-wrap');
+  const rShwWrap = document.getElementById('trm-roster-show-wrap');
+  if (rCmpWrap) rCmpWrap.style.display = TRM_STATE.tab === 'rosters' ? 'flex' : 'none';
+  if (rShwWrap) rShwWrap.style.display = TRM_STATE.tab === 'rosters' ? 'flex' : 'none';
+
+  if (TRM_STATE.tab === 'rosters') {
+    const rostersData = rp.participants_rosters || { teams: [], total_teams: 0, year: rp.year };
+    const compact = Boolean(document.getElementById('trm-roster-compact-chk')?.checked);
+    const showRosters = document.getElementById('trm-roster-show-chk') ? Boolean(document.getElementById('trm-roster-show-chk').checked) : true;
+    if (typeof window.lpBuildParticipantsGridHtml === 'function') {
+      bodyEl.innerHTML = window.lpBuildParticipantsGridHtml(rostersData, rp.campaign_id, {
+        compact, hideRosters: !showRosters, highlightClubId: TRM_STATE.highlightClubId, prefix: 'trm-lp',
+      });
+    } else {
+      const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const regCol = (reg) => {
+        const r = String(reg || '').toLowerCase();
+        if (r === 'pacific') return '#38bdf8';
+        if (r === 'americas') return '#fb923c';
+        if (r === 'emea') return '#a3e635';
+        if (r === 'china') return '#f472b6';
+        return '#cbd5e1';
+      };
+      const teams = rostersData.teams || [];
+      if (!teams.length) {
+        bodyEl.innerHTML = `<div style="padding:36px;text-align:center;color:var(--dim);">Chưa có dữ liệu đội hình cho giải đấu này.</div>`;
+        return;
+      }
+      const snapTxt = rostersData.is_historical_snapshot
+        ? '<span style="font-size:0.76em;color:#4ade80;font-weight:700;">📸 Ảnh chụp đội hình đúng thời điểm giải đấu</span>'
+        : '<span style="font-size:0.76em;color:#fbbf24;font-weight:700;">🔄 Đội hình hiện tại / tái tạo theo hợp đồng</span>';
+      const cards = teams.map((t, idx) => {
+        const col = regCol(t.region_slug);
+        const hl = TRM_STATE.highlightClubId && Number(t.club_id) === Number(TRM_STATE.highlightClubId);
+        const hasSubs = (t.subs_roster || []).length > 0;
+        const mRows = (t.main_roster || []).map(pl => `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;padding:${compact ? '3px 7px' : '5px 9px'};border-bottom:1px solid rgba(255,255,255,0.04);font-size:${compact ? '0.74em' : '0.8em'};">
+            <div style="display:flex;align-items:center;gap:5px;min-width:0;">
+              <span>${esc(pl.nationality_flag || '🏳️')}</span>
+              <button type="button" onclick="openPlayerProfileModal(${Number(pl.player_id)}, ${Number(rp.campaign_id)})" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#7dd3fc;font-weight:700;font-size:inherit;text-align:left;">${esc(pl.ign)}</button>
+              ${(!compact && pl.is_igl) ? '<span style="font-size:0.72em;padding:0 3px;border-radius:3px;background:rgba(192,132,252,0.2);color:#d8b4fe;font-weight:800;">IGL</span>' : ''}
+            </div>
+            <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+              ${pl.is_world_champ ? `<span title="Vô địch Champions (${Number(pl.champions_count || 1)}×)">🏆</span>` : ''}
+              ${!compact ? `<span style="font-size:0.78em;font-weight:800;color:${pl.bonus_rating >= 3 ? '#fbbf24' : '#4ade80'};">+${Number(pl.bonus_rating || 0)}</span>` : ''}
+            </div>
+          </div>`).join('');
+        const sRows = (t.subs_roster || []).map(pl => `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;padding:4px 9px;border-bottom:1px solid rgba(255,255,255,0.04);font-size:0.78em;">
+            <span>${esc(pl.nationality_flag || '🏳️')} <button type="button" onclick="openPlayerProfileModal(${Number(pl.player_id)}, ${Number(rp.campaign_id)})" class="player-clickable-name" style="background:transparent;border:none;padding:0;color:#cbd5e1;font-weight:600;font-size:inherit;">${esc(pl.ign)}</button></span>
+            <span style="color:#94a3b8;">SUB +${Number(pl.bonus_rating || 0)}</span>
+          </div>`).join('');
+        return `
+          <div style="background:#141a29;border:1px solid ${hl ? '#38bdf8' : 'rgba(148,163,184,0.22)'};border-radius:7px;overflow:hidden;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 9px;background:rgba(30,41,59,0.72);border-bottom:1px solid rgba(255,255,255,0.06);">
+              <div style="display:flex;align-items:center;gap:6px;min-width:0;cursor:pointer;" onclick="closeTournamentReplayModal(); openTeamProfileModal(${Number(t.club_id)}, ${Number(rp.campaign_id)});">
+                ${t.logo_url ? `<img src="${esc(t.logo_url)}" style="width:18px;height:18px;object-fit:contain;">` : ''}
+                <strong style="color:#fff;font-size:0.83em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(t.name)}</strong>
+              </div>
+              <span style="font-size:0.66em;padding:1px 5px;border-radius:4px;background:${t.rank === 1 ? 'rgba(234,179,8,0.22)' : 'rgba(255,255,255,0.08)'};color:${t.rank === 1 ? '#fde047' : '#cbd5e1'};font-weight:800;white-space:nowrap;">${esc(t.badge_label || 'Qualified')}</span>
+            </div>
+            ${!compact ? `<div style="font-size:0.69em;font-weight:800;padding:3px 9px;color:${col};background:rgba(255,255,255,0.03);border-bottom:1px solid rgba(255,255,255,0.06);">${esc(t.qual_label || '')}</div>` : ''}
+            ${showRosters ? `
+              <div style="display:flex;border-bottom:1px solid rgba(255,255,255,0.06);background:rgba(15,23,42,0.65);">
+                <button type="button" onclick="document.getElementById('trm-m-${idx}').style.display='block';const s=document.getElementById('trm-s-${idx}');if(s)s.style.display='none';" style="flex:1;background:rgba(56,189,248,0.12);border:none;color:#fff;font-size:0.69em;font-weight:800;padding:4px;cursor:pointer;">Main (${(t.main_roster || []).length})</button>
+                ${hasSubs ? `<button type="button" onclick="document.getElementById('trm-m-${idx}').style.display='none';document.getElementById('trm-s-${idx}').style.display='block';" style="flex:1;background:transparent;border:none;color:#94a3b8;font-size:0.69em;font-weight:800;padding:4px;cursor:pointer;">Subs (${t.subs_roster.length})</button>` : ''}
+              </div>
+              <div id="trm-m-${idx}">${mRows}</div>
+              ${hasSubs ? `<div id="trm-s-${idx}" style="display:none;">${sRows}</div>` : ''}
+            ` : ''}
+          </div>`;
+      }).join('');
+      bodyEl.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><span style="font-size:0.78em;color:#94a3b8;"><strong>${teams.length}</strong> đội tham dự · Năm ${Number(rp.year)}</span>${snapTxt}</div><div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(${compact ? '175px' : '205px'}, 1fr));gap:${compact ? '7px' : '10px'};">${cards}</div>`;
+    }
+    return;
+  }
 
   if (TRM_STATE.tab === 'standings') {
     const rows = rp.standings || [];

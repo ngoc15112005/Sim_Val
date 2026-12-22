@@ -2357,6 +2357,25 @@ def register_routes(app):
         history_data = get_stage_placements_history(campaign_id, stage_key, year=year, region_slug=region)
         return jsonify({'success': True, 'data': history_data})
 
+    @app.route('/api/campaign/<int:campaign_id>/stage-rosters/<stage_key>')
+    def api_campaign_stage_rosters(campaign_id, stage_key):
+        campaign = get_campaign(campaign_id)
+        if not campaign:
+            return jsonify({'error': 'Campaign not found'}), 404
+        year = request.args.get('year', type=int) or campaign.current_year
+        region = request.args.get('region')
+        from services.player_service import get_stage_participants_rosters
+        try:
+            rosters = get_stage_participants_rosters(
+                campaign_id=campaign_id,
+                stage_key=stage_key,
+                year=year,
+                region_slug=region,
+            )
+            return jsonify({'success': True, 'data': rosters})
+        except Exception as e:
+            return jsonify({'error': str(e)}), 400
+
     @app.route('/api/campaign/<int:campaign_id>/stage-replay/<stage_key>')
     def api_campaign_stage_replay(campaign_id, stage_key):
         campaign = get_campaign(campaign_id)

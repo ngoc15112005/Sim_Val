@@ -7,7 +7,7 @@ Phân bổ cân bằng tuyệt đối khắp 4 khu vực giải đấu quốc t�
 - AMERICAS (20 thành phố)
 - CHINA (20 thành phố)
 
-Cung cấp cơ chế bốc thăm, đấu thầu 3 ứng viên & kiểm tra hồi chiêu 5 năm cho 4 giải đấu quốc tế:
+Cung cấp cơ chế bốc thăm, đấu thầu 3 ứng viên & kiểm tra hồi chiêu 3 năm toàn cục cho 4 giải đấu quốc tế:
 1. VCT Masters (12 đội từ Kickoff)
 2. VCT Gauntlet (16 đội từ Stage 1)
 3. Esports World Cup - EWC (16 đội)
@@ -16,7 +16,7 @@ Cung cấp cơ chế bốc thăm, đấu thầu 3 ứng viên & kiểm tra hồi
 Quy tắc bốc thăm:
 - 4 giải đấu trong cùng 1 năm diễn ra tại 4 khu vực khác nhau (World Tour phân bổ đồng đều).
 - Không bao giờ trùng thành phố trong cùng 1 năm.
-- Thành phố đã đăng cai giải T sẽ hồi chiêu 5 năm trước khi đăng cai lại chính giải T đó.
+- Hồi chiêu toàn cục 3 năm: thành phố đã đăng cai bất kỳ giải nào trong năm Y sẽ tạm nghỉ 3 năm (Y+1..Y+3), tới Y+4 mới được xuất hiện lại.
 """
 
 import random
@@ -1207,14 +1207,21 @@ def get_cities_by_region(region_slug: str) -> List[Dict[str, Any]]:
     return [c for c in HOST_CITIES if c["region_slug"] == region_slug]
 
 
+HOST_COOLDOWN_YEARS: int = 3
+
+
 def is_city_on_cooldown(
     city_id: str,
-    tourney_key: str,
-    year: int,
+    tourney_key: Optional[str] = None,
+    year: int = 2027,
     history_hosts: Optional[Dict[str, Dict[str, Dict[str, Any]]]] = None,
-    cooldown_years: int = 5,
+    cooldown_years: int = HOST_COOLDOWN_YEARS,
 ) -> tuple[bool, Optional[int]]:
-    """Kiểm tra xem thành phố có đang hồi chiêu 5 năm cho chính giải đấu đó hay không."""
+    """Kiểm tra hồi chiêu toàn cục theo thành phố (mặc định 3 năm):
+    Nếu thành phố đã đăng cai BẤT KỲ giải quốc tế nào trong [year - cooldown_years, year - 1],
+    nó sẽ tạm nghỉ và không xuất hiện lại cho tới năm Y + cooldown_years + 1.
+    Tham số `tourney_key` được giữ để tương thích ngược với các chỗ gọi cũ.
+    """
     if not city_id or not history_hosts:
         return False, None
     last_hit: Optional[int] = None
@@ -1222,10 +1229,10 @@ def is_city_on_cooldown(
         try:
             py = int(past_year_str)
             if year - cooldown_years <= py < year and isinstance(past_season, dict):
-                ph = past_season.get(tourney_key)
-                if isinstance(ph, dict) and ph.get("id") == city_id:
-                    if last_hit is None or py > last_hit:
-                        last_hit = py
+                for ph in past_season.values():
+                    if isinstance(ph, dict) and ph.get("id") == city_id:
+                        if last_hit is None or py > last_hit:
+                            last_hit = py
         except Exception:
             continue
     return (last_hit is not None), last_hit
@@ -1298,10 +1305,9 @@ def pick_season_hosts(
     3. True Randomization: If `seed is None`, uses `secrets.randbelow(1_000_000_000)` so that every newly created
        campaign save receives a genuinely unique draw.
        If `seed is not None`, uses deterministic seed for reproducible unit testing.
-    4. 5-Year Per-Tournament Cooldown Rule (Quy tắc hồi chiêu 5 năm theo từng giải):
-       - If a city hosted tournament T in year Y, it CANNOT host tournament T again in years [Y+1, Y+5].
-       - However, it CAN still host any of the other 3 tournaments in those 5 years!
-       - After 5 years (from year Y+6), the city is eligible to host tournament T again.
+    4. 3-Year Global City Cooldown Rule (Quy tắc hồi chiêu 3 năm toàn cục theo thành phố):
+       - If a city hosted ANY international tournament in year Y, it CANNOT host ANY tournament in [Y+1, Y+3].
+       - Starting from year Y+4, the city is eligible to appear again.
     """
     if seed is None:
         import secrets
@@ -1319,22 +1325,12 @@ def pick_season_hosts(
     assigned_hosts: Dict[str, Dict[str, Any]] = {}
 
     for tourney_key, region_slug in zip(tournaments, regions):
-        # Determine which cities in this region hosted *this exact tournament* in the last 5 years
-        excluded_city_ids = set()
-        if history_hosts:
-            for past_year_str, past_season in history_hosts.items():
-                try:
-                    past_year = int(past_year_str)
-                    if year - 5 <= past_year < year:
-                        past_tourney_host = past_season.get(tourney_key)
-                        if past_tourney_host and isinstance(past_tourney_host, dict) and past_tourney_host.get("id"):
-                            excluded_city_ids.add(past_tourney_host["id"])
-                except Exception:
-                    pass
-
         regional_pool = get_cities_by_region(region_slug)
-        # Filter out cities that hosted this tournament in the last 5 years
-        available_pool = [c for c in regional_pool if c["id"] not in excluded_city_ids]
+        # Filter out cities that hosted ANY international tournament in the last HOST_COOLDOWN_YEARS (3) years
+        available_pool = [
+            c for c in regional_pool
+            if not is_city_on_cooldown(c["id"], tourney_key, year, history_hosts, HOST_COOLDOWN_YEARS)[0]
+        ]
         if not available_pool:
             available_pool = regional_pool
 

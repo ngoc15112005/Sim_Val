@@ -68,6 +68,81 @@ def _round_k5(val: float, minimum: int = 25, maximum: int = 850) -> int:
     return int(max(minimum, min(maximum, round(val / 5.0) * 5)))
 
 
+_IGL_ROLE_PRIORITY_SCORE: Dict[str, float] = {
+    "Initiator": 28.0,
+    "Controller": 26.0,
+    "Sentinel": 18.0,
+    "Flex": 16.0,
+    "Duelist": -22.0,
+}
+
+
+def pick_igl_successor(
+    starters: List[Dict[str, Any]],
+    club_tenure_map: Optional[Dict[int, int]] = None,
+) -> tuple[Optional[Dict[str, Any]], str]:
+    """Chọn 1 tuyển thủ trong đội hình chính lên kế vị băng đội trưởng IGL khi đội bị khuyết IGL.
+    Kết hợp thực tế các yếu tố:
+    - Ưu tiên role hỗ trợ / 'nô lệ' (Initiator, Controller > Sentinel, Flex >> Duelist)
+    - Tuổi tác & số mùa kinh nghiệm thi đấu
+    - Thâm niên gắn bó với CLB hiện tại (nếu có `club_tenure_map`)
+    - Hạn chế ép siêu sao Duelist (+3..+5) gánh IGL trừ khi cả đội không còn lựa chọn nào khác
+    """
+    if not starters:
+        return None, ""
+    existing = next((s for s in starters if s.get("is_igl")), None)
+    if existing:
+        return existing, "Đội đã có sẵn IGL"
+
+    t_map = club_tenure_map or {}
+    scored: List[tuple[float, Dict[str, Any], str]] = []
+    for p in starters:
+        pid = p.get("id")
+        role = str(p.get("primary_role") or "Initiator")
+        sec = str(p.get("secondary_role") or "")
+        is_flex = bool(p.get("is_flex") or role == "Flex")
+        age = int(p.get("age") or 20)
+        seasons = int(p.get("seasons_played") or 0)
+        bonus = clamp_bonus(p.get("bonus_rating", 0))
+        tenure = max(0, int(t_map.get(pid, 0) if pid is not None else 0))
+
+        role_pts = _IGL_ROLE_PRIORITY_SCORE.get(role, 12.0)
+        if is_flex and role != "Flex":
+            role_pts += 4.0
+        if sec in ("Initiator", "Controller"):
+            role_pts += 5.0
+        elif sec == "Sentinel":
+            role_pts += 3.0
+
+        age_pts = max(0.0, (age - 17) * 3.2)
+        exp_pts = min(18.0, seasons * 2.5)
+        ten_pts = min(15.0, tenure * 5.0)
+        star_duelist_pen = -16.0 if (role == "Duelist" and bonus >= 3) else 0.0
+
+        total = role_pts + age_pts + exp_pts + ten_pts + star_duelist_pen
+
+        reasons = []
+        if role in ("Initiator", "Controller"):
+            reasons.append(f"role {role}")
+        elif role == "Sentinel":
+            reasons.append("role Sentinel")
+        elif is_flex:
+            reasons.append("vai trò Flex")
+        else:
+            reasons.append("giàu kinh nghiệm nhất đội")
+        reasons.append(f"{age} tuổi")
+        if tenure >= 1:
+            reasons.append(f"gắn bó {tenure} mùa")
+        elif seasons >= 3:
+            reasons.append(f"{seasons} mùa VCT")
+        reason_str = " · ".join(reasons)
+        scored.append((total, p, reason_str))
+
+    scored.sort(key=lambda x: (-x[0], -int(x[1].get("age") or 0), -int(x[1].get("seasons_played") or 0), str(x[1].get("ign") or "")))
+    _, chosen, why = scored[0]
+    return chosen, why
+
+
 def roll_player_salary_factor(
     bonus_rating: int = 0,
     age: int = 20,

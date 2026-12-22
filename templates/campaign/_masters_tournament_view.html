@@ -43,6 +43,9 @@
 {% set all_completed_advance_url = ('/campaign/' ~ campaign.id ~ '/stage/' ~ m_next_stage_path if (res and res.is_confirmed) else None) %}
 {% include 'campaign/_stage_confirmation_bar.html' %}
 
+{% set prg_stage_key = m_stage_key %}
+{% include 'campaign/_participants_roster_grid.html' %}
+
 <!-- Simulation Control Bar -->
 <div class="card" style="margin-bottom: 24px;">
   <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
