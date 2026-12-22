@@ -135,6 +135,8 @@ def simulate_v2_series(
         prior_b=prior_b,
         streak_a=streak_a,
         streak_b=streak_b,
+        is_partner_a=(True if team_a.get('is_partner') is None else bool(team_a.get('is_partner'))),
+        is_partner_b=(True if team_b.get('is_partner') is None else bool(team_b.get('is_partner'))),
     )
 
     chosen_maps = random.sample(VALORANT_MAPS, k=min(bo, len(VALORANT_MAPS)))

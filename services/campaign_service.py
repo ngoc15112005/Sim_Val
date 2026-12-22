@@ -1973,6 +1973,7 @@ def _prepare_master_stage(campaign: Campaign, kickoff_regional_results: Dict[str
                 'roster_base_rating': cs.roster_base_rating if cs else q.get('story_rating', 80),
                 'form_modifier': cs.form_modifier if cs else 0,
                 'effective_rating': cs.effective_rating if cs else 80,
+                'is_partner': bool(cs.is_partner) if cs else bool(q.get('is_partner', True)),
                 'logo_url': cs.club.logo_url if cs and cs.club else q.get('logo_url'),
             })
 
@@ -2111,6 +2112,7 @@ def _sync_intl_stage_ratings(campaign_id: int, res_dict: Dict[str, Any]):
             t_obj['roster_base_rating'] = cs.roster_base_rating
             t_obj['form_modifier'] = cs.form_modifier
             t_obj['effective_rating'] = cs.effective_rating
+            t_obj['is_partner'] = bool(cs.is_partner)
 
     for list_key in (
         'matches', 'playoff_matches', 'swiss_matches', 'group_matches', 'bracket_matches',
@@ -2776,6 +2778,7 @@ def _prepare_gauntlet_stage(campaign: Campaign, s1_regional_results: Dict[str, A
     gauntlet_stage = CampaignStage.query.filter_by(
         campaign_id=campaign.id, year=campaign.current_year, stage_key='gauntlet'
     ).first()
+    states = {cs.club_id: cs for cs in CampaignClubState.query.filter_by(campaign_id=campaign.id).all()}
     gauntlet_roster = []
     for r_slug in ('pacific', 'americas', 'emea', 'china'):
         reg_res = s1_regional_results.get(r_slug, {})
@@ -2792,9 +2795,12 @@ def _prepare_gauntlet_stage(campaign: Campaign, s1_regional_results: Dict[str, A
             if not t:
                 continue
             item = dict(t)
+            cid = item.get('id') or item.get('club_id')
+            cs = states.get(cid)
             item['regional_seed'] = int(q.get('regional_seed') or idx) if isinstance(q, dict) else idx
             item['region'] = r_slug
             item['region_slug'] = r_slug
+            item['is_partner'] = bool(cs.is_partner) if cs else bool(item.get('is_partner', True))
             gauntlet_roster.append(item)
     hosts = get_season_hosts(campaign.id, campaign.current_year)
     gauntlet_host = hosts.get('gauntlet')

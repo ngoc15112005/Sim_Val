@@ -96,7 +96,7 @@ class TestMatrixPhase3Rules(unittest.TestCase):
             region_a='americas', region_b='china', tour_type='major',
             seed_a=2, seed_b=2, prior_a=0, prior_b=0, streak_a=0, streak_b=0
         )
-        self.assertIn(round(prob, 2), [0.64, 0.47])
+        self.assertIn(round(prob, 2), [0.58, 0.50])
 
     def test_tc_i03_seed_1_curse_removed(self):
         """TC-I03: Seed 1 entering playoffs no longer suffers Cold Start penalty."""
@@ -281,33 +281,45 @@ class TestMatrixPhase3Rules(unittest.TestCase):
     # ─────────────────────────────────────────────────────────────────────────
 
     def test_tc_w01_americas_dna_grand_final_buff(self):
-        """TC-W01: Americas gains +5% base, +3% champions, +3% grand finals."""
-        b_base = _calc_region_bonus('americas', tour_type='major', is_grand_final=False, is_champions=False, is_masters=True)
+        """TC-W01: Americas Partner gains +5% base, +3% champions, +3% GF; Non-Partner gains +3% base (+3% Ch)."""
+        b_base = _calc_region_bonus('americas', tour_type='major', is_grand_final=False, is_champions=False, is_masters=True, is_partner=True)
         self.assertAlmostEqual(b_base, 0.05, delta=0.001)
 
-        b_gf = _calc_region_bonus('americas', tour_type='champion', is_grand_final=True, is_champions=True, is_masters=False)
+        b_gf = _calc_region_bonus('americas', tour_type='champion', is_grand_final=True, is_champions=True, is_masters=False, is_partner=True)
         self.assertAlmostEqual(b_gf, 0.11, delta=0.001)
 
-    def test_tc_w02_emea_silver_curse_grand_final(self):
-        """TC-W02: EMEA suffers eased 'Silver Curse' (-3%) in Grand Finals."""
-        b_early = _calc_region_bonus('emea', tour_type='major', is_grand_final=False, is_champions=False, is_masters=True)
-        self.assertAlmostEqual(b_early, 0.03, delta=0.001)
+        b_np_base = _calc_region_bonus('americas', tour_type='master', is_grand_final=False, is_champions=False, is_masters=True, is_partner=False)
+        self.assertAlmostEqual(b_np_base, 0.03, delta=0.001)
 
-        b_gf = _calc_region_bonus('emea', tour_type='major', is_grand_final=True, is_champions=False, is_masters=True)
-        self.assertAlmostEqual(b_gf, -0.03, delta=0.001)
+        b_np_champ_gf = _calc_region_bonus('americas', tour_type='champion', is_grand_final=True, is_champions=True, is_masters=False, is_partner=False)
+        self.assertAlmostEqual(b_np_champ_gf, 0.06, delta=0.001)
+
+    def test_tc_w02_emea_silver_curse_grand_final(self):
+        """TC-W02: EMEA gets +5% base; only Partner teams suffer 'Silver Curse' (-3%) in Grand Finals."""
+        b_early = _calc_region_bonus('emea', tour_type='major', is_grand_final=False, is_champions=False, is_masters=True, is_partner=True)
+        self.assertAlmostEqual(b_early, 0.05, delta=0.001)
+
+        b_gf_partner = _calc_region_bonus('emea', tour_type='major', is_grand_final=True, is_champions=False, is_masters=True, is_partner=True)
+        self.assertAlmostEqual(b_gf_partner, -0.03, delta=0.001)
+
+        b_gf_non_partner = _calc_region_bonus('emea', tour_type='champion', is_grand_final=True, is_champions=True, is_masters=False, is_partner=False)
+        self.assertAlmostEqual(b_gf_non_partner, 0.05, delta=0.001)
 
     def test_tc_w03_china_dna_debuff_and_zmjjkk_chance(self):
-        """TC-W03: China DNA modifier is -9% against international teams (or +8% on 9% ZmjjKK chance)."""
+        """TC-W03: China DNA modifier is -3% against international teams (or +5% on 9% ZmjjKK chance)."""
         bonus = _calc_region_bonus('china', tour_type='major', is_grand_final=False, is_champions=False, is_masters=True)
-        self.assertIn(round(bonus, 2), [-0.09, 0.08])
+        self.assertIn(round(bonus, 2), [-0.03, 0.05])
 
     def test_tc_w04_pacific_masters_dna_buff(self):
-        """TC-W04: Pacific receives +4% bonus at Masters/Gauntlet tournaments."""
+        """TC-W04: Pacific receives +4% Masters/Gauntlet, +2% EWC, and +1% Champions."""
         b_masters = _calc_region_bonus('pacific', tour_type='master', is_grand_final=False, is_champions=False, is_masters=True)
         self.assertAlmostEqual(b_masters, 0.04, delta=0.001)
 
+        b_ewc = _calc_region_bonus('pacific', tour_type='ewc', is_grand_final=False, is_champions=False, is_masters=False)
+        self.assertAlmostEqual(b_ewc, 0.02, delta=0.001)
+
         b_champ = _calc_region_bonus('pacific', tour_type='champion', is_grand_final=False, is_champions=True, is_masters=False)
-        self.assertAlmostEqual(b_champ, 0.0, delta=0.001)
+        self.assertAlmostEqual(b_champ, 0.01, delta=0.001)
 
 
 if __name__ == '__main__':

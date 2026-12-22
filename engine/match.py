@@ -5,38 +5,55 @@ from typing import List, Dict, Any, Optional, Tuple
 from models import db, Match, MatchMap
 
 
-def _calc_region_bonus(region, tour_type, is_grand_final, is_champions, is_masters):
+def _calc_region_bonus(region, tour_type, is_grand_final, is_champions, is_masters, is_partner=True):
     """Calculate regional meta modifier for international matches.
 
     Regional Meta Traits:
-    - Americas: Heavily buffed (+5% base, +3% at Champions, +3% in Grand Finals/BO5).
-    - EMEA: Slightly buffed in regular rounds (+3% macro), eases 'Silver Curse' (-3%) in Grand Finals.
-    - China: Heavily debuffed (-9% international pace), with 9% chance of 'ZmjjKK God Mode' (+8%).
-    - Pacific: Moderately buffed in Masters/Gauntlet (+4% explosive tempo).
+    - Americas:
+      * Partner: +5% base, +3% at Champions, +3% in Grand Finals/BO5 (up to +11%).
+      * Non-Partner: +3% base, +3% at Champions (up to +6%; no Grand Final bonus).
+    - EMEA:
+      * +5% macro across regular rounds & playoffs.
+      * Partner only: 'Silver Curse' (-3%) in Grand Finals.
+      * Non-Partner: keeps +5% in Grand Finals (no Silver Curse).
+    - China:
+      * -3% baseline international pace, with 9% chance of 'ZmjjKK Mode' (+5%).
+    - Pacific:
+      * +4% in Masters/Gauntlet, +2% in EWC, +1% in Champions.
     """
     if not region:
         return 0.0
 
+    is_p = True if is_partner is None else bool(is_partner)
     bonus = 0.0
     if region == 'americas':
-        bonus += 0.05  # Base Americas buff in international LAN
-        if is_champions:
-            bonus += 0.03  # Champions world stage Kings
-        if is_grand_final:
-            bonus += 0.03  # Grand final clutch & mental factor
-    elif region == 'emea':
-        if is_grand_final:
-            bonus -= 0.03  # 'Silver Curse' - mild choke in Grand Finals
+        if is_p:
+            bonus += 0.05  # Base Americas Partner buff in international LAN
+            if is_champions:
+                bonus += 0.03  # Champions world stage Kings
+            if is_grand_final:
+                bonus += 0.03  # Grand final clutch & mental factor
         else:
-            bonus += 0.03  # Solid macro in groups & early playoffs
+            bonus += 0.03  # Americas Non-Partner base buff
+            if is_champions:
+                bonus += 0.03  # Champions buff (+3% + 3% = +6%)
+    elif region == 'emea':
+        if is_grand_final and is_p:
+            bonus -= 0.03  # 'Silver Curse' - applies to EMEA Partner teams in Grand Finals
+        else:
+            bonus += 0.05  # Solid macro (+5%)
     elif region == 'china':
         if random.random() < 0.09:
-            bonus += 0.08  # 'ZmjjKK Mode' (9% chance of god-tier carry)
+            bonus += 0.05  # 'ZmjjKK Mode' (9% chance of explosive carry)
         else:
-            bonus -= 0.09  # Heavy debuff against international opposition
+            bonus -= 0.03  # Eased international debuff (-3%)
     elif region == 'pacific':
         if is_masters:
             bonus += 0.04  # Masters/Gauntlet specialist (fast tempo & aim duel)
+        elif tour_type == 'ewc':
+            bonus += 0.02  # EWC boost (+2%)
+        elif is_champions:
+            bonus += 0.01  # Champions boost (+1%)
     return bonus
 
 
@@ -80,6 +97,8 @@ def calc_pure_international_win_rate(
     prior_b=0,
     streak_a=0,
     streak_b=0,
+    is_partner_a=True,
+    is_partner_b=True,
 ):
     """Calculate win probability for team A in an international match.
 
@@ -87,7 +106,8 @@ def calc_pure_international_win_rate(
     - Base probability is strictly 0.50 (50/50 equal ground). Rating is NOT added.
     - Seed difference advantage: ~1% per seed step.
     - Streak Bonus: +1.5% per consecutive win (clamped to max 3 -> +4.5%).
-    - Regional Meta DNA: Cross-region modifiers (Americas, EMEA Silver Curse, China debuff/ZmjjKK carry, Pacific Masters).
+    - Regional Meta DNA: Cross-region modifiers (Partner/Non-Partner aware for Americas & EMEA,
+      China -3% / 9% +5% carry, Pacific +4% Masters/Gauntlet, +2% EWC, +1% Champions).
     - Seed 1 Curse and Warm-up rhythm modifiers are disabled by design.
     - Returns clamped probability in [0.18, 0.82].
     """
@@ -106,8 +126,8 @@ def calc_pure_international_win_rate(
 
     # Regional Meta DNA (cross-region matches only)
     if region_a and region_b and region_a != region_b:
-        bonus_a = _calc_region_bonus(region_a, tour_type, is_grand_final, is_champions, is_masters)
-        bonus_b = _calc_region_bonus(region_b, tour_type, is_grand_final, is_champions, is_masters)
+        bonus_a = _calc_region_bonus(region_a, tour_type, is_grand_final, is_champions, is_masters, is_partner=is_partner_a)
+        bonus_b = _calc_region_bonus(region_b, tour_type, is_grand_final, is_champions, is_masters, is_partner=is_partner_b)
         prob_a += (bonus_a - bonus_b)
 
     return max(0.18, min(0.82, prob_a))
